@@ -57,7 +57,7 @@ corepack pnpm install
 | [docs/](docs/README.md) | 基本設計書。どう作るか |
 | `specs/` | 機能ごとの仕様、計画、タスク。Spec Kit が作る |
 
-品質ゲートの一覧と、文書と実装の整合性の確かめ方は、[docs/quality.md](docs/quality.md) にあります。
+品質ゲートの一覧と、文書と実装の整合性の確かめ方は、[docs/品質.md](docs/品質.md) にあります。
 
 ## 守ること
 

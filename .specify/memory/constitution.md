@@ -46,7 +46,7 @@
   E2Eテスト、markdownlint-cli2、`pdd-kit lint`、gitleaks、SCA(OSV-Scanner)、SAST(CodeQL)を、
   すべての変更で通す(MUST)。
 - SCA と SAST は、コードが変わらなくても週に1回動かす(MUST)。脆弱性を見逃す場合は、理由と見直す日を残す(MUST)。
-- カバレッジとミューテーションテストのしきい値は、`docs/quality.md` に書き、設定で強制する(MUST)。
+- カバレッジとミューテーションテストのしきい値は、`docs/品質.md` に書き、設定で強制する(MUST)。
 - 機能の実装が終わったら、PR を出す前に `pdd-verify` で、製品モデルと実装の食い違いを確かめる(MUST)。
 - GitHub Actions のワークフローを書く場合は actionlint、シェルを書く場合は shellcheck も通す(MUST)。
 - 検査には一般的なツールを使い、版を固定する(MUST)。自前の検査は、一般的なツールで代えられない理由を記録できる場合だけ作る(MUST)。
@@ -78,7 +78,7 @@
 | CI | GitHub Actions(AWS には接続しない) |
 | 品質 | ESLint、Prettier、Vitest、fast-check、StrykerJS、ExTester、pdd-toolkit |
 
-版と選んだ理由は `docs/tech-stack.md` に書く。
+版と選んだ理由は `docs/技術スタック.md` に書く。
 
 - 外部サービスの呼び出しは、Node.js 標準の `fetch` を使う。
 - 3サービスの課題は、共通のタスクの形にそろえてから画面に渡す(MUST)。
