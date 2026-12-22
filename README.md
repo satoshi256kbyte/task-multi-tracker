@@ -3,7 +3,7 @@
 Backlog、GitHub、GitLab の課題を、案件ごとにまとめて見る VS Code の拡張機能です。
 ガントチャートと一覧で表示します。見るだけで、課題の作成や更新はしません。
 
-開発する人向けの決まりは、[constitution](.specify/memory/constitution.md) にあります。
+開発する人向けの説明は、[CONTRIBUTING.md](CONTRIBUTING.md) にあります。
 
 ## セットアップ
 
