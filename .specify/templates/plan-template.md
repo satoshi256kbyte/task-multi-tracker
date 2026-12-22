@@ -42,6 +42,19 @@
 
 [Gates determined based on constitution file]
 
+## Design Feedback
+
+*GATE: Must be filled before /speckit.tasks. Write "None" in a row when nothing changes.*
+
+List every finding from this feature that changes the basic design or the product model.
+Fix those documents in this feature's PR; never record the decision only in `specs/`.
+
+| Target | Section | Change | Status |
+|--------|---------|--------|--------|
+| docs/[file].md | [section] | [what changes and why] | [proposed / applied] |
+| product-model/[path] | [resource] | [what changes and why; approved via /pdd-ideate] | [proposed / approved / applied] |
+| constitution | [principle] | [needs a separate PR first] | [proposed / merged] |
+
 ## Project Structure
 
 ### Documentation (this feature)

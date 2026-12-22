@@ -72,6 +72,21 @@
 | 9 | 製品モデル | `pnpm exec pdd-kit lint` |
 | 10 | 秘密情報 | gitleaks |
 | 11 | ワークフロー | actionlint |
+| 12 | SCA | OSV-Scanner(`pnpm-lock.yaml`) |
+| 13 | SAST | CodeQL(`javascript-typescript`、`security-extended`) |
+
+## SCA と SAST
+
+| 項目 | SCA(OSV-Scanner) | SAST(CodeQL) |
+| --- | --- | --- |
+| 対象 | `pnpm-lock.yaml` の依存(開発用も含む) | `src/` の TypeScript |
+| いつ | すべての PR、main への push、週に1回 | すべての PR、main への push、週に1回 |
+| 失敗にするもの | 見つかった脆弱性すべて | 重大度が `high` 以上の警告 |
+| 結果 | SARIF で GitHub の Code scanning に送る | GitHub の Code scanning に出す |
+
+- 週に1回の実行は、コードが変わらなくても新しく公開された脆弱性を見つけるため。
+- 直せない脆弱性を見逃すときは、`osv-scanner.toml` の `IgnoredVulns` に、id、理由、見直す日(`ignoreUntil`)を書く。期限のない除外はしない。
+- CodeQL の警告を閉じるときは、Code scanning の画面で理由を選び、PR に理由を書く。
 
 ## 文書と仕様と実装の整合性
 

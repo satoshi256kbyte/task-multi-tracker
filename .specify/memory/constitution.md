@@ -43,7 +43,9 @@
 ### V. 品質ゲートを省略しない
 
 - 型検査、リンター、フォーマッター、ユニットテスト、プロパティベーステスト、カバレッジ、ミューテーションテスト、
-  E2Eテスト、markdownlint-cli2、`pdd-kit lint`、gitleaks を、すべての変更で通す(MUST)。
+  E2Eテスト、markdownlint-cli2、`pdd-kit lint`、gitleaks、SCA(OSV-Scanner)、SAST(CodeQL)を、
+  すべての変更で通す(MUST)。
+- SCA と SAST は、コードが変わらなくても週に1回動かす(MUST)。脆弱性を見逃す場合は、理由と見直す日を残す(MUST)。
 - カバレッジとミューテーションテストのしきい値は、`docs/quality.md` に書き、設定で強制する(MUST)。
 - 機能の実装が終わったら、PR を出す前に `pdd-verify` で、製品モデルと実装の食い違いを確かめる(MUST)。
 - GitHub Actions のワークフローを書く場合は actionlint、シェルを書く場合は shellcheck も通す(MUST)。

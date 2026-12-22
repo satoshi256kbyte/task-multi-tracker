@@ -35,3 +35,4 @@ Backlog の API キーは URL のクエリに入る。だから、`fetch` が投
 - 依存は版を固定し、`pnpm-lock.yaml` をコミットする。
 - `pnpm-workspace.yaml` の `allowBuilds` で、インストール時のスクリプトを動かす依存を、esbuild など必要なものだけにする。
 - gitleaks で、コミットに秘密情報が入っていないかを、すべての PR で確かめる。
+- OSV-Scanner(SCA)で依存の脆弱性を、CodeQL(SAST)でコードの脆弱性を確かめる。決まりは [quality.md](quality.md#sca-と-sast)。

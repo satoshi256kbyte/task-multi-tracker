@@ -36,9 +36,16 @@ typescript-eslint が 7 に対応したら上げる。
 | ミューテーションテスト | StrykerJS(`@stryker-mutator/core`、`vitest-runner`、`typescript-checker`) | 10.2.0 |
 | Markdown | markdownlint-cli2 | 0.25.0 |
 | 秘密情報の検査 | gitleaks | 8.30.1 |
+| SCA(依存の脆弱性) | OSV-Scanner(`google/osv-scanner-action`) | 2.8.1 |
+| SAST(コードの脆弱性) | CodeQL(`github/codeql-action`) | v4 |
 | ワークフローの検査 | actionlint | 1.7.12 |
 | 製品モデルの検査 | pdd-toolkit(`pdd-kit lint`、`pdd-verify`) | 0.40.0 |
 | 仕様の検査 | Spec Kit(`/speckit.analyze`) | 1.4.0 |
+
+### SCA と SAST の道具を選んだ理由
+
+- OSV-Scanner は、`pnpm-lock.yaml` を読み、OSV のデータベースで依存の脆弱性を調べる。手元でも CI でも同じ版で動く。
+- CodeQL は、TypeScript のデータの流れを追って、注入などの脆弱性を探す。公開リポジトリでは無料で使える。
 
 ### E2E に ExTester を選んだ理由
 
