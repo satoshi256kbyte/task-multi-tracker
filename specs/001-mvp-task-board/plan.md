@@ -39,7 +39,7 @@ spec の要件と docs/ の間の隙間だけを [research.md](research.md) に�
 **Constraints**: 外部通信は更新と全部取り直しのときだけ。取得元ごとに20ページまで。取得元は1つずつ順番に呼ぶ。
 トークンと URL を、画面、通知、ログ、控えに出さない
 
-**Scale/Scope**: 一人で使う。案件は数件、案件あたりの取得元は数個〜十数個。MVP は 5 Capability、11 シナリオ
+**Scale/Scope**: 一人で使う。案件は数件、案件あたりの取得元は数個〜十数個。MVP は 5 Capability、14 シナリオ
 
 ## Constitution Check
 
@@ -63,10 +63,10 @@ URL の項目を持たないこと、Webview から受け取る値が `id` だ�
 *GATE: Every row must have a design PR before /speckit.tasks, and be merged before this feature's PR is merged.
 Write "None" in a row when nothing changes.*
 
-設計の PR は #7(行1〜7)が出ていて、行8は未作成、行9〜12(product-model/)は `/pdd-ideate` と人の承認待ちである。行9〜12は別々の話なので、設計の PR も話ごとに分ける。
-この状態では `/speckit.tasks` のゲートを満たしていない。
+設計の PR は、docs/ の行が #7、product-model/ の行が #8 である。キーボードだけの操作は、2026-12-22 に利用者の判断でこの機能の範囲から外した。
+すべての行に設計の PR があり、`/speckit.tasks` のゲートを満たす。機能の PR は、#7 と #8 がマージされてからマージする。
 
-出どころは spec.md の Design Feedback(行1〜4と行8、行12)と、この計画の調査(行5〜7と行9〜11)。いずれも docs/ か product-model/ を
+出どころは spec.md の Design Feedback と、この計画の調査([research.md](research.md))。いずれも docs/ か product-model/ を
 この機能の PR で変えない。設計の PR は main から `design/<中身>` で別に出す
 ([AGENTS.md](../../AGENTS.md))。
 
@@ -79,11 +79,9 @@ Write "None" in a row when nothing changes.*
 | docs/ | 全体構成.md「更新」 | ページの上限で取りきれなかった更新は、その取得元の `fetchedAt` を進めない。進めると、更新順で新しい側から取るため、取れなかった古い側の変更を次回の `since` が飛ばす([research.md](research.md) R-03) | #7 | PR open |
 | docs/ | 画面構成.md「課題の画面」、全体構成.md | サービスの印の状態は保存せず、パネルを開くたびに全サービスを出すこと。全部取り直すは確認を出さないこと(spec の Clarifications Q2、Q4) | #7 | PR open |
 | docs/ | データ構造.md「控え」 | 控えは取得元ごとに1つで、同じ取得元を使う複数の案件は内容と `fetchedAt` を共有し、一方の更新が他方の画面に出ること(Clarifications Q5) | #7 | PR open |
-| docs/ | 画面構成.md「課題の画面」 | キーボードだけで、案件の選択、更新、表示の切り替え、サービスの印、題名を開く操作ができることを足す(spec 由来) | (未作成) | proposed |
-| product-model/ | capabilities/refresh-project-tasks | 取得の上限に届いて取りきれなかったとき、429(呼び出しの上限)のときのシナリオがない。更新の失敗の扱いという1つの話。製品の振る舞いなので `/pdd-ideate` で案を作り、人が承認してから設計の PR にする | (未作成) | proposed |
-| product-model/ | capabilities/refetch-all-tasks | 全部取り直しで一部の取得元が失敗した、または取りきれなかったときのシナリオがない。課題を消さず、もう一度押すよう伝える話。`/pdd-ideate` で案を作り、承認後に設計の PR にする | (未作成) | proposed |
-| product-model/ | capabilities/view-project-tasks | 案件に取得元が0件のときの振る舞いのシナリオがない(今は spec FR-023 と docs/ だけが根拠)。`/pdd-ideate` で案を作り、承認後に設計の PR にする | (未作成) | proposed |
-| product-model/ | capabilities/view-project-tasks(または新しい Capability) | キーボードだけで操作できることのシナリオがない(FR-022 が引く id がない)。`/pdd-ideate` で案を作り、承認後に設計の PR にする。行8の docs/ の設計PRと同じ話なので、承認後に1つの設計の PR にまとめてよいか人が決める | (未作成) | proposed |
+| product-model/ | capabilities/refresh-project-tasks | 取得の上限に届いて取りきれなかったとき、429(呼び出しの上限)のときのシナリオがない。更新の失敗の扱いという1つの話。製品の振る舞いなので `/pdd-ideate` で案を作り、人が承認してから設計の PR にする | #8 | PR open |
+| product-model/ | capabilities/refetch-all-tasks | 全部取り直しで一部の取得元が失敗した、または取りきれなかったときのシナリオがない。課題を消さず、もう一度押すよう伝える話。`/pdd-ideate` で案を作り、承認後に設計の PR にする | #8 | PR open |
+| product-model/ | capabilities/view-project-tasks | 案件に取得元が0件のときの振る舞いのシナリオがない(今は spec FR-023 と docs/ だけが根拠)。`/pdd-ideate` で案を作り、承認後に設計の PR にする | #8 | PR open |
 
 ## Project Structure
 

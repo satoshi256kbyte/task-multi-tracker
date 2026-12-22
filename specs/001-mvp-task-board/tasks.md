@@ -77,6 +77,8 @@
 - [ ] T023 [P] [US1] E2E `test/e2e/view-project-tasks/view-a-project-never-refreshed.test.ts` を書く。偽の API
   への通信が0回であることを見る(FR-003)
 - [ ] T024 [P] [US1] E2E `test/e2e/view-project-tasks/view-one-connection-of-a-project.test.ts` を書く(FR-019)
+- [ ] T024a [P] [US1] E2E `test/e2e/view-project-tasks/view-a-project-without-connections.test.ts` を書く。取得元のない案件が一覧に出ず、
+  案件名だけで通知される(FR-023、FR-014)
 - [ ] T025 [P] [US1] ユニットテスト `test/unit/view-state.test.ts` を書く。範囲(案件、サービス、取得元)の絞り込みと、「最終更新」は見せている範囲の `fetchedAt`
   の最も古いもの、`null` が1つでもあれば未更新、を確かめる
 
@@ -93,7 +95,7 @@
   サービスの印は範囲がサービスのときだけ出し、取得元のときは「案件の全部を見る」を出す(T029 を通す)
 - [ ] T031 [US1] `src/extension/activate.ts` と `package.json` の `contributes`(コマンド `taskMultiTracker.open`、設定
   `projects`・`credentials` の `scope: application` と JSON Schema)を書き、起動で設定と控えを読んで TreeView
-  を出す([contracts/commands.md](contracts/commands.md))。T021〜T024 を通す
+  を出す([contracts/commands.md](contracts/commands.md))。T021〜T024、T024a を通す
 
 **Checkpoint**: US1 だけで、保存した内容を見られる。
 
@@ -122,8 +124,8 @@
   FR-014〜FR-016、SC-006
 - [ ] T039 [P] [US2] E2E `test/e2e/refresh-project-tasks/refresh-changed-tasks.test.ts` を書く。2回目の更新を受け付けないことを含む
 - [ ] T040 [P] [US2] E2E `test/e2e/refresh-project-tasks/keep-tasks-when-a-service-fails.test.ts` を書く
-- [ ] T041a [P] [US2] E2E `test/e2e/refresh-project-tasks/partial-fetch-and-rate-limit.test.ts` を書く。ページの上限で止まった取得元は取れた分だけ入り
-  取りきれていないと伝える、429 は呼び出しの上限を伝え前回の課題が残る。FR-015、FR-016。製品モデルにシナリオがなく、Design Feedback 行9〜12の承認までは暫定
+- [ ] T041a [P] [US2] E2E `test/e2e/refresh-project-tasks/stop-before-all-changes-arrive.test.ts` を書く。ページの上限で止まった取得元は取れた分だけ入り
+  `fetchedAt` が進まず、取りきれていないと伝える。429 は呼び出しの上限を伝え前回の課題が残る。FR-015、FR-016
 - [ ] T041 [P] [US2] E2E `test/e2e/guards/redirect-and-workspace-settings.test.ts` を書く。偽の API のリダイレクトと、ワークスペースの設定で
   URL を書き換えても通信0回(FR-018、FR-020、SC-007、SC-009)。シナリオの E2E とは別枠
 
@@ -158,8 +160,8 @@
 - [ ] T051 [P] [US3] ユニットテスト `test/unit/refetch.test.ts` を書く。古い順に取る、失敗した取得元と取りきれなかった取得元の課題を消さない、続きの途中の更新は `refetch`
   を変えない、確認を出さない。FR-006、FR-017、Q1、Q4
 - [ ] T052 [P] [US3] E2E `test/e2e/refetch-all-tasks/refetch-every-task.test.ts` を書く
-- [ ] T053a [P] [US3] E2E `test/e2e/refetch-all-tasks/keep-tasks-when-refetch-is-partial.test.ts` を書く。一部が失敗、または取りきれなかった全部取り直しで、
-  その取得元の課題が消えず、もう一度押すよう伝える。FR-017。製品モデルにシナリオがなく、Design Feedback 行9〜12の承認までは暫定
+- [ ] T053a [P] [US3] E2E `test/e2e/refetch-all-tasks/keep-tasks-when-a-refetch-fails.test.ts` を書く。一部の取得元が失敗した全部取り直しで、
+  その取得元の課題が消えず、失敗した取得元と理由、もう一度選ぶよう伝える。FR-017
 - [ ] T053 [P] [US3] E2E `test/e2e/refetch-all-tasks/refetch-in-several-rounds.test.ts` を書く。1回目は「まだあります」、2回目に続きから取れ、
   最後に消えた課題が外れる
 
@@ -186,8 +188,6 @@
 - [ ] T060 [US4] `src/core/gantt.ts` にガントの位置を書く(T057 を通す)
 - [ ] T061 [US4] `src/webview/gantt.ts` と `src/webview/main.ts` に、ガントと一覧の切り替え、サービスの印を足す。メッセージは送らず、Webview の中だけで行う。
   パネルを開くたびに全サービスを出す(Q2)。T058、T059 を通す
-- [ ] T061a [P] [US4] E2E `test/e2e/keyboard-operation.test.ts` を書く。キーボードだけで、案件の選択、更新、表示の切り替え、
-  サービスの印、題名を開く操作ができることを見る(FR-022)。赤を確認する。実装は T061 と、案件選択と更新のコマンドの画面側に足す
 
 ---
 
@@ -234,15 +234,7 @@
 - **MVP**: Phase 1、Phase 2、US1(P1)。保存した内容を見張り台として見られるところまで。
 - 次に US2(P1)で更新を足し、使える形にする。その後、US3、US4、US5 を順に足す。
 - 各ストーリーの終わりに、そのストーリーの E2E を通してから次に進む。
-- **実装の保留**: plan.md の Design Feedback の未作成・承認待ちの行に関わるタスクは、設計の PR がマージされるまで実装しない
-  (テストを赤にするところまでは可)。
-  行5(`fetchedAt` を進めない): T038 と FR-004 に関わる実装。
-  行6(サービスの印を保存しない、全部取り直しで確認を出さない): T051、T061。
-  行8(キーボードの docs/): T061a。
-  行9〜12(product-model/ のシナリオ。承認待ち): T027(取得元0件)、T041a、T051、T053a、T061a。
-  T041a、T053a、T061a の E2E は、対応するシナリオがまだなく、SC-005 の「11シナリオに1つずつ」の数に入れない。
-  期待する動作は暫定で、シナリオが承認されたら id と名前をそろえて直す。
-- **ゲート**: `/speckit.tasks` の前に、plan.md の Design Feedback の全9行に設計の PR が要る。今は #7(5行)だけで、行5、6、8は未作成、行9〜12は承認待ちである。
-  設計の PR を揃えるまで、この tasks.md は下書きとして扱う。
+- **設計の PR**: plan.md の Design Feedback は、docs/ の行が #7、product-model/ の行が #8。どちらもマージされる前でも、
+  実装とテストは進めてよい。
 - 設計の PR(plan.md の Design Feedback)がマージされる前でも、この機能の実装はできる。ただし、機能の PR はそれらがすべて
   マージされてからマージする([AGENTS.md](../../AGENTS.md))。

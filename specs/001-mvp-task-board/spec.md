@@ -7,7 +7,7 @@
 **Status**: Draft
 
 **Input**: User description: "MVP: 案件ごとに Backlog、GitHub、GitLab の課題をまとめて見る VS Code 拡張機能。
-product-model/ の5つの Capability と11のシナリオ、業務ルール tasks-change-only-on-refresh をすべて満たす。"
+product-model/ の5つの Capability と14のシナリオ、業務ルール tasks-change-only-on-refresh をすべて満たす。"
 
 製品が何をするかは [product-model/](../../product-model/product.md) が正である。作り方は
 [docs/](../../docs/README.md) に従い、この文書には書かない。
@@ -197,7 +197,7 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
   `switch-task-view/hide-a-service`、`refresh-project-tasks/refresh-changed-tasks`、`refetch-all-tasks/refetch-every-task`)
 - **FR-011**: 外部のサービスへは、課題を取る操作だけを行わなければならない。課題の作成、更新、削除はしない。
   ([constitution II](../../.specify/memory/constitution.md)。[製品モデルの限定事項](../../product-model/product.md)
-  「課題は見るだけで、作成、更新、削除はしない」。対象のシナリオ: 全11シナリオ。
+  「課題は見るだけで、作成、更新、削除はしない」。対象のシナリオ: 全14シナリオ。
   `view-project-tasks/view-all-services-of-a-project`、`view-project-tasks/view-one-service-of-a-project`、
   `view-project-tasks/view-one-connection-of-a-project`、`view-project-tasks/view-a-project-never-refreshed`、
   `refresh-project-tasks/refresh-changed-tasks`、`refresh-project-tasks/keep-tasks-when-a-service-fails`、
@@ -220,17 +220,17 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
   前回の内容のまま残す。環境変数がないときは、どの環境変数かを伝える。認証と権限は、トークンの期限切れか権限不足を
   伝える。404 は設定の間違いを伝える。429 は呼び出しの上限と、時間をおいて押すことを伝える。その他と通信の失敗は、
   取得に失敗したことを伝える。([docs/全体構成.md](../../docs/全体構成.md#エラーの扱い)。
-  `refresh-project-tasks/keep-tasks-when-a-service-fails`)
+  `refresh-project-tasks/keep-tasks-when-a-service-fails`、`refresh-project-tasks/stop-before-all-changes-arrive`)
 - **FR-016**: 更新で、ページの上限に届いて取りきれなかった取得元は、取れた分だけを統合し、取りきれて
-  いないことを伝えなければならない。(`refresh-project-tasks/refresh-changed-tasks`。
-  [docs/全体構成.md](../../docs/全体構成.md#エラーの扱い)。製品モデルにこの振る舞いのシナリオはなく、根拠は docs/ だけである。Design Feedback の product-model/ の行が承認されるまでは暫定とする。)
+  いないことを伝えなければならない。(`refresh-project-tasks/stop-before-all-changes-arrive`。
+  [docs/全体構成.md](../../docs/全体構成.md#エラーの扱い))
 - **FR-017**: 全部取り直しで、失敗した取得元と、ページの上限に届いて取りきれなかった取得元は、取れなかった
   ことを理由に、その取得元の課題を消してはならない。取りきれなかった取得元は、取れた分を入れ、残りは前回の
   内容のまま残し、もう一度押すよう伝える。次に全部取り直しを押したときは、止まったところから続け、最後まで
   取りきれたときだけ、元のサービスで消えた課題を外す。続きの途中で更新を押したときは、更新だけを行い、
   続きの位置は残す。
-  (`refetch-all-tasks/refetch-every-task`、`refetch-all-tasks/refetch-in-several-rounds`。
-  [docs/全体構成.md](../../docs/全体構成.md#全部取り直す)。製品モデルにこの振る舞いのシナリオはなく、根拠は docs/ だけである。Design Feedback の product-model/ の行が承認されるまでは暫定とする。)
+  (`refetch-all-tasks/refetch-every-task`、`refetch-all-tasks/refetch-in-several-rounds`、
+  `refetch-all-tasks/keep-tasks-when-a-refetch-fails`。[docs/全体構成.md](../../docs/全体構成.md#全部取り直す))
 - **FR-018**: 外部への通信は、設定した取得元の URL のホストだけに行う(複数のホストがありうる)。
   `https://` だけを受け付け、例外はホストが `127.0.0.1` か `localhost` の `http://`(自動の動作確認の偽の API)とする。
   別のホストへのリダイレクトと、同じホストでも `https://` 以外へのリダイレクトはたどらず、失敗として扱い、FR-015 の
@@ -248,14 +248,10 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
   案件は「まだ一度も更新していない」状態になり、FR-003 に従う。
   ([docs/全体構成.md](../../docs/全体構成.md)、[docs/データ構造.md](../../docs/データ構造.md#控えの型)。
   `view-project-tasks/view-a-project-never-refreshed`)
-- **FR-022**: 利用者は、キーボードだけで、案件の選択、更新、表示の切り替え、サービスの印、題名を開く操作ができなければ
-  ならない。([docs/画面構成.md](../../docs/画面構成.md#課題の画面)。製品モデルにこの振る舞いのシナリオはなく、
-  根拠は docs/ だけである。Design Feedback の docs/ の行(キーボード)と product-model/ の行(キーボードのシナリオ。承認待ち)がマージされるまでは暫定とし、引くシナリオ id は未確定である。)
-
+- **FR-022**: 欠番(キーボードだけの操作は、2026-12-22 に利用者の判断でこの機能の範囲から外した)。
 - **FR-023**: 取得元が0件の案件は、案件の選択に出さず、TreeView にも出さない。設定の検査で、取得元がないことを
   案件名だけで通知する(FR-014)。([docs/データ構造.md](../../docs/データ構造.md#設定settingsjson)。
-  製品モデルにこの振る舞いのシナリオはなく、Design Feedback の product-model/ の行(取得元0件)が承認されるまでは暫定とする。
-  近い既存シナリオ: `view-project-tasks/view-a-project-never-refreshed`)
+  `view-project-tasks/view-a-project-without-connections`)
 
 ### Key Entities
 
@@ -277,7 +273,7 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
   前回の件数のまま残る。
 - **SC-004**: 全部取り直しのあと、取りきれた取得元で元のサービスで消えた課題が画面に残る件数は0件である。
   取りきれなかった取得元の生きている課題は、取れなかったことを理由に消えない(FR-017)。
-- **SC-005**: 製品モデルの11のシナリオのすべてに、対応する自動の動作確認が1つずつある。
+- **SC-005**: 製品モデルの14のシナリオのすべてに、対応する自動の動作確認が1つずつある。
 - **SC-006**: 失敗の通知、ログ、保存した内容を全件調べて、トークンの値、API キーを含む URL、通信の例外の文を
   含むものが0件である。
 - **SC-007**: 別のホストへのリダイレクト、同じホストで `http://` へのリダイレクト、別のホストの次ページの URL を返す
@@ -306,8 +302,6 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
 | docs/ | セキュリティ.md「通信先」 | 次ページの URL も取得元のホストで `https://` のときだけ使うこと、同じホストでも `https://` 以外へのリダイレクトは失敗にすることを足す | #7 | PR open |
 | docs/ | 画面構成.md「課題の画面」、データ構造.md の `fetchedAt` | 画面の「最終更新」は、見せている範囲の取得元の `fetchedAt` のうち最も古いものと決める | #7 | PR open |
 | docs/ | セキュリティ.md「通信先」(または品質.md) | 設定の検査の通知は、案件名とキーの名前だけで作り、設定の値、URL のクエリ、ユーザー情報を入れない | #7 | PR open |
-| docs/ | 画面構成.md「課題の画面」 | キーボードだけで、案件の選択、更新、表示の切り替え、サービスの印、題名を開く操作ができることを足す(今は定めがない) | (なし) | proposed |
-| product-model/ | capabilities/refresh-project-tasks | 取りきれなかった更新と 429 のシナリオがない(FR-015、FR-016)。`/pdd-ideate` で案を作り、承認後に設計の PR にする | (未作成) | proposed |
-| product-model/ | capabilities/refetch-all-tasks | 全部取り直しの一部失敗・取りきれなかったときのシナリオがない(FR-017) | (未作成) | proposed |
-| product-model/ | capabilities/view-project-tasks | 取得元0件の案件のシナリオがない(FR-023) | (未作成) | proposed |
-| product-model/ | capabilities/view-project-tasks(または新しい Capability) | キーボード操作のシナリオがない(FR-022) | (未作成) | proposed |
+| product-model/ | capabilities/refresh-project-tasks | 取りきれなかった更新と 429 のシナリオがない(FR-015、FR-016)。利用者が承認 | #8 | PR open |
+| product-model/ | capabilities/refetch-all-tasks | 全部取り直しの一部失敗のシナリオがない(FR-017)。利用者が承認 | #8 | PR open |
+| product-model/ | capabilities/view-project-tasks | 取得元0件の案件のシナリオがない(FR-023)。利用者が承認 | #8 | PR open |

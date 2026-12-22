@@ -36,9 +36,12 @@ E2E のテスト名は、シナリオの id にそろえる(docs/品質.md)。
 | `view-project-tasks/view-one-service-of-a-project` | FR-002 | サービスの課題だけが出て、印で他のサービスを足せる |
 | `view-project-tasks/view-a-project-never-refreshed` | FR-003 | 偽の API への通信が0回で、更新を促す文が出る |
 | `view-project-tasks/view-one-connection-of-a-project` | FR-019 | 取得元の課題だけが出て、「案件の全部を見る」で戻る |
+| `view-project-tasks/view-a-project-without-connections` | FR-023、FR-014 | 取得元のない案件が一覧に出ず、案件名だけで通知される |
 | `refresh-project-tasks/refresh-changed-tasks` | FR-004、FR-016、FR-018 | 変わった課題だけが入れ替わり、2回目の更新は受け付けない |
 | `refresh-project-tasks/keep-tasks-when-a-service-fails` | FR-005、FR-015 | 失敗した取得元は前回のまま、他は新しくなり、期限切れが伝わる |
+| `refresh-project-tasks/stop-before-all-changes-arrive` | FR-015、FR-016 | 上限で止まった取得元は取れた分だけ入り時刻が進まない。429 は前回のまま残り、時間をおいて押すよう伝わる |
 | `refetch-all-tasks/refetch-every-task` | FR-006 | 元で消えた課題が画面から消える |
+| `refetch-all-tasks/keep-tasks-when-a-refetch-fails` | FR-017 | 失敗した取得元の課題が消えず、理由と、もう一度選ぶことが伝わる |
 | `refetch-all-tasks/refetch-in-several-rounds` | FR-017 | 1回目は「まだあります」、2回目で続きから取れ、最後に消えた課題が外れる |
 | `switch-task-view/switch-between-gantt-and-list` | FR-007 | 通信0回で同じ課題が別の形で出る |
 | `switch-task-view/hide-a-service` | FR-008 | 印を外すと隠れ、保存した課題は減らない |

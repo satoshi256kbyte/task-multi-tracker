@@ -56,7 +56,7 @@ Technical Context に NEEDS CLARIFICATION は残っていない。ここには�
 
 ## R-08 テストの割り当て
 
-- Decision: [quickstart.md](quickstart.md) の対応表に従う。E2E は11シナリオに1つずつ、名前をシナリオの id にする。
+- Decision: [quickstart.md](quickstart.md) の対応表に従う。E2E は14シナリオに1つずつ、名前をシナリオの id にする。
   FR-009、FR-014、FR-018、FR-020 の SC-006〜SC-010 は、ユニット(MSW)とプロパティで確かめる。E2E は偽の API の
   リダイレクトと、ワークスペースの設定を使う1本ずつを、シナリオの E2E の中に含めず別枠で足す。
 - Rationale: 製品の振る舞いはシナリオ、守りの決まりは技術の層で確かめるのが docs/品質.md の分担。
