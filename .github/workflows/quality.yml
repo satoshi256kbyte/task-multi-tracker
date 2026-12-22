@@ -1,0 +1,119 @@
+name: quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # docs/品質.md の品質ゲート 1〜11。どれも終了コードで合否を決める。
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+      - name: Corepack を有効にする
+        run: corepack enable
+      - name: 依存を入れる
+        run: pnpm install --frozen-lockfile
+      - name: 1 フォーマット
+        run: pnpm run format:check
+      - name: 2 リント
+        run: pnpm run lint
+      - name: 3 型検査
+        run: pnpm run typecheck
+      - name: 4 ユニットとプロパティとカバレッジ
+        run: pnpm run test:coverage
+      - name: ミューテーションの前回の結果を戻す
+        uses: actions/cache@v6
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            stryker-${{ github.ref_name }}-
+            stryker-main-
+      - name: 5 ミューテーション
+        run: pnpm run test:mutation -- --incremental
+      - name: 6 ビルドと .vsix
+        run: pnpm run package
+      - name: 7 E2E
+        run: xvfb-run --auto-servernum pnpm run test:e2e
+      - name: 8 Markdown
+        run: pnpm run lint:md
+      - name: 9 製品モデル
+        run: pnpm exec pdd-kit lint
+      - name: 10 秘密情報
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o gitleaks_checksums.txt "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks_checksums.txt | sha256sum --check -
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git --redact --no-banner .
+      - name: 11 ワークフロー
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+        run: |
+          bash <(curl -sSfL "https://raw.githubusercontent.com/rhysd/actionlint/v${ACTIONLINT_VERSION}/scripts/download-actionlint.bash") "${ACTIONLINT_VERSION}"
+          ./actionlint -color
+      - name: 失敗した E2E の記録を残す
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-screenshots
+          path: test-resources/screenshots
+          if-no-files-found: ignore
+
+  # 12 SCA
+  sca:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: OSV-Scanner
+        uses: google/osv-scanner-action/osv-scanner-action@v2.8.1
+        with:
+          scan-args: |-
+            --lockfile=pnpm-lock.yaml
+            --config=osv-scanner.toml
+            --format=sarif
+            --output=osv-results.sarif
+      - name: 結果を Code scanning に送る
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: osv-results.sarif
+          category: osv-scanner
+
+  # 13 SAST
+  sast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: codeql

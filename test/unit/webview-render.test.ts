@@ -1,0 +1,285 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
+import type { StateMessage } from "../../src/core/messages";
+import { mountBoard } from "../../src/webview/render";
+
+function state(over: Partial<StateMessage> = {}): StateMessage {
+  const base = (id: string, service: "backlog" | "github", title: string) => ({
+    id,
+    service,
+    title,
+    status: "未対応",
+    closed: false,
+    assignee: "山田",
+    start: "2026-12-01",
+    due: "2026-12-20",
+    updatedAt: "2026-12-01T00:00:00Z",
+    sourceKey: service === "backlog" ? "backlog:b/PROJ_A" : "github:github.com/org/a",
+    sourceLabel: service === "backlog" ? "PROJ_A" : "org/a",
+  });
+  return {
+    type: "state",
+    projectName: "案件A",
+    scope: { kind: "project" },
+    tasks: [base("b1", "backlog", "Backlog の課題"), base("g1", "github", "GitHub の課題")],
+    sources: [
+      {
+        sourceKey: "backlog:b/PROJ_A",
+        sourceLabel: "PROJ_A",
+        service: "backlog",
+        fetchedAt: "2026-12-03T00:00:00Z",
+        error: null,
+      },
+      {
+        sourceKey: "github:github.com/org/a",
+        sourceLabel: "org/a",
+        service: "github",
+        fetchedAt: "2026-12-01T00:00:00Z",
+        error: null,
+      },
+    ],
+    refreshing: false,
+    ...over,
+  };
+}
+
+function at<T>(items: readonly T[], index: number): T {
+  const item = items[index];
+  if (item === undefined) throw new Error(`${String(index)} 番目がありません`);
+  return item;
+}
+
+let root: HTMLElement;
+beforeEach(() => {
+  document.body.innerHTML = '<div id="root"></div>';
+  root = document.getElementById("root") as HTMLElement;
+});
+
+const titles = () => [...root.querySelectorAll("tbody tr td.title")].map((c) => c.textContent);
+
+describe("mountBoard", () => {
+  it("案件の名前と、並び順どおりの課題を出す", () => {
+    mountBoard(root).update(state());
+    expect(root.querySelector("h1")?.textContent).toBe("案件A");
+    expect(titles()).toEqual(["Backlog の課題", "GitHub の課題"]);
+    expect(root.querySelector("tbody tr")?.textContent).toContain("PROJ_A");
+  });
+
+  it("題名の HTML は文字として出し、要素にしない(FR-013)", () => {
+    const base = state();
+    const evil = {
+      ...at(base.tasks, 0),
+      title: '<script>alert(1)</script><img src=x onerror="x()">',
+    };
+    mountBoard(root).update({ ...base, tasks: [evil] });
+    expect(titles()).toEqual(['<script>alert(1)</script><img src=x onerror="x()">']);
+    expect(root.querySelector("script")).toBeNull();
+    expect(root.querySelector("img")).toBeNull();
+  });
+
+  it("最終更新は、見せている範囲で一番古い時刻を出す", () => {
+    mountBoard(root).update(state());
+    const text = root.querySelector(".last-updated")?.textContent ?? "";
+    expect(text).toContain("最終更新");
+    expect(text).toContain(new Date("2026-12-01T00:00:00Z").toLocaleString("ja-JP"));
+  });
+
+  it("一度も取っていない取得元があれば「未取得の取得元があります」と出す", () => {
+    const base = state();
+    const sources = [{ ...at(base.sources, 0), fetchedAt: null }, at(base.sources, 1)];
+    mountBoard(root).update({ ...base, sources });
+    expect(root.querySelector(".last-updated")?.textContent).toContain("未取得の取得元があります");
+  });
+
+  it("課題がなく未取得なら、更新を押すよう伝える", () => {
+    const base = state();
+    const sources = base.sources.map((s) => ({ ...s, fetchedAt: null }));
+    mountBoard(root).update({ ...base, tasks: [], sources });
+    expect(root.querySelector(".empty")?.textContent).toContain("更新を押してください");
+    expect(root.querySelector("table")).toBeNull();
+  });
+
+  it("サービスの範囲は、そのサービスだけを出し、印を付けると他のサービスが足される", () => {
+    mountBoard(root).update(state({ scope: { kind: "service", service: "github" } }));
+    expect(titles()).toEqual(["GitHub の課題"]);
+    const boxes = [...root.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+    expect(boxes.map((b) => b.checked)).toEqual([false, true]);
+    at(boxes, 0).click();
+    expect(titles()).toEqual(["Backlog の課題", "GitHub の課題"]);
+  });
+
+  it("取得元の範囲は、印を出さず「案件の全部を見る」で案件全体に戻る", () => {
+    mountBoard(root).update(
+      state({ scope: { kind: "source", sourceKey: "github:github.com/org/a" } }),
+    );
+    expect(titles()).toEqual(["GitHub の課題"]);
+    expect(root.querySelector("input[type=checkbox]")).toBeNull();
+    const button = root.querySelector<HTMLButtonElement>("button.show-all");
+    expect(button?.textContent).toBe("案件の全部を見る");
+    button?.click();
+    expect(titles()).toEqual(["Backlog の課題", "GitHub の課題"]);
+    expect(root.querySelector("button.show-all")).toBeNull();
+  });
+
+  it("同じ案件と範囲で状態が来ても、見せ方を変えない", () => {
+    const view = mountBoard(root);
+    const s = state({ scope: { kind: "service", service: "github" } });
+    view.update(s);
+    root.querySelector<HTMLInputElement>("input[type=checkbox]")?.click();
+    view.update(s);
+    expect(titles()).toHaveLength(2);
+  });
+
+  it("範囲が変わったら、見せ方を作り直す", () => {
+    const view = mountBoard(root);
+    view.update(state({ scope: { kind: "service", service: "github" } }));
+    view.update(state({ scope: { kind: "service", service: "backlog" } }));
+    expect(titles()).toEqual(["Backlog の課題"]);
+  });
+
+  it("日付と担当がなければ空で出す", () => {
+    const base = state();
+    const bare = { ...at(base.tasks, 0), assignee: null, start: null, due: null };
+    mountBoard(root).update({ ...base, tasks: [bare] });
+    const cells = [...root.querySelectorAll("tbody tr td")].map((c) => c.textContent);
+    expect(cells.slice(4)).toEqual(["", "", ""]);
+  });
+});
+
+describe("題名を選んで元のサービスで開く(FR-009)", () => {
+  it("題名を押すと、url ではなく id だけで onOpenTask を呼ぶ(一覧とガント)", () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const target = document.getElementById("root") as HTMLElement;
+    const opened: string[] = [];
+    const board = mountBoard(target, {
+      onOpenTask: (id) => {
+        opened.push(id);
+      },
+    });
+    board.update(state());
+    target.querySelector<HTMLButtonElement>("td.title button")?.click();
+    target.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    target.querySelector<HTMLButtonElement>(".gantt-title button")?.click();
+    expect(opened).toEqual(["b1", "b1"]);
+  });
+});
+
+describe("更新ボタンと失敗の表示(FR-004、FR-005、FR-016)", () => {
+  let root: HTMLElement;
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="root"></div>';
+    root = document.getElementById("root") as HTMLElement;
+  });
+
+  it("更新ボタンを押すと onRefresh を呼ぶ。更新中は押せない", () => {
+    let calls = 0;
+    const board = mountBoard(root, {
+      onRefresh: () => {
+        calls += 1;
+      },
+    });
+    board.update(state());
+    const button = root.querySelector<HTMLButtonElement>("button.refresh");
+    button?.click();
+    expect(calls).toBe(1);
+    expect(button?.disabled).toBe(false);
+
+    board.update(state({ refreshing: true }));
+    expect(root.querySelector<HTMLButtonElement>("button.refresh")?.disabled).toBe(true);
+  });
+
+  it("失敗した取得元ごとに1行、種類から作った文を出す。URL は出さない", () => {
+    const base = state();
+    const sources = base.sources.map((s, i) =>
+      i === 0 ? { ...s, error: { kind: "auth" as const, status: 401 } } : s,
+    );
+    mountBoard(root).update({ ...base, sources });
+    const lines = [...root.querySelectorAll(".error")].map((e) => e.textContent);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("PROJ_A");
+    expect(lines[0]).toContain("期限切れ");
+  });
+
+  it("環境変数がないときは、その名前を出す", () => {
+    const base = state();
+    const sources = base.sources.map((s, i) =>
+      i === 1 ? { ...s, error: { kind: "missingToken" as const, envName: "GITHUB_TOKEN" } } : s,
+    );
+    mountBoard(root).update({ ...base, sources });
+    expect(root.querySelector(".error")?.textContent).toContain("GITHUB_TOKEN");
+  });
+
+  it("取りきれていない取得元は、そのことを伝える", () => {
+    const base = state();
+    const sources = base.sources.map((s, i) => (i === 0 ? { ...s, incomplete: true } : s));
+    mountBoard(root).update({ ...base, sources });
+    expect(root.querySelector(".incomplete")?.textContent).toContain("取りきれていません");
+  });
+
+  it("見せていない範囲の取得元の失敗は出さない", () => {
+    const base = state({ scope: { kind: "service", service: "github" } });
+    const sources = base.sources.map((s, i) =>
+      i === 0 ? { ...s, error: { kind: "http" as const, status: 500 } } : s,
+    );
+    mountBoard(root).update({ ...base, sources });
+    expect(root.querySelector(".error")).toBeNull();
+  });
+});
+
+describe("ガントと一覧の切り替え(FR-007、SC-002)", () => {
+  const gantt = () =>
+    [...root.querySelectorAll(".gantt-row .gantt-title")].map((c) => c.textContent);
+
+  it("初めは一覧。ガントを選ぶと同じ課題が並び、メッセージは送らない", () => {
+    let calls = 0;
+    const board = mountBoard(root, {
+      onRefresh: () => {
+        calls += 1;
+      },
+    });
+    board.update(state());
+    expect(root.querySelector(".gantt")).toBeNull();
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    expect(root.querySelector("table")).toBeNull();
+    expect(gantt()).toEqual(["Backlog の課題", "GitHub の課題"]);
+    expect(root.querySelectorAll(".gantt-bar")).toHaveLength(2);
+    root.querySelector<HTMLButtonElement>("button.view-list")?.click();
+    expect(titles()).toEqual(["Backlog の課題", "GitHub の課題"]);
+    expect(calls).toBe(0);
+  });
+
+  it("ガントのタスクの横に取得元の名前を出し、始まる日がなければ期限だけの印にする", () => {
+    const base = state();
+    const first = { ...at(base.tasks, 0), start: null };
+    const board = mountBoard(root);
+    board.update({ ...base, tasks: [first, at(base.tasks, 1)] });
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    expect(root.querySelector(".gantt-row .gantt-source")?.textContent).toBe("PROJ_A");
+    expect(root.querySelectorAll(".gantt-due-only")).toHaveLength(1);
+  });
+
+  it("日付が1つもない課題は、棒を出さない", () => {
+    const base = state();
+    const bare = { ...at(base.tasks, 0), start: null, due: null };
+    mountBoard(root).update({ ...base, tasks: [bare] });
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    expect(root.querySelectorAll(".gantt-bar, .gantt-due-only")).toHaveLength(0);
+    expect(gantt()).toEqual(["Backlog の課題"]);
+  });
+
+  it("切り替えても、サービスの印は残る。印を外すとガントからも消える", () => {
+    const board = mountBoard(root);
+    board.update(state());
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    root.querySelector<HTMLInputElement>(".service-marks input")?.click();
+    expect(gantt()).toEqual(["GitHub の課題"]);
+  });
+
+  it("状態が更新されても、選んだ形のまま", () => {
+    const board = mountBoard(root);
+    board.update(state());
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    board.update(state());
+    expect(root.querySelector(".gantt")).not.toBeNull();
+  });
+});

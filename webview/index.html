@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="{{csp}}" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>課題</title>
+    <style nonce="{{nonce}}">
+      body {
+        color: var(--vscode-foreground);
+        background: var(--vscode-editor-background);
+        font-family: var(--vscode-font-family);
+        padding: 0 16px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+      h1 {
+        font-size: 1.3em;
+        margin-right: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--vscode-panel-border);
+      }
+      tr.closed td {
+        opacity: 0.6;
+      }
+      .service-mark {
+        border-left: 4px solid;
+        padding: 0 6px;
+        margin-right: 4px;
+      }
+      .backlog {
+        border-color: #4caf50;
+      }
+      .github {
+        border-color: #9c27b0;
+      }
+      .gitlab {
+        border-color: #ff9800;
+      }
+      .gantt-row {
+        display: grid;
+        grid-template-columns: 24ch 16ch 1fr;
+        gap: 8px;
+        align-items: center;
+        border-bottom: 1px solid var(--vscode-panel-border);
+        padding: 4px 0;
+      }
+      .gantt-row.closed {
+        opacity: 0.6;
+      }
+      .gantt-range {
+        color: var(--vscode-descriptionForeground);
+        text-align: right;
+      }
+      .gantt-track {
+        position: relative;
+        height: 14px;
+        background: var(--vscode-editorWidget-background);
+      }
+      .gantt-bar,
+      .gantt-due-only {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        min-width: 4px;
+        border-left: 0;
+      }
+      .gantt-bar.backlog,
+      .gantt-due-only.backlog {
+        background: #4caf50;
+      }
+      .gantt-bar.github,
+      .gantt-due-only.github {
+        background: #9c27b0;
+      }
+      .gantt-bar.gitlab,
+      .gantt-due-only.gitlab {
+        background: #ff9800;
+      }
+      .gantt-due-only {
+        border-radius: 50%;
+      }
+      .error {
+        color: var(--vscode-errorForeground);
+        margin: 4px 0;
+      }
+      .incomplete {
+        color: var(--vscode-editorWarning-foreground);
+        margin: 4px 0;
+      }
+      button.task-link {
+        background: none;
+        border: 0;
+        padding: 0;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        color: var(--vscode-textLink-foreground);
+      }
+      button.task-link:hover {
+        text-decoration: underline;
+      }
+      .empty {
+        color: var(--vscode-descriptionForeground);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script nonce="{{nonce}}" src="{{script}}"></script>
+  </body>
+</html>

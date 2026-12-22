@@ -1,0 +1,21 @@
+# インストール時のスクリプトを動かす依存は、必要なものだけにする(docs/セキュリティ.md「依存」)
+allowBuilds:
+  esbuild: true
+  "@vscode/vsce-sign": false
+  pdd-toolkit: false
+
+# typescript-eslint 8.77.0 とその依存は、公開から1日たっていない(2026-12-21 公開)ため、
+# pnpm の minimumReleaseAge に止められる。docs/技術スタック.md が 8.77.0 に固定しているので、この版だけ除外する。
+# 2026-12-23 以降は、この除外を消してよい。
+minimumReleaseAgeExclude:
+  - "@typescript-eslint/eslint-plugin@8.77.0"
+  - "@typescript-eslint/parser@8.77.0"
+  - "@typescript-eslint/project-service@8.77.0"
+  - "@typescript-eslint/scope-manager@8.77.0"
+  - "@typescript-eslint/tsconfig-utils@8.77.0"
+  - "@typescript-eslint/type-utils@8.77.0"
+  - "@typescript-eslint/types@8.77.0"
+  - "@typescript-eslint/typescript-estree@8.77.0"
+  - "@typescript-eslint/utils@8.77.0"
+  - "@typescript-eslint/visitor-keys@8.77.0"
+  - typescript-eslint@8.77.0

@@ -1,0 +1,7 @@
+**
+!dist/extension.js
+!dist/webview.js
+!webview/index.html
+!package.json
+!README.md
+!media/icon.svg

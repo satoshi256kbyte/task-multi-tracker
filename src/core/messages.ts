@@ -1,0 +1,55 @@
+// Webview とのメッセージの型。ここだけに書き、拡張機能と Webview の両方が使う(contracts/webview-messages.md)。
+import type { SourceErrorKind } from "./errors";
+import type { Service, Task } from "./types";
+
+export type ViewScope =
+  | { kind: "project" }
+  | { kind: "service"; service: Service }
+  | { kind: "source"; sourceKey: string };
+
+/** Webview へ送るタスク。url は含めない(FR-009) */
+export type TaskView = Omit<Task, "url"> & { sourceKey: string; sourceLabel: string };
+
+export interface SourceStatus {
+  sourceKey: string;
+  sourceLabel: string;
+  service: Service;
+  /** 一度も取っていなければ null */
+  fetchedAt: string | null;
+  /** 失敗の種類と HTTP の状態の番号だけ。URL と例外の文は持たない(FR-014) */
+  error: { kind: SourceErrorKind; status?: number; envName?: string } | null;
+  /** ページの上限に届いて取りきれていない(FR-016)。未設定は取りきれている */
+  incomplete?: boolean;
+}
+
+export interface StateMessage {
+  type: "state";
+  projectName: string;
+  scope: ViewScope;
+  tasks: TaskView[];
+  sources: SourceStatus[];
+  refreshing: boolean;
+}
+
+export type ExtensionToWebview = StateMessage;
+
+export type WebviewToExtension =
+  { type: "ready" } | { type: "refresh" } | { type: "openTask"; id: string };
+
+/** Webview から受け取った値は信用しない。知っている形だけ通し、知らないものは null(捨てる) */
+export function parseWebviewMessage(value: unknown): WebviewToExtension | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  switch (record["type"]) {
+    case "ready":
+      return { type: "ready" };
+    case "refresh":
+      return { type: "refresh" };
+    case "openTask": {
+      const id = record["id"];
+      return typeof id === "string" ? { type: "openTask", id } : null;
+    }
+    default:
+      return null;
+  }
+}

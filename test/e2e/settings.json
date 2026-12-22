@@ -1,0 +1,73 @@
+{
+  "window.dialogStyle": "custom",
+  "workbench.startupEditor": "none",
+  "security.workspace.trust.enabled": false,
+  "taskMultiTracker.projects": [
+    {
+      "name": "案件A",
+      "sources": [
+        "http://127.0.0.1:18080/projects/PROJ_A",
+        "http://127.0.0.1:18081/org/front",
+        "http://127.0.0.1:18081/org/api",
+        "http://127.0.0.1:18082/group/project"
+      ]
+    },
+    {
+      "name": "案件B",
+      "sources": ["http://127.0.0.1:18080/projects/PROJ_B"]
+    },
+    {
+      "name": "案件C",
+      "sources": []
+    },
+    {
+      "name": "案件D",
+      "sources": ["http://127.0.0.1:18081/org/d-repo", "http://127.0.0.1:18082/group/d-project"]
+    },
+    {
+      "name": "案件E",
+      "sources": ["http://127.0.0.1:18080/projects/PROJ_E", "http://127.0.0.1:18081/org/e-repo"]
+    },
+    {
+      "name": "案件F",
+      "sources": ["http://127.0.0.1:18081/org/f-repo", "http://127.0.0.1:18082/group/f-limit"]
+    },
+    {
+      "name": "案件G",
+      "sources": ["http://127.0.0.1:18081/org/g-repo"]
+    },
+    {
+      "name": "案件H",
+      "sources": ["http://127.0.0.1:18081/org/h-repo"]
+    },
+    {
+      "name": "案件I",
+      "sources": ["http://127.0.0.1:18081/org/i-ok", "http://127.0.0.1:18082/group/i-fail"]
+    },
+    {
+      "name": "案件J",
+      "sources": ["http://127.0.0.1:18081/org/j-repo"]
+    },
+    {
+      "name": "案件K",
+      "sources": ["http://127.0.0.1:18081/org/k-repo"]
+    }
+  ],
+  "taskMultiTracker.credentials": [
+    {
+      "urlPrefix": "http://127.0.0.1:18080/",
+      "service": "backlog",
+      "tokenEnv": "TMT_BACKLOG_TOKEN"
+    },
+    {
+      "urlPrefix": "http://127.0.0.1:18081/",
+      "service": "github",
+      "tokenEnv": "TMT_GITHUB_TOKEN"
+    },
+    {
+      "urlPrefix": "http://127.0.0.1:18082/",
+      "service": "gitlab",
+      "tokenEnv": "TMT_GITLAB_TOKEN"
+    }
+  ]
+}

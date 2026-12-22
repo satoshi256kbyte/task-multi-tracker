@@ -1,0 +1,211 @@
+{
+  "name": "task-multi-tracker",
+  "displayName": "Task Multi Tracker",
+  "description": "Backlog、GitHub、GitLab の課題を案件ごとにまとめて見る",
+  "version": "0.0.1",
+  "private": true,
+  "publisher": "task-multi-tracker",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/satoshi256kbyte/task-multi-tracker.git"
+  },
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "vscode": "^1.100.0",
+    "node": ">=26"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "taskMultiTracker",
+          "title": "Task Multi Tracker",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "taskMultiTracker": [
+        {
+          "id": "taskMultiTracker.projects",
+          "name": "案件"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "taskMultiTracker.open",
+        "title": "開く",
+        "category": "Task Multi Tracker"
+      },
+      {
+        "command": "taskMultiTracker.refresh",
+        "title": "更新",
+        "category": "Task Multi Tracker",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "taskMultiTracker.refetchAll",
+        "title": "全部取り直す",
+        "category": "Task Multi Tracker"
+      }
+    ],
+    "menus": {
+      "view/item/context": [
+        {
+          "command": "taskMultiTracker.refresh",
+          "when": "view == taskMultiTracker.projects && viewItem == project",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "taskMultiTracker.refresh",
+          "when": "false"
+        },
+        {
+          "command": "taskMultiTracker.open",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "taskMultiTracker.refetchAll",
+          "when": "view == taskMultiTracker.projects"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Task Multi Tracker",
+      "properties": {
+        "taskMultiTracker.projects": {
+          "type": "array",
+          "scope": "application",
+          "default": [],
+          "description": "案件と、その取得元(ブラウザで開いたときのページの URL)。",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "sources"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "sources": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "url"
+                      ],
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "startField": {
+                          "type": "string"
+                        },
+                        "dueField": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "taskMultiTracker.credentials": {
+          "type": "array",
+          "scope": "application",
+          "default": [],
+          "description": "取得元の URL の頭の部分ごとに、サービスの種類とトークンの環境変数の名前を決める。",
+          "items": {
+            "type": "object",
+            "required": [
+              "urlPrefix",
+              "tokenEnv"
+            ],
+            "properties": {
+              "urlPrefix": {
+                "type": "string",
+                "pattern": "/$"
+              },
+              "service": {
+                "enum": [
+                  "backlog",
+                  "github",
+                  "gitlab"
+                ]
+              },
+              "tokenEnv": {
+                "type": "string",
+                "pattern": "^[A-Z0-9_]+$"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  },
+  "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "lint:md": "markdownlint-cli2",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:mutation": "stryker run",
+    "test:e2e": "tsc -p test/e2e/tsconfig.json && node test/e2e/run.mjs",
+    "build:extension": "esbuild src/extension/activate.ts --bundle --platform=node --format=cjs --target=node22 --external:vscode --sourcemap --outfile=dist/extension.js",
+    "build:webview": "esbuild src/webview/main.ts --bundle --platform=browser --format=iife --target=es2023 --sourcemap --outfile=dist/webview.js",
+    "build": "pnpm run build:extension && pnpm run build:webview",
+    "package": "pnpm run build && vsce package --no-dependencies --out task-multi-tracker.vsix"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@fast-check/vitest": "0.6.2",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/typescript-checker": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
+    "@types/mocha": "10.0.10",
+    "@types/node": "26.6.12",
+    "@types/vscode": "1.100.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "eslint-config-prettier": "10.2.0",
+    "fast-check": "5.0.1",
+    "jsdom": "31.3.0",
+    "markdownlint-cli2": "0.25.0",
+    "msw": "3.0.13",
+    "pdd-toolkit": "0.40.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2",
+    "vscode-extension-tester": "8.33.0"
+  }
+}
