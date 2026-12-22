@@ -12,6 +12,7 @@ entities:
       - Start date
       - Due date
       - Service
+      - Connection
       - Original page
 ---
 
