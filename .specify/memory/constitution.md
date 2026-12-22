@@ -1,50 +1,91 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# task-multi-tracker Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. トークンを守る
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+- Backlog、GitHub、GitLab のトークンと API キーは、環境変数だけに置く(MUST)。
+- トークンを、コード、設定ファイル、ログ、エラーメッセージ、保存した控えに書かない(MUST NOT)。
+- Backlog の API キーは URL に入るため、失敗時のメッセージに URL を出さない(MUST NOT)。
+- 画面に出す文字は、HTML として解釈させない。`textContent` で入れる(MUST)。
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+理由: 3つのサービスの認証情報を1か所で扱うため、1つ漏れると全部の課題が読まれる。
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. 読み取り専用にする
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+- 外部サービスへの操作は、取得だけにする(MUST)。課題の作成、更新、削除はしない(MUST NOT)。
+- トークンの権限は、読み取りだけにする(MUST)。GitHub は Issues の読み取り、GitLab は `read_api`。
+- 画面から開く外部のリンクは、`https://` だけにする(MUST)。
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+理由: 読み取り専用なら、バグや誤操作で本物の課題を壊さない。
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. API は更新ボタンを押したときだけ叩く
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+- 画面は、保存した控えから出す(MUST)。起動時や画面を開いたときに、API を叩かない(MUST NOT)。
+- 更新ボタンは、前回以降の更新分だけを取る(MUST)。全件の取り直しは、別のコマンドにする。
+- 1回の更新で取るページ数に上限を付ける(MUST)。
+- 更新に失敗したサービスは、前回の控えを残し、エラーを画面に出す(MUST)。
+- 自動の定期更新は置かない。
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+理由: 3つのサービスの API に、無駄な負荷をかけない。
+
+### IV. ビジネスロジックのユニットテストとE2Eテストを必須にする
+
+- 3サービスの課題を共通の形にそろえる処理と、控えの差分の統合には、ユニットテストを書く(MUST)。
+- 拡張機能の画面の動きには、E2Eテストを書く(MUST)。外部サービスの API は、テスト用の返事に差し替えてよい。差し替えた範囲は、テストの説明に書く(MUST)。
+- スクリプトや文書の中身を読むテスト、自前の検査用シェルは作らない(MUST NOT)。
+
+理由: 守るべきなのは業務の振る舞いで、検査のための検査は保守の負担を増やすだけになる。
+
+### V. 品質ゲートを省略しない
+
+- 型検査、リンター、フォーマッター、ユニットテスト、E2Eテスト、markdownlint-cli2、gitleaks を、
+  すべての変更で通す(MUST)。
+- GitHub Actions のワークフローを書く場合は actionlint、シェルを書く場合は shellcheck も通す(MUST)。
+- 検査には一般的なツールを使い、版を固定する(MUST)。自前の検査は、一般的なツールで代えられない理由を記録できる場合だけ作る(MUST)。
+- 検査の合否は終了コードで判定する(MUST)。
+- Spec Kit の品質ゲート(`/speckit.clarify`、`/speckit.checklist`、`/speckit.analyze`)は、機能ごとに必ず実行する(MUST)。
+
+理由: AI に実装を任せる前提では、機械で確かめられる品質ゲートが唯一の歯止めになる。
+
+### VI. シンプルさを保つ
+
+- 個人で使う拡張機能にする。公開せず、`.vsix` ファイルで入れる。
+- サーバーとデータベースは置かない(MUST NOT)。控えは JSON ファイル1つにする。
+- 必要になるまで機能を足さない(YAGNI)。複数人向けの OAuth、課題の書き戻し、自動の同期は、いまは入れない。
+
+理由: 個人用のツールなので、動かす部品と運用の手間を最小にする。
+
+## 技術スタックの制約
+
+| 分野 | 採用 |
+| --- | --- |
+| 言語 | TypeScript |
+| ランタイム | Node.js 26 |
+| パッケージ管理 | pnpm(Corepack で起動し、`packageManager` と `.tool-versions` で版を固定) |
+| 動く場所 | VS Code の拡張機能(Webview と TreeView) |
+| ビルド | esbuild |
+| 配り方 | `.vsix` ファイル(`@vscode/vsce`) |
+| 外部サービス | Backlog API、GitHub の REST と GraphQL、GitLab API |
+| 認証 | 環境変数のトークン |
+| CI | GitHub Actions(AWS には接続しない) |
+
+- 外部サービスの呼び出しは、Node.js 標準の `fetch` を使う。
+- 3サービスの課題は、共通のタスクの形にそろえてから画面に渡す(MUST)。
+
+## 開発の流れと品質ゲート
+
+1. 機能ごとに、Spec Kit の順番で進める。`/speckit.specify`、`/speckit.clarify`、`/speckit.plan`、`/speckit.checklist`、`/speckit.tasks`、`/speckit.analyze`、`/speckit.implement`。
+2. 変更は作業ブランチで行い、main への PR で取り込む。main へ直接 push しない(MUST NOT)。
+3. PR の作成と更新で、GitHub Actions が品質ゲートを実行する。
+4. テストは先に書いて、失敗(赤)を確かめてから実装する。
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+- この文書は、リポジトリの他の決まりより優先する。
+- 変更は PR で行い、変更の理由を PR に書く。
+- 版は次の決まりで上げる。原則の削除や意味の変更は MAJOR、原則や節の追加は MINOR、言い回しの修正は PATCH。
+- 各 PR のレビューでは、この文書に反していないかを確かめる。反する場合は、PR で理由を示し、先にこの文書を変える。
+- 機能の仕様と計画は `specs/` に置き、`/speckit.analyze` でこの文書との食い違いを確かめる。
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-22
