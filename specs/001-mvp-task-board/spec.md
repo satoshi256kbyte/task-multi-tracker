@@ -298,10 +298,10 @@ product-model/ の5つの Capability と14のシナリオ、業務ルール task
 
 | 変える先 | 節 | 中身 | 設計の PR | 状態 |
 | --- | --- | --- | --- | --- |
-| docs/ | セキュリティ.md「Webview」のリンク | 開く条件に、URL を解析した `hostname` を小文字で取得元のホストと完全一致させ、ユーザー情報付きとポート違いを拒否することを足す | #7 | PR open |
-| docs/ | セキュリティ.md「通信先」 | 次ページの URL も取得元のホストで `https://` のときだけ使うこと、同じホストでも `https://` 以外へのリダイレクトは失敗にすることを足す | #7 | PR open |
-| docs/ | 画面構成.md「課題の画面」、データ構造.md の `fetchedAt` | 画面の「最終更新」は、見せている範囲の取得元の `fetchedAt` のうち最も古いものと決める | #7 | PR open |
-| docs/ | セキュリティ.md「通信先」(または品質.md) | 設定の検査の通知は、案件名とキーの名前だけで作り、設定の値、URL のクエリ、ユーザー情報を入れない | #7 | PR open |
-| product-model/ | capabilities/refresh-project-tasks | 取りきれなかった更新と 429 のシナリオがない(FR-015、FR-016)。利用者が承認 | #8 | PR open |
-| product-model/ | capabilities/refetch-all-tasks | 全部取り直しの一部失敗のシナリオがない(FR-017)。利用者が承認 | #8 | PR open |
-| product-model/ | capabilities/view-project-tasks | 取得元0件の案件のシナリオがない(FR-023)。利用者が承認 | #8 | PR open |
+| docs/ | セキュリティ.md「Webview」のリンク | 開く条件に、URL を解析した `hostname` を小文字で取得元のホストと完全一致させ、ユーザー情報付きとポート違いを拒否することを足す | #7 | merged |
+| docs/ | セキュリティ.md「通信先」 | 次ページの URL も取得元のホストで `https://` のときだけ使うこと、同じホストでも `https://` 以外へのリダイレクトは失敗にすることを足す | #7 | merged |
+| docs/ | 画面構成.md「課題の画面」、データ構造.md の `fetchedAt` | 画面の「最終更新」は、見せている範囲の取得元の `fetchedAt` のうち最も古いものと決める | #7 | merged |
+| docs/ | セキュリティ.md「通信先」(または品質.md) | 設定の検査の通知は、案件名とキーの名前だけで作り、設定の値、URL のクエリ、ユーザー情報を入れない | #7 | merged |
+| product-model/ | capabilities/refresh-project-tasks | 取りきれなかった更新と 429 のシナリオがない(FR-015、FR-016)。利用者が承認 | #8 | merged |
+| product-model/ | capabilities/refetch-all-tasks | 全部取り直しの一部失敗のシナリオがない(FR-017)。利用者が承認 | #8 | merged |
+| product-model/ | capabilities/view-project-tasks | 取得元0件の案件のシナリオがない(FR-023)。利用者が承認 | #8 | merged |

@@ -64,7 +64,7 @@ URL の項目を持たないこと、Webview から受け取る値が `id` だ�
 Write "None" in a row when nothing changes.*
 
 設計の PR は、docs/ の行が #7、product-model/ の行が #8 である。キーボードだけの操作は、2026-12-22 に利用者の判断でこの機能の範囲から外した。
-すべての行に設計の PR があり、`/speckit.tasks` のゲートを満たす。機能の PR は、#7 と #8 がマージされてからマージする。
+すべての行に設計の PR があり、`/speckit.tasks` のゲートを満たす。#7 と #8 は 2026-12-22 にマージ済み。
 
 出どころは spec.md の Design Feedback と、この計画の調査([research.md](research.md))。いずれも docs/ か product-model/ を
 この機能の PR で変えない。設計の PR は main から `design/<中身>` で別に出す
@@ -72,16 +72,16 @@ Write "None" in a row when nothing changes.*
 
 | Target | Section | Change | Design PR | Status |
 | --- | --- | --- | --- | --- |
-| docs/ | セキュリティ.md「Webview」のリンク | 開く条件に、URL を解析した `hostname` を小文字で取得元のホストと完全一致させ、ユーザー情報付きとポート違いを拒否することを足す(spec 由来) | #7 | PR open |
-| docs/ | セキュリティ.md「通信先」 | 次ページの URL も取得元のホストで `https://` のときだけ使うこと、同じホストでも `https://` 以外へのリダイレクトは失敗にすることを足す(spec 由来) | #7 | PR open |
-| docs/ | 画面構成.md「課題の画面」、データ構造.md の `fetchedAt` | 画面の「最終更新」は、見せている範囲の取得元の `fetchedAt` のうち最も古いものと決める(spec 由来) | #7 | PR open |
-| docs/ | セキュリティ.md「通信先」(または品質.md) | 設定の検査の通知は、案件名とキーの名前だけで作り、設定の値、URL のクエリ、ユーザー情報を入れない(spec 由来) | #7 | PR open |
-| docs/ | 全体構成.md「更新」 | ページの上限で取りきれなかった更新は、その取得元の `fetchedAt` を進めない。進めると、更新順で新しい側から取るため、取れなかった古い側の変更を次回の `since` が飛ばす([research.md](research.md) R-03) | #7 | PR open |
-| docs/ | 画面構成.md「課題の画面」、全体構成.md | サービスの印の状態は保存せず、パネルを開くたびに全サービスを出すこと。全部取り直すは確認を出さないこと(spec の Clarifications Q2、Q4) | #7 | PR open |
-| docs/ | データ構造.md「控え」 | 控えは取得元ごとに1つで、同じ取得元を使う複数の案件は内容と `fetchedAt` を共有し、一方の更新が他方の画面に出ること(Clarifications Q5) | #7 | PR open |
-| product-model/ | capabilities/refresh-project-tasks | 取得の上限に届いて取りきれなかったとき、429(呼び出しの上限)のときのシナリオがない。更新の失敗の扱いという1つの話。製品の振る舞いなので `/pdd-ideate` で案を作り、人が承認してから設計の PR にする | #8 | PR open |
-| product-model/ | capabilities/refetch-all-tasks | 全部取り直しで一部の取得元が失敗した、または取りきれなかったときのシナリオがない。課題を消さず、もう一度押すよう伝える話。`/pdd-ideate` で案を作り、承認後に設計の PR にする | #8 | PR open |
-| product-model/ | capabilities/view-project-tasks | 案件に取得元が0件のときの振る舞いのシナリオがない(今は spec FR-023 と docs/ だけが根拠)。`/pdd-ideate` で案を作り、承認後に設計の PR にする | #8 | PR open |
+| docs/ | セキュリティ.md「Webview」のリンク | 開く条件に、URL を解析した `hostname` を小文字で取得元のホストと完全一致させ、ユーザー情報付きとポート違いを拒否することを足す(spec 由来) | #7 | merged |
+| docs/ | セキュリティ.md「通信先」 | 次ページの URL も取得元のホストで `https://` のときだけ使うこと、同じホストでも `https://` 以外へのリダイレクトは失敗にすることを足す(spec 由来) | #7 | merged |
+| docs/ | 画面構成.md「課題の画面」、データ構造.md の `fetchedAt` | 画面の「最終更新」は、見せている範囲の取得元の `fetchedAt` のうち最も古いものと決める(spec 由来) | #7 | merged |
+| docs/ | セキュリティ.md「通信先」(または品質.md) | 設定の検査の通知は、案件名とキーの名前だけで作り、設定の値、URL のクエリ、ユーザー情報を入れない(spec 由来) | #7 | merged |
+| docs/ | 全体構成.md「更新」 | ページの上限で取りきれなかった更新は、その取得元の `fetchedAt` を進めない。進めると、更新順で新しい側から取るため、取れなかった古い側の変更を次回の `since` が飛ばす([research.md](research.md) R-03) | #7 | merged |
+| docs/ | 画面構成.md「課題の画面」、全体構成.md | サービスの印の状態は保存せず、パネルを開くたびに全サービスを出すこと。全部取り直すは確認を出さないこと(spec の Clarifications Q2、Q4) | #7 | merged |
+| docs/ | データ構造.md「控え」 | 控えは取得元ごとに1つで、同じ取得元を使う複数の案件は内容と `fetchedAt` を共有し、一方の更新が他方の画面に出ること(Clarifications Q5) | #7 | merged |
+| product-model/ | capabilities/refresh-project-tasks | 取得の上限に届いて取りきれなかったとき、429(呼び出しの上限)のときのシナリオがない。更新の失敗の扱いという1つの話。製品の振る舞いなので `/pdd-ideate` で案を作り、人が承認してから設計の PR にする | #8 | merged |
+| product-model/ | capabilities/refetch-all-tasks | 全部取り直しで一部の取得元が失敗した、または取りきれなかったときのシナリオがない。課題を消さず、もう一度押すよう伝える話。`/pdd-ideate` で案を作り、承認後に設計の PR にする | #8 | merged |
+| product-model/ | capabilities/view-project-tasks | 案件に取得元が0件のときの振る舞いのシナリオがない(今は spec FR-023 と docs/ だけが根拠)。`/pdd-ideate` で案を作り、承認後に設計の PR にする | #8 | merged |
 
 ## Project Structure
 
