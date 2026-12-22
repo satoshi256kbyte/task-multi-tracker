@@ -68,7 +68,7 @@ setx GITLAB_TOKEN "<トークン>"
 
 ## 案件の設定
 
-VS Code の `settings.json` に、案件と、つなぐ先を書きます。
+VS Code の `settings.json` に、案件と、取得元を書きます。
 
 ```json
 {

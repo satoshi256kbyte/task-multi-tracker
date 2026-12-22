@@ -10,7 +10,7 @@ steps:
     contexts:
       editor:
         place: editor-extension::task-board
-  - text: 製品が、案件のつなぎ先ごとに、前回から変わった課題を取りに行く
+  - text: 製品が、案件の取得元ごとに、前回から変わった課題を取りに行く
     kind: product
     actor: user
     entities:
