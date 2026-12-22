@@ -12,13 +12,24 @@
 | 429 | そのつなぎ先の取得をやめる。待って再試行はしない |
 | タイムアウト | 1回の呼び出しで30秒 |
 
+## 呼び先とトークン
+
+呼び先は、設定のつなぎ先の URL のホストから決める。トークンは、[データ構造.md](データ構造.md) の `credentials` の決まりで選ぶ。
+
+| サービス | ホストが | API の呼び先 |
+| --- | --- | --- |
+| Backlog | どれでも | `https://<ホスト>/api/v2` |
+| GitHub | `github.com` | REST は `https://api.github.com`、GraphQL は `https://api.github.com/graphql` |
+| GitHub | それ以外(GitHub Enterprise Server) | REST は `https://<ホスト>/api/v3`、GraphQL は `https://<ホスト>/api/graphql` |
+| GitLab | どれでも | `https://<ホスト>/api/v4` |
+
 ## Backlog
 
 | 項目 | 中身 |
 | --- | --- |
 | 認証 | クエリの `apiKey` |
-| プロジェクト | `GET /api/v2/projects/{projectKey}` で ID を取る |
-| 課題 | `GET /api/v2/issues?projectId[]={id}&count=100&offset={n}&sort=updated&order=desc` |
+| プロジェクト | URL のプロジェクトキーで `GET /projects/{projectKey}` を呼び、ID を取る |
+| 課題 | `GET /issues?projectId[]={id}&count=100&offset={n}&sort=updated&order=desc` |
 | 差分 | `updatedSince={YYYY-MM-DD}` |
 | ページ | `offset` を100ずつ進め、100件より少なければ終わる |
 
@@ -26,47 +37,47 @@
 
 | Task | Backlog の値 |
 | --- | --- |
-| `id` | `backlog:{issueKey}` |
+| `id` | `backlog:{ホスト}/{issueKey}` |
 | `title` | `summary` |
 | `status` | `status.name` |
 | `closed` | `status.id` が 4(完了) |
 | `assignee` | `assignee.name` |
 | `start` | `startDate` の日付の部分 |
 | `due` | `dueDate` の日付の部分 |
-| `url` | `{BACKLOG_URL}/view/{issueKey}` |
+| `url` | `https://{ホスト}/view/{issueKey}` |
 | `updatedAt` | `updated` |
 
 ## GitHub
 
 | 項目 | 中身 |
 | --- | --- |
-| 認証 | `Authorization: Bearer {GITHUB_TOKEN}`、`X-GitHub-Api-Version: 2022-11-28` |
-| 課題 | `GET /repos/{owner}/{repo}/issues?state=all&per_page=100&page={n}` |
+| 認証 | `Authorization: Bearer {トークン}`、`X-GitHub-Api-Version: 2022-11-28` |
+| 課題(リポジトリの URL のとき) | `GET /repos/{owner}/{repo}/issues?state=all&per_page=100&page={n}` |
 | 差分 | `since={ISO 8601}` |
 | ページ | `Link` ヘッダーの `rel="next"` がなくなるまで |
 | 除くもの | `pull_request` を持つもの(この API はプルリクエストも返す) |
 
 | Task | GitHub の値 |
 | --- | --- |
-| `id` | `github:{owner}/{repo}#{number}` |
+| `id` | `github:{ホスト}/{owner}/{repo}#{number}` |
 | `title` | `title` |
 | `status` | `state` |
 | `closed` | `state` が `closed` |
 | `assignee` | `assignee.login` |
-| `start` | Projects の開始日の項目。なければ空 |
-| `due` | Projects の期限の項目。なければ `milestone.due_on` の日付の部分 |
+| `start` | Projects の開始日の項目。リポジトリの URL のときは空 |
+| `due` | Projects の期限の項目。リポジトリの URL のときは `milestone.due_on` の日付の部分 |
 | `url` | `html_url` |
 | `updatedAt` | `updated_at` |
 
-### GitHub Projects の日付
+### GitHub Projects の URL のとき
 
-GitHub の課題そのものには、開始日と期限がない。設定に `project` があるときだけ、GraphQL で Projects の日付の項目を取る。
+GitHub の課題そのものには、開始日と期限がない。Projects の URL をつなぎ先にしたときだけ、GraphQL で Projects の課題と日付を取る。
 
-- 呼び先は、`GITHUB_API_URL` が `/api/v3` で終わる場合は `/api/graphql`、それ以外は `{GITHUB_API_URL}/graphql`。
-- `user(login:)` か `organization(login:)` の `projectV2(number:)` から、`items` を100件ずつ取る。
-- 項目は `fieldValueByName(name:)` で、`startField` と `dueField` の名前で取る。
-- 課題の番号とリポジトリで、REST で取ったタスクと結び付ける。
-- Projects は差分の取り方がないため、毎回全部を取る。ページの上限は共通の決まりに従う。
+- `organization(login:)` か `user(login:)` の `projectV2(number:)` から、`items` を100件ずつ取る。URL の `orgs` と `users` で使い分ける。
+- 課題(`Issue`)だけを使う。プルリクエストと下書きは除く。
+- 日付は `fieldValueByName(name:)` で、`startField` と `dueField` の名前で取る。
+- Projects には差分の取り方がないため、更新でも毎回全部を取る。ページの上限は共通の決まりに従う。
+- 同じ課題が、リポジトリの URL と Projects の URL の両方から来たら、1つにまとめる。日付は Projects の値を使う。
 
 トークンの権限は、組織の Projects なら fine-grained のトークンの Organization permissions の Projects の Read。
 個人の Projects は classic のトークンの `read:project` が要る
@@ -76,16 +87,16 @@ GitHub の課題そのものには、開始日と期限がない。設定に `pr
 
 | 項目 | 中身 |
 | --- | --- |
-| 認証 | `PRIVATE-TOKEN: {GITLAB_TOKEN}` |
+| 認証 | `PRIVATE-TOKEN: {トークン}` |
 | 課題 | `GET /api/v4/projects/{id}/issues?scope=all&per_page=100&page={n}` |
 | 差分 | `updated_after={ISO 8601}` |
 | ページ | 返ってきた件数が100件より少なければ終わる |
 
-`{id}` は、`グループ/プロジェクト` の場合は URL エンコードする。
+`{id}` は、URL のパス(`グループ/.../プロジェクト`)を URL エンコードしたもの。
 
 | Task | GitLab の値 |
 | --- | --- |
-| `id` | `gitlab:{projectId}#{iid}` |
+| `id` | `gitlab:{ホスト}/{パス}#{iid}` |
 | `title` | `title` |
 | `status` | `state` |
 | `closed` | `state` が `closed` |

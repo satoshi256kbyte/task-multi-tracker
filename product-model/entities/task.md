@@ -15,4 +15,5 @@ Backlog、GitHub、GitLab のどれかにある課題を、共通の形にそろ
 - **Start date** — 始まる日。元のサービスにない場合は空
 - **Due date** — 期限の日
 - **Service** — 元のサービス。Backlog、GitHub、GitLab のどれか
+- **Connection** — どのつなぎ先から来たか。同じサービスの別のリポジトリやプロジェクトを見分ける
 - **Original page** — 元の課題のページ
