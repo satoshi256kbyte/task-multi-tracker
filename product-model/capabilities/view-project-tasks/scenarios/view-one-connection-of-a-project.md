@@ -3,7 +3,7 @@ kind: edge
 routes:
   editor: エディタ
 steps:
-  - text: 利用者が、サービスの下のつなぎ先を1つ選ぶ
+  - text: 利用者が、サービスの下の取得元を1つ選ぶ
     kind: actor
     actor: user
     entities:
@@ -14,7 +14,7 @@ steps:
     contexts:
       editor:
         place: editor-extension::project-tree
-  - text: 製品が、そのつなぎ先から来たタスクだけを見せる
+  - text: 製品が、その取得元から来たタスクだけを見せる
     kind: product
     actor: user
     entities:
@@ -30,7 +30,7 @@ steps:
         place: editor-extension::task-board
 ---
 
-# 案件の1つのつなぎ先の課題だけを見る
+# 案件の1つの取得元の課題だけを見る
 
 ## Trigger
 
@@ -38,4 +38,4 @@ steps:
 
 ## Outcome
 
-同じ課題の画面が、選んだつなぎ先の課題だけを見せる状態で開く。利用者は、案件の全部に戻せる。
+同じ課題の画面が、選んだ取得元の課題だけを見せる状態で開く。利用者は、案件の全部に戻せる。

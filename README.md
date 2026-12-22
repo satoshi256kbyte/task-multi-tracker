@@ -28,7 +28,7 @@ Backlog、GitHub、GitLab の課題を、案件ごとにまとめて見る VS Co
 | `GITLAB_TOKEN` | gitlab.com のトークン | Preferences の Access Tokens で作る。権限は `read_api` |
 
 Backlog のスペースが2つ以上ある場合や、GitHub Enterprise Server、自分でホストする GitLab を使う場合は、
-好きな名前の環境変数を足し、下の「トークンの割り当て」でつなぎ先と結び付けます。
+好きな名前の環境変数を足し、下の「トークンの割り当て」で取得元と結び付けます。
 
 ### GitHub のトークン
 
@@ -66,7 +66,7 @@ setx GITLAB_TOKEN "<トークン>"
 
 VS Code のユーザーの `settings.json` に書きます。ワークスペースの `.vscode/settings.json` に書いても使われません。
 
-つなぎ先は、ブラウザで開いたときのページの URL をそのまま貼ります。
+取得元は、ブラウザで開いたときのページの URL をそのまま貼ります。
 
 ```json
 {
@@ -99,7 +99,7 @@ GitHub Projects の日付は、`Start date` と `Target date` という名前の
 ### トークンの割り当て
 
 取引先ごとに Backlog のスペース、GitHub の組織、GitLab のホストが違う場合は、それぞれのトークンを
-`taskMultiTracker.credentials` で割り当てます。`urlPrefix` は、つなぎ先の URL の頭の部分です。
+`taskMultiTracker.credentials` で割り当てます。`urlPrefix` は、取得元の URL の頭の部分です。
 
 ```json
 {
@@ -114,11 +114,11 @@ GitHub Projects の日付は、`Start date` と `Target date` という名前の
 
 | 項目 | 中身 |
 | --- | --- |
-| `urlPrefix` | つなぎ先の URL の頭の部分。`/` で終わる。複数が当てはまるときは、一番長いものを使う |
+| `urlPrefix` | 取得元の URL の頭の部分。`/` で終わる。複数が当てはまるときは、一番長いものを使う |
 | `service` | `backlog`、`github`、`gitlab` のどれか。下の表にないホストでは必ず書く |
 | `tokenEnv` | トークンを入れた環境変数の名前 |
 
-どれにも当てはまらないつなぎ先は、次の環境変数を使います。
+どれにも当てはまらない取得元は、次の環境変数を使います。
 
 | ホスト | 使う環境変数 |
 | --- | --- |
@@ -129,7 +129,7 @@ GitHub Projects の日付は、`Start date` と `Target date` という名前の
 ## 操作
 
 1. 左のバーにあるアイコンを押すと、案件の一覧が出ます。
-2. 案件の名前を押すと、全部のつなぎ先を混ぜた画面が開きます。サービス名を押すとそのサービスだけ、
+2. 案件の名前を押すと、全部の取得元を混ぜた画面が開きます。サービス名を押すとそのサービスだけ、
    リポジトリやプロジェクトの名前を押すとそれだけの画面になります。
 3. 画面の上で、次のことができます。
    - サービスのチェックで、表示するサービスを選ぶ
