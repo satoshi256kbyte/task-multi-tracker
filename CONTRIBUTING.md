@@ -44,7 +44,7 @@ corepack pnpm install
    `/speckit.tasks`、`/speckit.analyze`、`/speckit.implement`。
 2. 作業ブランチを切り、main への PR で取り込みます。main へ直接 push しません。
 3. 製品の振る舞いを変えるときは、先に `product-model/` を変えます(`/pdd-ideate`)。
-   Spec Kit の途中で基本設計書を変えるべき内容が出たら、[AGENTS.md](AGENTS.md) の決まりで、同じ PR で直します。
+   Spec Kit の途中で基本設計書を変えるべき内容が出たら、[AGENTS.md](AGENTS.md) の決まりで、機能と別の設計の PR で直します。
 4. テストを先に書き、失敗(赤)を確かめてから実装します。
 5. 実装が終わったら、`/pdd-verify` で製品モデルと実装を突き合わせます。
 6. PR を出す前に、品質ゲートを通します。合否は終了コードで見ます。
