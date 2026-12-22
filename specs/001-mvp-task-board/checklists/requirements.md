@@ -33,7 +33,7 @@
 
 ## Notes
 
-- 製品モデルの9シナリオは FR-001 から FR-009 に1つずつ対応する。FR-010 から FR-018 は、業務ルール、
+- 製品モデルの11シナリオは FR-001 から FR-009、FR-017、FR-019 で対応する。FR-010 から FR-020 は、業務ルール、
   限定事項、constitution、docs/ の決まりを引く。
 - `docs/` と `product-model/` は変更していない。
 
@@ -53,7 +53,23 @@
 | security-review 2 | 中 | applied | FR-018 と SC-007 を足した |
 | security-review 3 | 低 | applied | FR-014 と SC-006 の対象にログ、保存した内容、例外の文を足した |
 
+## 第2回の指摘の扱い
+
+| 出どころ | 重大度 | 扱い | 理由 |
+| --- | --- | --- | --- |
+| evidence-code-review 1 | MUST | applied | Design Feedback の取りきれない取得元の行を削除し、Assumptions を直した。FR-017 から docs/全体構成.md へのリンクで足りる |
+| evidence-code-review 2 | MUST | applied | FR-019 と US1 の受け入れシナリオ4、US3 の受け入れシナリオ2を足し、シナリオ数を11に直した(SC-005) |
+| evidence-code-review 3 | SHOULD | applied | FR-018 を「設定の取得元の URL のホストだけ」に直した |
+| evidence-code-review 4 | SHOULD | applied、feedback | docs/画面構成.md に合わせ、FR-004 に更新の範囲を書いた。最終更新の意味は docs/ に無いので Design Feedback に proposed の行を足した |
+| evidence-code-review 5 | SHOULD | applied、feedback | ホストの条件は docs/ に無いので Design Feedback に proposed の行を足した。FR-009 には残した |
+| evidence-code-review 6 | SHOULD | applied | FR-002 を、サービスの印で他のサービスを表示に足す操作に直した。取得元は足さない(FR-012) |
+| evidence-code-review 7 | BETTER | applied | 更新の二重実行の拒否と、続きの途中の更新を FR-004、FR-017、US3 の受け入れシナリオ3に足した |
+| security-review 1 | medium | applied | FR-020 と SC-009 を足した。docs/ に既にあるので変更は不要 |
+| security-review 2 | medium | applied、feedback | FR-018 と SC-007 に次ページの URL と https 以外へのリダイレクトを足した。docs/ に無いので Design Feedback に proposed の行を足した |
+| security-review 3 | low | applied、feedback | FR-014 と SC-010 に設定の検査の通知を足した。docs/ への明記は Design Feedback に proposed の行で挙げた |
+| security-review 4 | low | applied | FR-009 と SC-008 に hostname の完全一致、`@` 付きとポート違いの拒否を足した |
+
 ## 品質チェックの再実行
 
-上の項目は、spec.md を直したあとに再確認した。未決は、全部取り直しで取りきれなかった取得元の扱い1件で、
-[NEEDS CLARIFICATION] の印は付けず、質問と Design Feedback に挙げた。
+上の項目は、spec.md を直したあとに再確認した。すべて合格で、[NEEDS CLARIFICATION] は残っていない。
+未決は、Design Feedback の docs/ の4行(proposed)で、設計の PR は未作成である。tasks の前に設計の PR が要る。
