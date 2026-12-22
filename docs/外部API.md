@@ -94,3 +94,14 @@ GitHub の課題そのものには、開始日と期限がない。設定に `pr
 | `due` | `due_date` |
 | `url` | `web_url` |
 | `updatedAt` | `updated_at` |
+
+## 全部取り直すときの並び
+
+全部取り直すときは、続きの位置がずれないよう、作った順の古い順に取る。
+
+| サービス | 並びの指定 |
+| --- | --- |
+| Backlog | `sort=created&order=asc` |
+| GitHub(リポジトリ) | `sort=created&direction=asc` |
+| GitHub Projects | 指定しない(`endCursor` で続ける) |
+| GitLab | `order_by=created_at&sort=asc` |
