@@ -119,6 +119,8 @@
 - [ ] T036 [P] [US2] ユニットテスト `test/unit/adapters/github-projects.test.ts`(MSW)を書く。GraphQL は query だけで mutation
   を含まないこと(constitution II)
 - [ ] T037 [P] [US2] ユニットテスト `test/unit/adapters/gitlab.test.ts`(MSW)を同様に書く
+- [ ] T037a [P] [US2] ユニットテスト `test/unit/adapters/read-only.test.ts`(MSW)を書く。4つのアダプターを、更新と全部取り直しで
+  動かし、MSW が受けた要求が GET か、GraphQL の query の POST だけであること(FR-011、constitution II)。赤を確認する
 - [ ] T038 [P] [US2] ユニットテスト `test/unit/refresh.test.ts` を書く。範囲の取得元だけ取る、失敗した取得元は前回のまま、取りきれなかった取得元は `fetchedAt` を進めず
   `complete: false`([data-model.md](data-model.md) の表)、実行中の2回目を受け付けない、失敗の通知とログにトークン・URL・例外の文がない。FR-004、FR-005、
   FR-014〜FR-016、SC-006

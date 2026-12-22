@@ -200,8 +200,11 @@ product-model/ の5つの Capability と14のシナリオ、業務ルール task
   「課題は見るだけで、作成、更新、削除はしない」。対象のシナリオ: 全14シナリオ。
   `view-project-tasks/view-all-services-of-a-project`、`view-project-tasks/view-one-service-of-a-project`、
   `view-project-tasks/view-one-connection-of-a-project`、`view-project-tasks/view-a-project-never-refreshed`、
+  `view-project-tasks/view-a-project-without-connections`、
   `refresh-project-tasks/refresh-changed-tasks`、`refresh-project-tasks/keep-tasks-when-a-service-fails`、
+  `refresh-project-tasks/stop-before-all-changes-arrive`、
   `refetch-all-tasks/refetch-every-task`、`refetch-all-tasks/refetch-in-several-rounds`、
+  `refetch-all-tasks/keep-tasks-when-a-refetch-fails`、
   `switch-task-view/switch-between-gantt-and-list`、`switch-task-view/hide-a-service`、
   `open-original-task/open-a-task-in-its-service`)
 - **FR-012**: 案件と取得元は、利用者が設定に書いたものを使う。画面からは作らない。
