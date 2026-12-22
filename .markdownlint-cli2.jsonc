@@ -1,0 +1,4 @@
+{
+  // product-model/README.md は pdd-kit が決めた文面のため、書き換えずに検査から外す
+  "ignores": ["product-model/README.md", ".kiro/**", ".specify/templates/**"]
+}

@@ -42,6 +42,20 @@
 
 [Gates determined based on constitution file]
 
+## Design Feedback
+
+*GATE: Every row must have a design PR before /speckit.tasks, and be merged before this feature's PR is merged.
+Write "None" in a row when nothing changes.*
+
+List every finding from this feature that changes the basic design, the product model or the constitution.
+Fix those documents in a separate design PR, never in this feature's PR, and never record the decision only in `specs/`.
+
+| Target | Section | Change | Design PR | Status |
+|--------|---------|--------|-----------|--------|
+| docs/[file].md | [section] | [what changes and why] | #[number] | [proposed / pr-open / merged] |
+| product-model/[path] | [resource] | [what changes and why; approved via /pdd-ideate] | #[number] | [proposed / pr-open / merged] |
+| constitution | [principle] | [what changes and why] | #[number] | [proposed / pr-open / merged] |
+
 ## Project Structure
 
 ### Documentation (this feature)

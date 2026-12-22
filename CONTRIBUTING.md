@@ -18,7 +18,15 @@ corepack pnpm install
 
 | やりたいこと | コマンド |
 | --- | --- |
+| フォーマットを直す | `corepack pnpm run format` |
+| リント | `corepack pnpm run lint` |
 | 型検査 | `corepack pnpm run typecheck` |
+| ユニットとプロパティベースのテスト | `corepack pnpm run test` |
+| カバレッジつきのテスト | `corepack pnpm run test:coverage` |
+| ミューテーションテスト | `corepack pnpm run test:mutation` |
+| E2E テスト | `corepack pnpm run test:e2e` |
+| 製品モデルの検査 | `corepack pnpm exec pdd-kit lint` |
+| 製品モデルを画面で見る | `corepack pnpm exec pdd-kit view` |
 | ビルド | `corepack pnpm run build` |
 | `.vsix` を作る | `corepack pnpm run package` |
 | 作った `.vsix` を入れる | `code --install-extension <ファイル名>.vsix` |
@@ -35,23 +43,21 @@ corepack pnpm install
    `/speckit.specify`、`/speckit.clarify`、`/speckit.plan`、`/speckit.checklist`、
    `/speckit.tasks`、`/speckit.analyze`、`/speckit.implement`。
 2. 作業ブランチを切り、main への PR で取り込みます。main へ直接 push しません。
-3. テストを先に書き、失敗(赤)を確かめてから実装します。
-4. PR を出す前に、品質ゲートを通します。合否は終了コードで見ます。
+3. 製品の振る舞いを変えるときは、先に `product-model/` を変えます(`/pdd-ideate`)。
+   Spec Kit の途中で基本設計書を変えるべき内容が出たら、[AGENTS.md](AGENTS.md) の決まりで、機能と別の設計の PR で直します。
+4. テストを先に書き、失敗(赤)を確かめてから実装します。
+5. 実装が終わったら、`/pdd-verify` で製品モデルと実装を突き合わせます。
+6. PR を出す前に、品質ゲートを通します。合否は終了コードで見ます。
 
-## 品質ゲート
+## 文書
 
-| 検査 | 対象 |
+| 文書 | 中身 |
 | --- | --- |
-| 型検査 | TypeScript |
-| リンターとフォーマッター | TypeScript |
-| ユニットテスト | 共通のタスクへの変換、控えの差分の統合 |
-| E2E テスト | 拡張機能の画面の動き |
-| markdownlint-cli2 | Markdown |
-| gitleaks | 秘密情報の混入 |
-| actionlint | GitHub Actions のワークフロー |
-| shellcheck | シェルスクリプト |
+| [product-model/](product-model/README.md) | 製品が何をするか。pdd-kit の形式 |
+| [docs/](docs/README.md) | 基本設計書。どう作るか |
+| `specs/` | 機能ごとの仕様、計画、タスク。Spec Kit が作る |
 
-検査のツールは、版を固定して入れます。
+品質ゲートの一覧と、文書と実装の整合性の確かめ方は、[docs/品質.md](docs/品質.md) にあります。
 
 ## 守ること
 
