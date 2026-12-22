@@ -43,7 +43,7 @@ jobs:
             stryker-${{ github.ref_name }}-
             stryker-main-
       - name: 5 ミューテーション
-        run: pnpm run test:mutation -- --incremental
+        run: pnpm run test:mutation --incremental
       - name: 6 ビルドと .vsix
         run: pnpm run package
       - name: 7 E2E
