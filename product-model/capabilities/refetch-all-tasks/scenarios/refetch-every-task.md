@@ -10,7 +10,7 @@ steps:
     contexts:
       editor:
         place: editor-extension::project-tree
-  - text: 製品が、全部の案件のつなぎ先から、課題を全部取りに行く
+  - text: 製品が、全部の案件の取得元から、課題を全部取りに行く
     kind: product
     actor: user
     entities:
