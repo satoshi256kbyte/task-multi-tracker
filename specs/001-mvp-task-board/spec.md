@@ -81,7 +81,8 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
    変わっていない課題は残り、最後に取った時刻が新しくなる(`refresh-project-tasks/refresh-changed-tasks`)
 2. **Given** 取得元の1つが認証か通信で失敗する, **When** 更新を押す, **Then** その取得元の課題は前回の
    内容のまま残り、他は新しくなり、失敗した取得元と、トークンの期限切れかどうかが伝わる
-   (`refresh-project-tasks/keep-tasks-when-a-service-fails`)
+   (`refresh-project-tasks/keep-tasks-when-a-service-fails`。
+   429 は製品モデルにシナリオがなく、docs/ だけが根拠で、Design Feedback の product-model/ の行の承認までは暫定)
 
 ---
 
@@ -153,7 +154,7 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
 - サービスを隠した状態は保存せず、パネルを開くたびに全サービスを出す。
 - 設定から消えた案件は一覧に出さず、次に控えを保存するときに、どの案件も使っていない取得元の保存した課題を消す。
 - 全部取り直すは確認なしで始める。
-- 同じ取得元を使う複数の案件は、取得元ごとの保存内容を共有する。一方の更新は他方の画面にも反映される(仮の答え)。
+- 同じ取得元を使う複数の案件は、取得元ごとの保存内容を共有する。一方の更新は他方の画面にも反映される(Clarifications Q5 で確定)。
 
 ## Requirements *(mandatory)*
 
@@ -170,7 +171,9 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
 - **FR-004**: 更新を押したとき、見せている範囲(案件、サービス、取得元のどれか)の取得元だけを、前回以降に
   変わった課題だけ取り、課題を置き換え、その取得元の最後に取った時刻を新しくしなければならない。範囲の外の
   取得元は取らず、変わらない。変わっていない課題は残すこと。画面に出す最後に取った時刻は、見せている範囲の
-  取得元のうち最も古いものとする。更新中にもう一度押しても、2回目は受け付けない。
+  取得元のうち最も古いものとする。ただし、ページの上限で取りきれなかった取得元の最後に取った時刻は新しくしない
+  (FR-016、[research.md](research.md) R-03)。更新中と全部取り直し中は、更新も全部取り直しも受け付けない。
+  実行中であることは、ステータスバーで分かること。
   ([docs/画面構成.md](../../docs/画面構成.md#課題の画面)、[docs/全体構成.md](../../docs/全体構成.md#全部取り直す)。
   `refresh-project-tasks/refresh-changed-tasks`)
 - **FR-005**: 取得元が認証か通信で失敗したとき、その取得元の課題を前回の内容のまま残し、他の取得元は
@@ -189,10 +192,18 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
   ([docs/セキュリティ.md](../../docs/セキュリティ.md#webview)。ホストの条件は Design Feedback の行で docs/ に挙げる。`open-original-task/open-a-task-in-its-service`)
 - **FR-010**: 課題の内容が変わるのは、更新と全部取り直しのときだけでなければならない。画面を開いたとき、
   時間がたったとき、表示を切り替えたときは、外部へ取りに行かないこと。
-  (業務ルール `tasks-change-only-on-refresh`。FR-001、FR-003、FR-007、FR-008 のシナリオにも関わる)
+  (業務ルール `tasks-change-only-on-refresh`。関わるシナリオ: `view-project-tasks/view-all-services-of-a-project`、
+  `view-project-tasks/view-a-project-never-refreshed`、`switch-task-view/switch-between-gantt-and-list`、
+  `switch-task-view/hide-a-service`、`refresh-project-tasks/refresh-changed-tasks`、`refetch-all-tasks/refetch-every-task`)
 - **FR-011**: 外部のサービスへは、課題を取る操作だけを行わなければならない。課題の作成、更新、削除はしない。
   ([constitution II](../../.specify/memory/constitution.md)。[製品モデルの限定事項](../../product-model/product.md)
-  「課題は見るだけで、作成、更新、削除はしない」。全9シナリオが対象)
+  「課題は見るだけで、作成、更新、削除はしない」。対象のシナリオ: 全11シナリオ。
+  `view-project-tasks/view-all-services-of-a-project`、`view-project-tasks/view-one-service-of-a-project`、
+  `view-project-tasks/view-one-connection-of-a-project`、`view-project-tasks/view-a-project-never-refreshed`、
+  `refresh-project-tasks/refresh-changed-tasks`、`refresh-project-tasks/keep-tasks-when-a-service-fails`、
+  `refetch-all-tasks/refetch-every-task`、`refetch-all-tasks/refetch-in-several-rounds`、
+  `switch-task-view/switch-between-gantt-and-list`、`switch-task-view/hide-a-service`、
+  `open-original-task/open-a-task-in-its-service`)
 - **FR-012**: 案件と取得元は、利用者が設定に書いたものを使う。画面からは作らない。
   ([製品モデルの限定事項](../../product-model/product.md)「案件と取得元は、利用者がエディタの設定に書く」。
   前提とするシナリオ: `view-project-tasks/view-all-services-of-a-project`、
@@ -212,14 +223,14 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
   `refresh-project-tasks/keep-tasks-when-a-service-fails`)
 - **FR-016**: 更新で、ページの上限に届いて取りきれなかった取得元は、取れた分だけを統合し、取りきれて
   いないことを伝えなければならない。(`refresh-project-tasks/refresh-changed-tasks`。
-  [docs/全体構成.md](../../docs/全体構成.md#エラーの扱い))
+  [docs/全体構成.md](../../docs/全体構成.md#エラーの扱い)。製品モデルにこの振る舞いのシナリオはなく、根拠は docs/ だけである。Design Feedback の product-model/ の行が承認されるまでは暫定とする。)
 - **FR-017**: 全部取り直しで、失敗した取得元と、ページの上限に届いて取りきれなかった取得元は、取れなかった
   ことを理由に、その取得元の課題を消してはならない。取りきれなかった取得元は、取れた分を入れ、残りは前回の
   内容のまま残し、もう一度押すよう伝える。次に全部取り直しを押したときは、止まったところから続け、最後まで
   取りきれたときだけ、元のサービスで消えた課題を外す。続きの途中で更新を押したときは、更新だけを行い、
   続きの位置は残す。
   (`refetch-all-tasks/refetch-every-task`、`refetch-all-tasks/refetch-in-several-rounds`。
-  [docs/全体構成.md](../../docs/全体構成.md#全部取り直す))
+  [docs/全体構成.md](../../docs/全体構成.md#全部取り直す)。製品モデルにこの振る舞いのシナリオはなく、根拠は docs/ だけである。Design Feedback の product-model/ の行が承認されるまでは暫定とする。)
 - **FR-018**: 外部への通信は、設定した取得元の URL のホストだけに行う(複数のホストがありうる)。
   `https://` だけを受け付け、例外はホストが `127.0.0.1` か `localhost` の `http://`(自動の動作確認の偽の API)とする。
   別のホストへのリダイレクトと、同じホストでも `https://` 以外へのリダイレクトはたどらず、失敗として扱い、FR-015 の
@@ -233,6 +244,18 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
 - **FR-020**: `projects` と `credentials` は、ユーザーの設定だけから読み、ワークスペースの設定では変えられない
   ようにしなければならない。トークンは、`credentials` の `urlPrefix` に合う取得元にだけ送ること。
   ([docs/セキュリティ.md](../../docs/セキュリティ.md#通信先)。`refresh-project-tasks/refresh-changed-tasks`)
+- **FR-021**: 拡張機能の起動時に、控えのファイルがない、壊れている、版が違うときは、空の控えから始めなければならない。
+  案件は「まだ一度も更新していない」状態になり、FR-003 に従う。
+  ([docs/全体構成.md](../../docs/全体構成.md)、[docs/データ構造.md](../../docs/データ構造.md#控えの型)。
+  `view-project-tasks/view-a-project-never-refreshed`)
+- **FR-022**: 利用者は、キーボードだけで、案件の選択、更新、表示の切り替え、サービスの印、題名を開く操作ができなければ
+  ならない。([docs/画面構成.md](../../docs/画面構成.md#課題の画面)。製品モデルにこの振る舞いのシナリオはなく、
+  根拠は docs/ だけである。Design Feedback の docs/ の行(キーボード)と product-model/ の行(キーボードのシナリオ。承認待ち)がマージされるまでは暫定とし、引くシナリオ id は未確定である。)
+
+- **FR-023**: 取得元が0件の案件は、案件の選択に出さず、TreeView にも出さない。設定の検査で、取得元がないことを
+  案件名だけで通知する(FR-014)。([docs/データ構造.md](../../docs/データ構造.md#設定settingsjson)。
+  製品モデルにこの振る舞いのシナリオはなく、Design Feedback の product-model/ の行(取得元0件)が承認されるまでは暫定とする。
+  近い既存シナリオ: `view-project-tasks/view-a-project-never-refreshed`)
 
 ### Key Entities
 
@@ -247,7 +270,8 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
 
 ### Measurable Outcomes
 
-- **SC-001**: (欠番。「1秒以内」は件数と計測の層が決まっていないため、plan の性能目標として扱う。)
+- **SC-001**: 性能の数値の閾値は MVP では置かない。理由と扱いは [plan.md](plan.md) の Performance Goals と
+  [research.md](research.md) R-07 にある(番号は他の SC の参照を保つため残す)。
 - **SC-002**: 案件の選択、表示の切り替え、サービスの絞り込みの間に、外部サービスへの通信は0回である。
 - **SC-003**: 3つの取得元のうち1つが失敗した更新で、残る2つの課題は新しくなり、失敗した1つの課題は
   前回の件数のまま残る。
@@ -278,7 +302,12 @@ product-model/ の5つの Capability と11のシナリオ、業務ルール task
 
 | 変える先 | 節 | 中身 | 設計の PR | 状態 |
 | --- | --- | --- | --- | --- |
-| docs/ | セキュリティ.md「Webview」のリンク | 開く条件に、URL を解析した `hostname` を小文字で取得元のホストと完全一致させ、ユーザー情報付きとポート違いを拒否することを足す | (なし) | proposed |
-| docs/ | セキュリティ.md「通信先」 | 次ページの URL も取得元のホストで `https://` のときだけ使うこと、同じホストでも `https://` 以外へのリダイレクトは失敗にすることを足す | (なし) | proposed |
-| docs/ | 画面構成.md「課題の画面」、データ構造.md の `fetchedAt` | 画面の「最終更新」は、見せている範囲の取得元の `fetchedAt` のうち最も古いものと決める | (なし) | proposed |
-| docs/ | セキュリティ.md「通信先」(または品質.md) | 設定の検査の通知は、案件名とキーの名前だけで作り、設定の値、URL のクエリ、ユーザー情報を入れない | (なし) | proposed |
+| docs/ | セキュリティ.md「Webview」のリンク | 開く条件に、URL を解析した `hostname` を小文字で取得元のホストと完全一致させ、ユーザー情報付きとポート違いを拒否することを足す | #7 | PR open |
+| docs/ | セキュリティ.md「通信先」 | 次ページの URL も取得元のホストで `https://` のときだけ使うこと、同じホストでも `https://` 以外へのリダイレクトは失敗にすることを足す | #7 | PR open |
+| docs/ | 画面構成.md「課題の画面」、データ構造.md の `fetchedAt` | 画面の「最終更新」は、見せている範囲の取得元の `fetchedAt` のうち最も古いものと決める | #7 | PR open |
+| docs/ | セキュリティ.md「通信先」(または品質.md) | 設定の検査の通知は、案件名とキーの名前だけで作り、設定の値、URL のクエリ、ユーザー情報を入れない | #7 | PR open |
+| docs/ | 画面構成.md「課題の画面」 | キーボードだけで、案件の選択、更新、表示の切り替え、サービスの印、題名を開く操作ができることを足す(今は定めがない) | (なし) | proposed |
+| product-model/ | capabilities/refresh-project-tasks | 取りきれなかった更新と 429 のシナリオがない(FR-015、FR-016)。`/pdd-ideate` で案を作り、承認後に設計の PR にする | (未作成) | proposed |
+| product-model/ | capabilities/refetch-all-tasks | 全部取り直しの一部失敗・取りきれなかったときのシナリオがない(FR-017) | (未作成) | proposed |
+| product-model/ | capabilities/view-project-tasks | 取得元0件の案件のシナリオがない(FR-023) | (未作成) | proposed |
+| product-model/ | capabilities/view-project-tasks(または新しい Capability) | キーボード操作のシナリオがない(FR-022) | (未作成) | proposed |
