@@ -45,6 +45,9 @@ export async function projectLabels(): Promise<string[]> {
 
 /** 例: selectRow("案件A")、selectRow("案件A", "GitHub")、selectRow("案件A", "GitHub", "org/front(127.0.0.1:18081)") */
 export async function selectRow(...path: string[]): Promise<void> {
+  // 前のテストの課題の画面が残ると、タブがあふれて、目当てのタブが見えなくなる。開く前に全部閉じる
+  await backToWorkbench();
+  await new EditorView().closeAllEditors();
   const section = await openTree();
   const parents = path.slice(0, -1);
   const wanted = path.at(-1);
