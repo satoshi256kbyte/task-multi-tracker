@@ -68,6 +68,8 @@ jobs:
         run: |
           bash <(curl -sSfL "https://raw.githubusercontent.com/rhysd/actionlint/v${ACTIONLINT_VERSION}/scripts/download-actionlint.bash") "${ACTIONLINT_VERSION}"
           ./actionlint -color
+      - name: 12 読み取り専用の検査
+        run: pnpm run check:read-only
       - name: 失敗した E2E の記録を残す
         if: failure()
         uses: actions/upload-artifact@v7
