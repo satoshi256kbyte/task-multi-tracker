@@ -21,7 +21,7 @@
   `vitest.config.ts`(カバレッジのしきい値は docs/品質.md の表)、`stryker.config.json`(`break: 75`)を作る
 - [X] T003 [P] esbuild のビルド(拡張機能側 `dist/extension.js` と Webview 側 `dist/webview.js`)と、`.vsix` を作る `package` スクリプトを
   `package.json` に書く
-- [X] T004 [P] `.github/workflows/quality.yml` に、docs/品質.md の品質ゲート13の検査を順に置く。actionlint で検査する
+- [X] T004 [P] `.github/workflows/ci.yml` に、docs/品質.md の品質ゲート13の検査を順に置く。actionlint で検査する
 - [X] T005 [P] `.github/workflows/security-weekly.yml` に、週1回の OSV-Scanner と
   CodeQL(`security-extended`)と全部のミューテーションテストを置く。`osv-scanner.toml` を作る
 - [X] T006 [P] `.gitignore` と、E2E 用の `test/e2e/` の ExTester 設定(`.mocharc`、起動スクリプト)を作る。Pdd-kit のスキルを Kiro から読めるか確かめ、
