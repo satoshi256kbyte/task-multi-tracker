@@ -46,14 +46,7 @@ jobs:
         run: pnpm run test:mutation --incremental
       - name: 6 ビルドと .vsix
         run: pnpm run package
-      # .vsix は、ここで作ったものを配る。名前は package.json の package スクリプトで task-multi-tracker.vsix に決めている
-      - name: .vsix をアーティファクトに残す
-        uses: actions/upload-artifact@v7
-        with:
-          name: task-multi-tracker-vsix
-          path: task-multi-tracker.vsix
-          retention-days: 30
-          if-no-files-found: error
+      # ここで作る .vsix は、E2E に使うだけで、残さない。配る .vsix は release.yml が作る
       - name: 7 E2E
         run: xvfb-run --auto-servernum pnpm run test:e2e
       - name: 8 Markdown
