@@ -23,7 +23,10 @@ if (root !== null) {
     },
   });
   window.addEventListener("message", (event: MessageEvent) => {
-    // 送り元が VS Code の Webview の外枠でないメッセージは捨てる
+    // 送り元が VS Code の Webview の外枠でないメッセージは捨てる。
+    // 先に、この場で送り元の頭を見る(CodeQL js/missing-origin-check は、受け口の中の比較を探す)。
+    // そのうえで isTrustedOrigin が、ホストの部分まで厳しく確かめる
+    if (!event.origin.startsWith("vscode-webview://")) return;
     if (!isTrustedOrigin(event.origin)) return;
     if (isState(event.data)) board.update(event.data);
   });
