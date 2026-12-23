@@ -1,0 +1,138 @@
+// 更新の流れ(docs/全体構成.md「更新」)。VS Code に依存しないので、ユニットテストで確かめる。
+// 取得元を1つずつ順に呼び、結果を控えに反映する。失敗の文は種類から作り、URL と例外の文は持たない。
+import type { FetchOptions, FetchResult } from "../adapters/types";
+import type { TokenLookup } from "../config/env";
+import type { ResolvedSource } from "../config/settings";
+import {
+  createSourceError,
+  describeSourceError,
+  SourceFailure,
+  type SourceError,
+} from "../core/errors";
+import { fetchedAtOf, mergeDiff, NEVER_FETCHED } from "../core/merge";
+import type { CacheFile, SourceCache } from "../core/types";
+
+export interface RefreshDeps {
+  fetchSource(source: ResolvedSource, token: string, options: FetchOptions): Promise<FetchResult>;
+  lookupToken(source: ResolvedSource): TokenLookup;
+  now(): Date;
+}
+
+export interface SourceOutcome {
+  sourceKey: string;
+  sourceLabel: string;
+  result: "updated" | "incomplete" | "failed";
+  error?: SourceError;
+}
+
+export interface RefreshResult {
+  cache: CacheFile;
+  outcomes: SourceOutcome[];
+}
+
+export function failed(source: ResolvedSource, error: SourceError): SourceOutcome {
+  return { sourceKey: source.key, sourceLabel: source.label, result: "failed", error };
+}
+
+/** 失敗は種類だけを取り出す。通信の例外の文には URL やトークンが入りうるので、持ち出さない(R-02) */
+export function errorOf(source: ResolvedSource, thrown: unknown): SourceError {
+  return thrown instanceof SourceFailure ? thrown.error : createSourceError("http", source.label);
+}
+
+export function tokenFailure(source: ResolvedSource, lookup: TokenLookup): SourceOutcome | null {
+  switch (lookup.kind) {
+    case "token":
+      return null;
+    case "missing":
+      return failed(
+        source,
+        createSourceError("missingToken", source.label, undefined, lookup.envName),
+      );
+    case "noRule":
+      return failed(source, createSourceError("missingCredentials", source.label));
+  }
+}
+
+/** 取れた結果を、その取得元の控えの項目に反映する(data-model.md の表) */
+function applyResult(
+  previous: SourceCache | undefined,
+  result: FetchResult,
+  startedAt: string,
+): SourceCache {
+  const tasks = mergeDiff(previous?.tasks ?? [], result.tasks);
+  const refetch = previous?.refetch ?? null;
+  if (result.complete) return { fetchedAt: startedAt, complete: true, tasks, refetch };
+  // 取りきれなかった更新では時刻を進めない。進めると、取れなかった古い側の変更を次回が飛ばす
+  return { fetchedAt: previous?.fetchedAt ?? NEVER_FETCHED, complete: false, tasks, refetch };
+}
+
+/** 渡された取得元だけを、1つずつ順に更新する。元の控えは書き換えず、新しい控えを返す */
+export async function refreshSources(
+  sources: readonly ResolvedSource[],
+  cache: CacheFile,
+  deps: RefreshDeps,
+): Promise<RefreshResult> {
+  const next: CacheFile = { version: 1, sources: { ...cache.sources } };
+  const outcomes: SourceOutcome[] = [];
+  for (const source of sources) {
+    const lookup = deps.lookupToken(source);
+    const missing = tokenFailure(source, lookup);
+    if (missing !== null || lookup.kind !== "token") {
+      if (missing !== null) outcomes.push(missing);
+      continue;
+    }
+    const startedAt = deps.now().toISOString();
+    const previous = next.sources[source.key];
+    try {
+      const result = await deps.fetchSource(source, lookup.token, {
+        since: fetchedAtOf(previous),
+      });
+      next.sources[source.key] = applyResult(previous, result, startedAt);
+      outcomes.push({
+        sourceKey: source.key,
+        sourceLabel: source.label,
+        result: result.complete ? "updated" : "incomplete",
+      });
+    } catch (thrown) {
+      outcomes.push(failed(source, errorOf(source, thrown)));
+    }
+  }
+  return { cache: next, outcomes };
+}
+
+/** 利用者へ出す通知の文。案件名、取得元の表示名、HTTP の状態の番号だけで作る(FR-014) */
+export function notificationsFor(
+  projectName: string,
+  outcomes: readonly SourceOutcome[],
+): string[] {
+  const notes: string[] = [];
+  for (const outcome of outcomes) {
+    if (outcome.result === "failed" && outcome.error !== undefined) {
+      notes.push(`${projectName}: ${describeSourceError(outcome.error)}`);
+    } else if (outcome.result === "incomplete") {
+      notes.push(
+        `${projectName}: ${outcome.sourceLabel}: 取りきれていません。まだ変わった課題が残っています。全部取り直すを押すと、最後まで取れます`,
+      );
+    }
+  }
+  return notes;
+}
+
+/** 更新と全部取り直しで共有する「実行中」の印。実行中の2回目は受け付けない(FR-004、R-04) */
+export class RunLock {
+  private active = false;
+
+  get running(): boolean {
+    return this.active;
+  }
+
+  async tryRun<T>(task: () => Promise<T>): Promise<{ ran: true; value: T } | { ran: false }> {
+    if (this.active) return { ran: false };
+    this.active = true;
+    try {
+      return { ran: true, value: await task() };
+    } finally {
+      this.active = false;
+    }
+  }
+}

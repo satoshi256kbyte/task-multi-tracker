@@ -1,0 +1,43 @@
+import { fc, test } from "@fast-check/vitest";
+import { expect } from "vitest";
+import { sortTasks } from "../../src/core/sort";
+import { uniqueTasksArb } from "../helpers/arbitraries";
+
+test.prop([uniqueTasksArb, fc.array(fc.integer(), { minLength: 1, maxLength: 30 })])(
+  "入力の順番を入れ替えても、結果の順番は同じ",
+  (tasks, keys) => {
+    const shuffled = tasks
+      .map((task, i) => ({ task, key: keys[i % keys.length] ?? 0 }))
+      .sort((a, b) => a.key - b.key)
+      .map((x) => x.task);
+    expect(sortTasks(shuffled)).toEqual(sortTasks(tasks));
+  },
+);
+
+test.prop([uniqueTasksArb])("完了していないタスクは、必ず完了したタスクより前", (tasks) => {
+  const sorted = sortTasks(tasks);
+  const firstClosed = sorted.findIndex((t) => t.closed);
+  if (firstClosed >= 0) {
+    expect(sorted.slice(firstClosed).every((t) => t.closed)).toBe(true);
+  }
+});
+
+test.prop([uniqueTasksArb])(
+  "同じ完了の状態の中では、期限が近い順で、期限がないものは最後",
+  (tasks) => {
+    const sorted = sortTasks(tasks);
+    for (const closed of [false, true]) {
+      const group = sorted.filter((t) => t.closed === closed);
+      const dues = group.map((t) => t.due);
+      const firstNull = dues.indexOf(null);
+      const dated = firstNull === -1 ? dues : dues.slice(0, firstNull);
+      expect(dues.slice(dated.length).every((d) => d === null)).toBe(true);
+      expect([...dated].sort()).toEqual(dated);
+    }
+  },
+);
+
+test.prop([uniqueTasksArb])("並べ替えで、タスクは増えも減りもしない", (tasks) => {
+  expect(sortTasks(tasks)).toHaveLength(tasks.length);
+  expect(new Set(sortTasks(tasks).map((t) => t.id))).toEqual(new Set(tasks.map((t) => t.id)));
+});

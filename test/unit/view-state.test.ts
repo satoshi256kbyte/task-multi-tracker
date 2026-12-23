@@ -1,0 +1,220 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyFilter,
+  buildState,
+  initialFilter,
+  lastRefreshed,
+  sourcesInScope,
+  visibleSources,
+} from "../../src/core/view-state";
+import type { SourceInfo } from "../../src/core/view-state";
+import type { CacheFile, Service, Task } from "../../src/core/types";
+
+function task(id: string, service: Service, over: Partial<Task> = {}): Task {
+  return {
+    id,
+    service,
+    title: `題名 ${id}`,
+    status: "未対応",
+    closed: false,
+    assignee: null,
+    start: null,
+    due: null,
+    url: "https://example.com/x",
+    updatedAt: "2026-12-01T00:00:00Z",
+    ...over,
+  };
+}
+
+const sources: SourceInfo[] = [
+  { key: "backlog:b.example/PROJ_A", service: "backlog", label: "PROJ_A" },
+  { key: "github:github.com/org/front", service: "github", label: "org/front" },
+  { key: "github:github.com/org/api", service: "github", label: "org/api" },
+  { key: "gitlab:gitlab.com/g/p", service: "gitlab", label: "g/p" },
+];
+
+const cache: CacheFile = {
+  version: 1,
+  sources: {
+    "backlog:b.example/PROJ_A": {
+      fetchedAt: "2026-12-03T00:00:00Z",
+      complete: true,
+      tasks: [task("b1", "backlog", { due: "2026-12-20" })],
+      refetch: null,
+    },
+    "github:github.com/org/front": {
+      fetchedAt: "2026-12-01T00:00:00Z",
+      complete: true,
+      tasks: [task("g1", "github", { due: "2026-12-10" }), task("g2", "github", { closed: true })],
+      refetch: null,
+    },
+    "gitlab:gitlab.com/g/p": {
+      fetchedAt: "2026-12-02T00:00:00Z",
+      complete: true,
+      tasks: [task("l1", "gitlab", { due: "2026-12-15" })],
+      refetch: null,
+    },
+  },
+};
+
+describe("buildState", () => {
+  const state = buildState("案件A", { kind: "project" }, sources, cache, false);
+
+  it("全サービスの課題を、決まった並び順で混ぜる", () => {
+    expect(state.tasks.map((t) => t.id)).toEqual(["g1", "l1", "b1", "g2"]);
+  });
+
+  it("課題に url を含めず、取得元の名前を付ける", () => {
+    const first = state.tasks[0];
+    expect(first).toBeDefined();
+    expect(first).not.toHaveProperty("url");
+    expect(first?.sourceLabel).toBe("org/front");
+    expect(first?.sourceKey).toBe("github:github.com/org/front");
+  });
+
+  it("取得元ごとの最終更新を持ち、一度も取っていなければ null", () => {
+    expect(state.sources.map((s) => [s.sourceKey, s.fetchedAt, s.service])).toEqual([
+      ["backlog:b.example/PROJ_A", "2026-12-03T00:00:00Z", "backlog"],
+      ["github:github.com/org/front", "2026-12-01T00:00:00Z", "github"],
+      ["github:github.com/org/api", null, "github"],
+      ["gitlab:gitlab.com/g/p", "2026-12-02T00:00:00Z", "gitlab"],
+    ]);
+    expect(state.sources.every((s) => s.error === null)).toBe(true);
+  });
+
+  it("案件名、範囲、更新中かをそのまま持つ", () => {
+    const refreshing = buildState("案件B", { kind: "project" }, [], emptyCache(), true);
+    expect(refreshing).toMatchObject({
+      type: "state",
+      projectName: "案件B",
+      scope: { kind: "project" },
+      tasks: [],
+      sources: [],
+      refreshing: true,
+    });
+  });
+});
+
+function emptyCache(): CacheFile {
+  return { version: 1, sources: {} };
+}
+
+describe("範囲の絞り込み", () => {
+  const state = buildState("案件A", { kind: "project" }, sources, cache, false);
+
+  it("案件の範囲は、取得元のあるサービスを全部見せる", () => {
+    expect(initialFilter({ kind: "project" }, state.sources)).toEqual({
+      services: ["backlog", "github", "gitlab"],
+      sourceKey: null,
+    });
+    expect(
+      applyFilter(state.tasks, initialFilter({ kind: "project" }, state.sources)),
+    ).toHaveLength(4);
+  });
+
+  it("サービスの範囲は、そのサービスの課題だけを最初に見せる", () => {
+    const filter = initialFilter({ kind: "service", service: "github" }, state.sources);
+    expect(filter).toEqual({ services: ["github"], sourceKey: null });
+    expect(applyFilter(state.tasks, filter).map((t) => t.id)).toEqual(["g1", "g2"]);
+  });
+
+  it("サービスの印を足すと、他のサービスの課題が足される", () => {
+    const filter = { services: ["github", "gitlab"] as Service[], sourceKey: null };
+    expect(applyFilter(state.tasks, filter).map((t) => t.id)).toEqual(["g1", "l1", "g2"]);
+  });
+
+  it("取得元の範囲は、その取得元の課題だけを見せる", () => {
+    const filter = initialFilter(
+      { kind: "source", sourceKey: "github:github.com/org/front" },
+      state.sources,
+    );
+    expect(filter).toEqual({ services: ["github"], sourceKey: "github:github.com/org/front" });
+    expect(applyFilter(state.tasks, filter).map((t) => t.id)).toEqual(["g1", "g2"]);
+  });
+
+  it("知らない取得元の範囲は、何も見せない", () => {
+    const filter = initialFilter({ kind: "source", sourceKey: "nothing" }, state.sources);
+    expect(filter.services).toEqual([]);
+    expect(applyFilter(state.tasks, filter)).toEqual([]);
+  });
+
+  it("見せている範囲の取得元だけを選ぶ", () => {
+    const filter = { services: ["github"] as Service[], sourceKey: "github:github.com/org/api" };
+    expect(visibleSources(state.sources, filter).map((s) => s.sourceKey)).toEqual([
+      "github:github.com/org/api",
+    ]);
+    expect(
+      visibleSources(state.sources, { services: ["gitlab"], sourceKey: null }).map(
+        (s) => s.sourceKey,
+      ),
+    ).toEqual(["gitlab:gitlab.com/g/p"]);
+  });
+});
+
+describe("lastRefreshed", () => {
+  const status = (fetchedAt: string | null) => ({
+    sourceKey: "k",
+    sourceLabel: "l",
+    service: "github" as const,
+    fetchedAt,
+    error: null,
+  });
+
+  it("見せている範囲の fetchedAt の一番古いものを返す", () => {
+    expect(
+      lastRefreshed([
+        status("2026-12-03T00:00:00Z"),
+        status("2026-12-01T00:00:00Z"),
+        status("2026-12-02T00:00:00Z"),
+      ]),
+    ).toBe("2026-12-01T00:00:00Z");
+  });
+
+  it("一度も取っていない取得元が1つでもあれば null", () => {
+    expect(lastRefreshed([status("2026-12-03T00:00:00Z"), status(null)])).toBeNull();
+  });
+
+  it("取得元がなければ null", () => {
+    expect(lastRefreshed([])).toBeNull();
+  });
+});
+
+describe("更新の範囲と失敗の表示(FR-004、FR-005、FR-016)", () => {
+  it("範囲から取得元を選ぶ", () => {
+    expect(sourcesInScope(sources, { kind: "project" })).toHaveLength(4);
+    expect(
+      sourcesInScope(sources, { kind: "service", service: "github" }).map((s) => s.label),
+    ).toEqual(["org/front", "org/api"]);
+    expect(
+      sourcesInScope(sources, { kind: "source", sourceKey: "gitlab:gitlab.com/g/p" }).map(
+        (s) => s.label,
+      ),
+    ).toEqual(["g/p"]);
+  });
+
+  it("失敗と、取りきれていない印と、一度も取っていない時刻を状態に入れる", () => {
+    const partial: CacheFile = {
+      version: 1,
+      sources: {
+        "github:github.com/org/front": {
+          fetchedAt: "",
+          complete: false,
+          tasks: [task("g1", "github")],
+          refetch: null,
+        },
+      },
+    };
+    const errors = new Map([["gitlab:gitlab.com/g/p", { kind: "auth" as const, status: 401 }]]);
+    const state = buildState("案件", { kind: "project" }, sources, partial, false, errors);
+    const front = state.sources.find((s) => s.sourceKey === "github:github.com/org/front");
+    expect(front).toMatchObject({ fetchedAt: null, incomplete: true });
+    expect(state.sources.find((s) => s.sourceKey === "gitlab:gitlab.com/g/p")?.error).toEqual({
+      kind: "auth",
+      status: 401,
+    });
+    expect(
+      state.sources.find((s) => s.sourceKey === "backlog:b.example/PROJ_A"),
+    ).not.toHaveProperty("incomplete");
+    expect(lastRefreshed(state.sources)).toBeNull();
+  });
+});

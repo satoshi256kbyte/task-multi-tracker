@@ -1,0 +1,118 @@
+// GitHub Projects(docs/外部API.md「GitHub Projects の URL のとき」)。GraphQL の query だけを送る(constitution II)。
+import type { ResolvedSource } from "../config/settings";
+import { createSourceError, SourceFailure } from "../core/errors";
+import { normalizeTask } from "../core/normalize";
+import type { Task } from "../core/types";
+import { githubHeaders } from "./github";
+import { collectPages, requestJson, type HttpContext } from "./http";
+import { invalidResponse, isRecord, text, textAt } from "./json";
+import type { FetchOptions, FetchResult } from "./types";
+
+const PER_PAGE = 100;
+const DEFAULT_START_FIELD = "Start date";
+const DEFAULT_DUE_FIELD = "Target date";
+const PROJECT_PATH = /^\/(orgs|users)\/([^/]+)\/projects\/(\d+)$/;
+
+function query(root: "organization" | "user"): string {
+  return `query($login: String!, $number: Int!, $cursor: String, $start: String!, $due: String!) {
+  ${root}(login: $login) {
+    projectV2(number: $number) {
+      items(first: ${String(PER_PAGE)}, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          content {
+            __typename
+            ... on Issue {
+              number title state url updatedAt
+              assignees(first: 1) { nodes { login } }
+              repository { nameWithOwner }
+            }
+          }
+          startV: fieldValueByName(name: $start) { ... on ProjectV2ItemFieldDateValue { date } }
+          dueV: fieldValueByName(name: $due) { ... on ProjectV2ItemFieldDateValue { date } }
+        }
+      }
+    }
+  }
+}`;
+}
+
+function toTask(raw: unknown, host: string): Task | null {
+  if (!isRecord(raw) || !isRecord(raw["content"])) return null;
+  const content = raw["content"];
+  if (content["__typename"] !== "Issue") return null;
+  const number = content["number"];
+  const title = text(content["title"]);
+  const state = text(content["state"]);
+  const url = text(content["url"]);
+  const updatedAt = text(content["updatedAt"]);
+  const repo = textAt(content, "repository", "nameWithOwner");
+  if (typeof number !== "number" || title === null || state === null) return null;
+  if (url === null || updatedAt === null || repo === null) return null;
+  const assignees = isRecord(content["assignees"]) ? content["assignees"]["nodes"] : undefined;
+  return normalizeTask({
+    id: `github:${host}/${repo}#${String(number)}`,
+    service: "github",
+    title,
+    status: state.toLowerCase(),
+    closed: state === "CLOSED",
+    assignee: Array.isArray(assignees) ? textAt(assignees[0], "login") : null,
+    start: textAt(raw, "startV", "date"),
+    due: textAt(raw, "dueV", "date"),
+    url,
+    updatedAt,
+  });
+}
+
+export async function fetchGithubProjects(
+  source: ResolvedSource,
+  token: string,
+  options: FetchOptions,
+): Promise<FetchResult> {
+  // Projects には差分の取り方がないので、前回の時刻は使わず、毎回全部を取る。全部取り直しの続きは、覚えた endCursor から
+  const match = PROJECT_PATH.exec(new URL(source.url).pathname);
+  if (match === null) throw invalidResponse(source.label);
+  const [, kind, login, number] = match;
+  const root = kind === "orgs" ? "organization" : "user";
+  const { protocol } = new URL(source.url);
+  const endpoint =
+    source.host === "github.com"
+      ? "https://api.github.com/graphql"
+      : `${protocol}//${source.host}/api/graphql`;
+  const ctx: HttpContext = {
+    allowedHost: new URL(endpoint).host,
+    sourceLabel: source.label,
+    headers: githubHeaders(token),
+  };
+
+  const pages = await collectPages<Task>(async (position) => {
+    const body = JSON.stringify({
+      query: query(root),
+      variables: {
+        login,
+        number: Number(number),
+        cursor: position,
+        start: source.startField ?? DEFAULT_START_FIELD,
+        due: source.dueField ?? DEFAULT_DUE_FIELD,
+      },
+    });
+    const { json } = await requestJson(ctx, endpoint, { method: "POST", body });
+    const data = isRecord(json) ? json["data"] : undefined;
+    if (!isRecord(data)) throw invalidResponse(source.label);
+    const owner = data[root];
+    if (owner === null) throw new SourceFailure(createSourceError("notFound", source.label));
+    const project = isRecord(owner) ? owner["projectV2"] : undefined;
+    if (project === null) throw new SourceFailure(createSourceError("notFound", source.label));
+    const items = isRecord(project) ? project["items"] : undefined;
+    if (!isRecord(items) || !Array.isArray(items["nodes"]) || !isRecord(items["pageInfo"])) {
+      throw invalidResponse(source.label);
+    }
+    const nodes = items["nodes"] as unknown[];
+    const { hasNextPage, endCursor } = items["pageInfo"];
+    return {
+      items: nodes.flatMap((n) => toTask(n, source.host) ?? []),
+      next: hasNextPage === true && typeof endCursor === "string" ? endCursor : null,
+    };
+  }, options.refetch?.resume ?? null);
+  return { tasks: pages.items, complete: pages.complete, next: pages.next };
+}

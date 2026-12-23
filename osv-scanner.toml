@@ -1,0 +1,7 @@
+# 直せない脆弱性を見逃すときだけ、ここに書く(docs/品質.md「SCA と SAST」)。
+# 期限のない除外はしない。次の形で、id、理由、見直す日を必ず書く。
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-03-31
+# reason = "使っていない機能の脆弱性で、修正版がまだない"

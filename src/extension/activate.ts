@@ -1,0 +1,115 @@
+// 起動の処理。設定と控えを読んで、案件の TreeView を出す(contracts/commands.md)。通信はしない。
+import path from "node:path";
+import * as vscode from "vscode";
+import { readSettings } from "../config/settings";
+import type { LoadedSettings } from "../config/settings";
+import type { ViewScope } from "../core/messages";
+import { buildState } from "../core/view-state";
+import { emptyCache, loadCache } from "../storage/cache";
+import type { CacheFile } from "../core/types";
+import { REFRESH_COMMAND, registerRefetchAllCommand, registerRefreshCommand } from "./commands";
+import type { RefreshContext, SourceErrorEntry } from "./commands";
+import { openTask } from "./open-task";
+import { BoardPanels } from "./panel";
+import { RunLock } from "./refresh";
+import { RefreshStatus } from "./status-bar";
+import { OPEN_COMMAND, ProjectTree } from "./tree";
+
+function isScope(value: unknown): value is ViewScope {
+  if (typeof value !== "object" || value === null) return false;
+  const scope = value as Record<string, unknown>;
+  switch (scope["kind"]) {
+    case "project":
+      return true;
+    case "service":
+      return (
+        scope["service"] === "backlog" ||
+        scope["service"] === "github" ||
+        scope["service"] === "gitlab"
+      );
+    case "source":
+      return typeof scope["sourceKey"] === "string";
+    default:
+      return false;
+  }
+}
+
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  const cacheFile = path.join(context.globalStorageUri.fsPath, "cache.json");
+  let cache: CacheFile = emptyCache();
+  let settings: LoadedSettings = { projects: [], credentials: [], issues: [] };
+
+  const lock = new RunLock();
+  const errors = new Map<string, SourceErrorEntry>();
+  const status = new RefreshStatus();
+  const log = vscode.window.createOutputChannel("Task Multi Tracker");
+  const tree = new ProjectTree();
+  const panels = new BoardPanels({
+    extensionUri: context.extensionUri,
+    buildState(projectName, scope) {
+      const project = settings.projects.find((p) => p.name === projectName);
+      return project === undefined
+        ? null
+        : buildState(projectName, scope, project.sources, cache, lock.running, errors);
+    },
+    onRefresh(projectName, scope) {
+      void vscode.commands.executeCommand(REFRESH_COMMAND, projectName, scope);
+    },
+    onOpenTask(projectName, id) {
+      const project = settings.projects.find((p) => p.name === projectName);
+      if (project === undefined) return;
+      void openTask(id, project.sources, cache, (url) =>
+        vscode.env.openExternal(vscode.Uri.parse(url, true)),
+      );
+    },
+  });
+
+  function loadSettings(): void {
+    settings = readSettings(vscode.workspace.getConfiguration("taskMultiTracker"));
+    tree.setProjects(settings.projects);
+    panels.closeMissing((name) => settings.projects.some((p) => p.name === name));
+    panels.refreshAll();
+    // 案件名とキーの名前だけで作った文。設定の値は入っていない(FR-014)
+    for (const issue of settings.issues) void vscode.window.showWarningMessage(issue);
+  }
+
+  cache = await loadCache(cacheFile);
+  loadSettings();
+
+  const refreshContext: RefreshContext = {
+    cacheFile,
+    getSettings: () => settings,
+    getCache: () => cache,
+    setCache(next) {
+      cache = next;
+    },
+    errors,
+    lock,
+    status,
+    log,
+    onChanged: () => {
+      panels.refreshAll();
+    },
+  };
+
+  context.subscriptions.push(
+    status,
+    log,
+    registerRefreshCommand(refreshContext),
+    registerRefetchAllCommand(refreshContext),
+    vscode.window.registerTreeDataProvider("taskMultiTracker.projects", tree),
+    vscode.commands.registerCommand(OPEN_COMMAND, async (projectName: unknown, scope: unknown) => {
+      // 一覧にない案件と形の違う範囲は無視する
+      if (typeof projectName !== "string" || !isScope(scope)) return;
+      if (!settings.projects.some((p) => p.name === projectName)) return;
+      await panels.open(projectName, scope);
+    }),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("taskMultiTracker")) loadSettings();
+    }),
+  );
+}
+
+export function deactivate(): void {
+  // 後始末はない
+}

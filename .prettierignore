@@ -1,0 +1,17 @@
+node_modules
+dist
+coverage
+reports
+.stryker-tmp
+test-resources
+.vscode-test
+pnpm-lock.yaml
+# Markdown は markdownlint-cli2 で検査する
+*.md
+docs
+product-model
+specs
+.specify
+.kiro
+.agents
+.markdownlint-cli2.jsonc

@@ -1,0 +1,54 @@
+name: release
+
+# 利用者に配る .vsix を作り、GitHub の Release に永続して残す(docs/品質.md「配布」)。
+# `v<版>` のタグを push したときだけ動く。
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+      - name: タグと package.json の版が同じか確かめる
+        run: |
+          VERSION="$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "v${VERSION}" ]; then
+            echo "タグ ${TAG} と package.json の版 v${VERSION} が違います" >&2
+            exit 1
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+      - name: このコミットで ci が成功しているか確かめる
+        run: |
+          COUNT="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success \
+            --json databaseId --jq 'length')"
+          if [ "$COUNT" -lt 1 ]; then
+            echo "このコミットで ci が成功していません。main の ci が通ってから、タグを打ってください" >&2
+            exit 1
+          fi
+      - name: Corepack を有効にする
+        run: corepack enable
+      - name: 依存を入れる
+        run: pnpm install --frozen-lockfile
+      - name: .vsix を作る
+        run: |
+          pnpm run package
+          mv task-multi-tracker.vsix "task-multi-tracker-${VERSION}.vsix"
+      - name: Release を作って .vsix を添える
+        run: |
+          gh release create "$TAG" "task-multi-tracker-${VERSION}.vsix" \
+            --verify-tag --title "$TAG" --generate-notes

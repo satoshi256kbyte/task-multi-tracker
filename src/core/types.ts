@@ -1,0 +1,48 @@
+// 型の正本は docs/データ構造.md。ここはその写しで、ここだけで型を足さない。
+
+export type Service = "backlog" | "github" | "gitlab";
+
+export interface Task {
+  /** サービスと取得元と番号で一意。例: "github:github.com/org/repo-a#12" */
+  id: string;
+  service: Service;
+  title: string;
+  /** 元のサービスの言葉のまま */
+  status: string;
+  /** 完了しているか。並べ替えと色分けに使う */
+  closed: boolean;
+  assignee: string | null;
+  /** YYYY-MM-DD か null */
+  start: string | null;
+  /** YYYY-MM-DD か null */
+  due: string | null;
+  /** https:// で始まる */
+  url: string;
+  /** ISO 8601。差分の統合に使う */
+  updatedAt: string;
+}
+
+export interface RefetchProgress {
+  /** 全部取り直しの1回目を始めた時刻(ISO 8601) */
+  startedAt: string;
+  /** 次に取る位置。REST はページの番号、GraphQL は endCursor */
+  next: string;
+  /** この全部取り直しの回で、これまでに取れたタスクの id */
+  seenIds: string[];
+}
+
+export interface SourceCache {
+  /** 最後に取得を始めた時刻(ISO 8601) */
+  fetchedAt: string;
+  /** ページの上限に届かずに取りきれたか */
+  complete: boolean;
+  tasks: Task[];
+  /** 全部取り直しの途中ならその続き。途中でなければ null */
+  refetch: RefetchProgress | null;
+}
+
+export interface CacheFile {
+  version: 1;
+  /** キーは "backlog:example.backlog.com/PROJ_A" など、取得元ごとに一意 */
+  sources: Record<string, SourceCache>;
+}

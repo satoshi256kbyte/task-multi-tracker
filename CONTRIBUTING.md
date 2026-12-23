@@ -28,8 +28,18 @@ corepack pnpm install
 | 製品モデルの検査 | `corepack pnpm exec pdd-kit lint` |
 | 製品モデルを画面で見る | `corepack pnpm exec pdd-kit view` |
 | ビルド | `corepack pnpm run build` |
-| `.vsix` を作る | `corepack pnpm run package` |
-| 作った `.vsix` を入れる | `code --install-extension <ファイル名>.vsix` |
+| `.vsix` を試しに作る | `corepack pnpm run package`(できるファイルは `task-multi-tracker.vsix`) |
+| 試しに作った `.vsix` を入れる | `code --install-extension task-multi-tracker.vsix` |
+
+手元で作った `.vsix` は配らない。配る `.vsix` は、リリースのタグを打ったときに GitHub Actions が作り、Release に残す。
+
+## リリースの手順
+
+1. 配りたいコミットが main に入り、`ci` が成功していることを確かめます。
+2. `package.json` の `version` を上げる PR をマージします。
+3. main の最新のコミットに、`v<版>` のタグ(例: `v0.1.0`)を打ち、タグを GitHub に送ります。
+4. `release` ワークフローが、版と `ci` の成功を確かめ、Release に `task-multi-tracker-<版>.vsix` を添えます。
+5. 同じタグの Release は作り直しません。直すときは、版を上げて新しいタグを打ちます。
 
 ## 動かして試す
 
