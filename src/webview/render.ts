@@ -123,7 +123,7 @@ function problemLines(sources: readonly SourceStatus[]): HTMLElement[] {
         el(
           "p",
           "incomplete",
-          `${source.sourceLabel}: 取りきれていません。もう一度更新を押してください`,
+          `${source.sourceLabel}: 取りきれていません。全部取り直すを押すと、最後まで取れます`,
         ),
       );
     }

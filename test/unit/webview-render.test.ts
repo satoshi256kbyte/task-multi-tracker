@@ -214,6 +214,7 @@ describe("更新ボタンと失敗の表示(FR-004、FR-005、FR-016)", () => {
     const sources = base.sources.map((s, i) => (i === 0 ? { ...s, incomplete: true } : s));
     mountBoard(root).update({ ...base, sources });
     expect(root.querySelector(".incomplete")?.textContent).toContain("取りきれていません");
+    expect(root.querySelector(".incomplete")?.textContent).toContain("全部取り直す");
   });
 
   it("見せていない範囲の取得元の失敗は出さない", () => {

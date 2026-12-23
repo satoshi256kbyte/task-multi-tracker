@@ -111,7 +111,7 @@ export function notificationsFor(
       notes.push(`${projectName}: ${describeSourceError(outcome.error)}`);
     } else if (outcome.result === "incomplete") {
       notes.push(
-        `${projectName}: ${outcome.sourceLabel}: 取りきれていません。まだ変わった課題が残っています。もう一度更新を押してください`,
+        `${projectName}: ${outcome.sourceLabel}: 取りきれていません。まだ変わった課題が残っています。全部取り直すを押すと、最後まで取れます`,
       );
     }
   }

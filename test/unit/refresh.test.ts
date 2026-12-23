@@ -197,7 +197,11 @@ describe("取りきれなかった更新(FR-016、R-03)", () => {
     expect(entry?.fetchedAt).toBe(OLD);
     expect(entry?.complete).toBe(false);
     expect(outcomes[0]?.result).toBe("incomplete");
-    expect(notificationsFor("案件A", outcomes).join("\n")).toContain("取りきれていません");
+    const text = notificationsFor("案件A", outcomes).join("\n");
+    expect(text).toContain("取りきれていません");
+    // 更新は続きを取らないので、最後まで取る方法として全部取り直すを伝える
+    expect(text).toContain("全部取り直す");
+    expect(text).not.toContain("もう一度更新を押して");
   });
 
   it("全部取り直しの続きを変えない", async () => {
