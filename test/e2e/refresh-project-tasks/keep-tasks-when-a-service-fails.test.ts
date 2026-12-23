@@ -32,10 +32,13 @@ describe("refresh-project-tasks/keep-tasks-when-a-service-fails", () => {
     assert.ok(error.includes("期限切れ"));
     assert.ok(error.includes("401"));
 
-    // トークンの値と URL は、画面のどこにも出ない
+    // トークンの値と URL は、画面のどこにも出ない。
+    // ホスト名は、デフォルトでないホストの取得元の名前に付く決まりなので(docs/画面構成.md)、URL の形で見る
     const page = await board.text("body");
     assert.ok(!page.includes("e2e-backlog-token"));
-    assert.ok(!page.includes("127.0.0.1"));
+    assert.ok(!page.includes("http://"));
+    assert.ok(!page.includes("https://"));
+    assert.ok(!page.includes("apiKey"));
     await board.close();
   });
 });

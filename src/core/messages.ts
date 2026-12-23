@@ -29,6 +29,8 @@ export interface StateMessage {
   tasks: TaskView[];
   sources: SourceStatus[];
   refreshing: boolean;
+  /** 案件の一覧から開いた回数。開き直すたびに増え、画面はサービスの印などの見せ方を作り直す */
+  openSeq?: number;
 }
 
 export type ExtensionToWebview = StateMessage;

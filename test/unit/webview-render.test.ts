@@ -130,6 +130,15 @@ describe("mountBoard", () => {
     expect(titles()).toHaveLength(2);
   });
 
+  it("同じ範囲でも、案件の一覧から開き直したら、見せ方を作り直す", () => {
+    const view = mountBoard(root);
+    const s = state({ scope: { kind: "service", service: "github" }, openSeq: 1 });
+    view.update(s);
+    root.querySelector<HTMLInputElement>("input[type=checkbox]")?.click();
+    view.update({ ...s, openSeq: 2 });
+    expect(titles()).toEqual(["GitHub の課題"]);
+  });
+
   it("範囲が変わったら、見せ方を作り直す", () => {
     const view = mountBoard(root);
     view.update(state({ scope: { kind: "service", service: "github" } }));

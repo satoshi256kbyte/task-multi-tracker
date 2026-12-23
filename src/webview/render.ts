@@ -226,7 +226,7 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
 
   return {
     update(state) {
-      const key = `${state.projectName}\u0000${JSON.stringify(state.scope)}`;
+      const key = `${state.projectName}\u0000${JSON.stringify(state.scope)}\u0000${String(state.openSeq ?? 0)}`;
       if (key !== currentKey) {
         currentKey = key;
         filter = initialFilter(state.scope, state.sources);

@@ -14,6 +14,10 @@ process.env["TMT_BACKLOG_TOKEN"] = "e2e-backlog-token";
 process.env["TMT_GITHUB_TOKEN"] = "e2e-github-token";
 process.env["TMT_GITLAB_TOKEN"] = "e2e-gitlab-token";
 
+// 元の課題を開く E2E 用。本物のブラウザを起動せず、開こうとした URL をファイルに書く
+process.env["BROWSER"] = path.join(root, "test/e2e/support/fake-browser.mjs");
+process.env["TMT_OPENED_URLS"] = path.join(storage, "opened-urls.txt");
+
 const tester = new ExTester(storage, ReleaseQuality.Stable, path.join(storage, "extensions"));
 await tester.downloadCode(VSCODE_VERSION);
 await tester.downloadChromeDriver(VSCODE_VERSION);

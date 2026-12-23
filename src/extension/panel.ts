@@ -19,6 +19,8 @@ export interface PanelDeps {
 interface Entry {
   panel: vscode.WebviewPanel;
   scope: ViewScope;
+  /** 案件の一覧から開いた回数。画面が見せ方を作り直す合図 */
+  openSeq: number;
 }
 
 /** docs/セキュリティ.md の CSP。外部の読み込みをせず、nonce 付きのスクリプトとスタイルだけ */
@@ -35,6 +37,7 @@ export class BoardPanels {
     const existing = this.entries.get(projectName);
     if (existing !== undefined) {
       existing.scope = scope;
+      existing.openSeq += 1;
       existing.panel.reveal();
       this.post(projectName);
       return;
@@ -52,7 +55,7 @@ export class BoardPanels {
         ],
       },
     );
-    this.entries.set(projectName, { panel, scope });
+    this.entries.set(projectName, { panel, scope, openSeq: 1 });
     panel.onDidDispose(() => this.entries.delete(projectName));
     panel.webview.onDidReceiveMessage((raw: unknown) => {
       // 知らない種類と形の違うメッセージは捨てる
@@ -83,7 +86,7 @@ export class BoardPanels {
     const entry = this.entries.get(projectName);
     if (entry === undefined) return;
     const state = this.deps.buildState(projectName, entry.scope);
-    if (state !== null) void entry.panel.webview.postMessage(state);
+    if (state !== null) void entry.panel.webview.postMessage({ ...state, openSeq: entry.openSeq });
   }
 
   private async html(webview: vscode.Webview): Promise<string> {

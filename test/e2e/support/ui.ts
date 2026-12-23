@@ -111,13 +111,29 @@ export async function enterBoard(projectName: string): Promise<Board> {
 export async function runRefetchAll(): Promise<void> {
   await backToWorkbench();
   await new Workbench().executeCommand("Task Multi Tracker: 全部取り直す");
+  await waitUntilIdle();
+}
+
+const BUSY = "//*[contains(@class,'statusbar')]//*[contains(text(),'Task Multi Tracker: 更新中')]";
+
+/**
+ * 全部取り直しは全部の案件を取りに行くので、終わる前に次の操作をすると、実行中の2回目として無視される。
+ * ステータスバーの「更新中」が出て消えるまで待つ
+ */
+async function waitUntilIdle(): Promise<void> {
+  const driver = VSBrowser.instance.driver;
+  const busy = async (): Promise<boolean> => (await driver.findElements(By.xpath(BUSY))).length > 0;
+  await driver.wait(busy, 5000).catch(() => undefined);
+  await driver.wait(async () => !(await busy()), 120000, "全部取り直しが終わりませんでした");
 }
 
 /** 出ている通知の文を全部読む */
 export async function notificationTexts(): Promise<string[]> {
   await backToWorkbench();
-  const notifications = await new Workbench().getNotifications();
-  return Promise.all(notifications.map((n) => n.getMessage()));
+  // 通知は、読んでいる間に増えたり消えたりする。読めなかった通知は飛ばす
+  const notifications = await new Workbench().getNotifications().catch(() => []);
+  const texts = await Promise.all(notifications.map((n) => n.getMessage().catch(() => "")));
+  return texts.filter((t) => t !== "");
 }
 
 /** 条件を満たす通知が出るまで待つ。画面(Webview)の外で呼ぶ */
