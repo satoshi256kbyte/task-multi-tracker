@@ -126,26 +126,3 @@ async function waitUntilIdle(): Promise<void> {
   await driver.wait(busy, 5000).catch(() => undefined);
   await driver.wait(async () => !(await busy()), 120000, "全部取り直しが終わりませんでした");
 }
-
-/** 出ている通知の文を全部読む */
-export async function notificationTexts(): Promise<string[]> {
-  await backToWorkbench();
-  // 通知は、読んでいる間に増えたり消えたりする。読めなかった通知は飛ばす
-  const notifications = await new Workbench().getNotifications().catch(() => []);
-  const texts = await Promise.all(notifications.map((n) => n.getMessage().catch(() => "")));
-  return texts.filter((t) => t !== "");
-}
-
-/** 条件を満たす通知が出るまで待つ。画面(Webview)の外で呼ぶ */
-export async function waitForNotification(includes: string, message: string): Promise<string> {
-  let found = "";
-  await VSBrowser.instance.driver.wait(
-    async () => {
-      found = (await notificationTexts()).find((t) => t.includes(includes)) ?? "";
-      return found !== "";
-    },
-    TIMEOUT,
-    message,
-  );
-  return found;
-}

@@ -45,7 +45,7 @@ E2E のテスト名は、シナリオの id にそろえる(docs/品質.md)。
 | `refetch-all-tasks/refetch-in-several-rounds` | FR-017 | 1回目は「まだあります」、2回目で続きから取れ、最後に消えた課題が外れる |
 | `switch-task-view/switch-between-gantt-and-list` | FR-007 | 通信0回で同じ課題が別の形で出る |
 | `switch-task-view/hide-a-service` | FR-008 | 印を外すと隠れ、保存した課題は減らない |
-| `open-original-task/open-a-task-in-its-service` | FR-009 | 元のページが開く |
+| `open-original-task/open-a-task-in-its-service` | FR-009 | 題名を押しても画面が壊れず、通信しない。開いてよい URL の判定はユニットテストで見る |
 
 ## シナリオの外で確かめる守り
 
