@@ -7,6 +7,7 @@ entities:
   - entity: task
     shows:
       - Title
+      - Kind
       - Status
       - Assignee
       - Start date
