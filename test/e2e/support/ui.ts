@@ -14,7 +14,16 @@ import { seedCache } from "./fixture";
 const TIMEOUT = 20000;
 
 /** 拡張機能を起動する前に控えを用意してから、案件の一覧を開く */
+/**
+ * 課題の画面(Webview)の中に入ったまま前のテストが落ちても、次のテストが VS Code の画面を見失わないよう、
+ * 外の画面に戻してから操作する
+ */
+async function backToWorkbench(): Promise<void> {
+  await VSBrowser.instance.driver.switchTo().defaultContent();
+}
+
 export async function openTree(): Promise<ViewSection> {
+  await backToWorkbench();
   await seedCache();
   const control = await new ActivityBar().getViewControl("Task Multi Tracker");
   if (control === undefined) throw new Error("Task Multi Tracker のアイコンがありません");
@@ -63,6 +72,7 @@ export interface Board {
 
 /** 開いた課題の画面の中に入る。使い終わったら close で外へ戻る */
 export async function enterBoard(projectName: string): Promise<Board> {
+  await backToWorkbench();
   const driver = VSBrowser.instance.driver;
   await driver.wait(async () => {
     const titles = await new EditorView().getOpenEditorTitles();
@@ -99,11 +109,13 @@ export async function enterBoard(projectName: string): Promise<Board> {
 
 /** コマンドパレットから、全部取り直すを選ぶ。画面(Webview)の外で呼ぶ */
 export async function runRefetchAll(): Promise<void> {
+  await backToWorkbench();
   await new Workbench().executeCommand("Task Multi Tracker: 全部取り直す");
 }
 
 /** 出ている通知の文を全部読む */
 export async function notificationTexts(): Promise<string[]> {
+  await backToWorkbench();
   const notifications = await new Workbench().getNotifications();
   return Promise.all(notifications.map((n) => n.getMessage()));
 }

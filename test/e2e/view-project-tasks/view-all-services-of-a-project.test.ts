@@ -19,7 +19,8 @@ describe("view-project-tasks/view-all-services-of-a-project", () => {
     const board = await enterBoard("案件A");
     assert.deepEqual(await board.titles(), PROJECT_A_TITLES);
     assert.ok((await board.text(".last-updated")).includes("最終更新"));
-    assert.equal(await board.has("script, img"), false);
+    // 画面そのものの <script> は除き、描いた課題の中に script や img が入っていないことを見る
+    assert.equal(await board.has("#root script, #root img"), false);
     await board.close();
     assert.equal(api.requests.length, 0);
   });
