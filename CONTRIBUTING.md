@@ -28,8 +28,10 @@ corepack pnpm install
 | 製品モデルの検査 | `corepack pnpm exec pdd-kit lint` |
 | 製品モデルを画面で見る | `corepack pnpm exec pdd-kit view` |
 | ビルド | `corepack pnpm run build` |
-| `.vsix` を作る | `corepack pnpm run package` |
-| 作った `.vsix` を入れる | `code --install-extension <ファイル名>.vsix` |
+| `.vsix` を作る | `corepack pnpm run package`(できるファイルは `task-multi-tracker.vsix`) |
+| 作った `.vsix` を入れる | `code --install-extension task-multi-tracker.vsix` |
+
+配る `.vsix` は、CI の `quality` が作り、アーティファクト `task-multi-tracker-vsix` に30日残す。手元で作ったものは配らない。
 
 ## 動かして試す
 

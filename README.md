@@ -8,14 +8,27 @@ Backlog、GitHub、GitLab の課題を、案件ごとにまとめて見る VS Co
 ## セットアップ
 
 1. VS Code を用意します。
-2. `.vsix` ファイルを入れます。
+2. `.vsix` ファイルを手に入れます。ファイル名は `task-multi-tracker.vsix` です。
+   GitHub Actions が、main に入るたびに作ります。30日たつと消えるので、そのときは main の次の実行から取ります。
+
+   GitHub CLI(`gh`)で取る場合は、次のとおりです。
 
    ```bash
-   code --install-extension <ファイル名>.vsix
+   RUN_ID=$(gh run list -R satoshi256kbyte/task-multi-tracker --workflow quality.yml \
+     --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+   gh run download "$RUN_ID" -R satoshi256kbyte/task-multi-tracker -n task-multi-tracker-vsix
+   ```
+
+   画面から取る場合は、リポジトリの Actions を開き、`quality` の main の最新の成功した実行を選びます。
+   下の Artifacts にある `task-multi-tracker-vsix` をダウンロードし、zip を展開します。
+3. `.vsix` ファイルを入れます。
+
+   ```bash
+   code --install-extension task-multi-tracker.vsix
    ```
 
    画面から入れる場合は、拡張機能の「…」メニューから「VSIX からのインストール」を選びます。
-3. 次の「環境変数の設定」を終えてから、VS Code を起動し直します。
+4. 次の「環境変数の設定」を終えてから、VS Code を起動し直します。
 
 ## 環境変数の設定
 
