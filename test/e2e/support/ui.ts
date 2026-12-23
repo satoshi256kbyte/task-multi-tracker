@@ -3,6 +3,7 @@ import {
   ActivityBar,
   By,
   EditorView,
+  Key,
   VSBrowser,
   WebView,
   Workbench,
@@ -110,7 +111,16 @@ export async function enterBoard(projectName: string): Promise<Board> {
 /** コマンドパレットから、全部取り直すを選ぶ。画面(Webview)の外で呼ぶ */
 export async function runRefetchAll(): Promise<void> {
   await backToWorkbench();
-  await new Workbench().executeCommand("Task Multi Tracker: 全部取り直す");
+  // コマンドパレットの入力欄が、まれに5秒以内に出ないことがある。3回まで試し直す
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await new Workbench().executeCommand("Task Multi Tracker: 全部取り直す");
+      break;
+    } catch (error) {
+      if (attempt >= 3) throw error;
+      await VSBrowser.instance.driver.actions().sendKeys(Key.ESCAPE).perform();
+    }
+  }
   await waitUntilIdle();
 }
 
