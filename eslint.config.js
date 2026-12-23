@@ -34,7 +34,7 @@ module.exports = tseslint.config(
   },
   {
     // この設定ファイルだけが CommonJS
-    files: ["eslint.config.js"],
+    files: ["eslint.config.js", "eslint.readonly.config.js"],
     languageOptions: {
       sourceType: "commonjs",
       globals: { require: "readonly", module: "writable", __dirname: "readonly" },

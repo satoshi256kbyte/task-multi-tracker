@@ -172,6 +172,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
+    "check:read-only": "eslint -c eslint.readonly.config.js src",
     "lint:md": "markdownlint-cli2",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
