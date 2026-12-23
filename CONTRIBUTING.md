@@ -35,10 +35,10 @@ corepack pnpm install
 
 ## リリースの手順
 
-1. 配りたいコミットが main に入り、`quality` が成功していることを確かめます。
+1. 配りたいコミットが main に入り、`ci` が成功していることを確かめます。
 2. `package.json` の `version` を上げる PR をマージします。
 3. main の最新のコミットに、`v<版>` のタグ(例: `v0.1.0`)を打ち、タグを GitHub に送ります。
-4. `release` ワークフローが、版と `quality` の成功を確かめ、Release に `task-multi-tracker-<版>.vsix` を添えます。
+4. `release` ワークフローが、版と `ci` の成功を確かめ、Release に `task-multi-tracker-<版>.vsix` を添えます。
 5. 同じタグの Release は作り直しません。直すときは、版を上げて新しいタグを打ちます。
 
 ## 動かして試す

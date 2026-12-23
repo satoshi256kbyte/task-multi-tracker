@@ -32,12 +32,12 @@ jobs:
             exit 1
           fi
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
-      - name: このコミットで quality が成功しているか確かめる
+      - name: このコミットで ci が成功しているか確かめる
         run: |
-          COUNT="$(gh run list --workflow quality.yml --commit "$GITHUB_SHA" --status success \
+          COUNT="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success \
             --json databaseId --jq 'length')"
           if [ "$COUNT" -lt 1 ]; then
-            echo "このコミットで quality が成功していません。main の quality が通ってから、タグを打ってください" >&2
+            echo "このコミットで ci が成功していません。main の ci が通ってから、タグを打ってください" >&2
             exit 1
           fi
       - name: Corepack を有効にする
