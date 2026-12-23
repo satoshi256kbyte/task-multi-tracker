@@ -19,7 +19,27 @@ await tester.downloadCode(VSCODE_VERSION);
 await tester.downloadChromeDriver(VSCODE_VERSION);
 await tester.installVsix({ vsixFile: path.join(root, "task-multi-tracker.vsix") });
 
-const code = await tester.runTests("out/e2e/**/*.test.js", {
+// 守りの E2E(guards)は、途中で VS Code を別のフォルダで開き直す。
+// 同じ VS Code で動かすと、後に続くシナリオの E2E が画面を見失うため、別の回に分けて最後に動かす。
+// 使い方: node test/e2e/run.mjs scenarios | guards
+const SUITES = {
+  scenarios: [
+    "view-project-tasks",
+    "refresh-project-tasks",
+    "refetch-all-tasks",
+    "switch-task-view",
+    "open-original-task",
+  ].map((dir) => `out/e2e/test/e2e/${dir}/*.test.js`),
+  guards: ["out/e2e/test/e2e/guards/*.test.js"],
+};
+const suite = process.argv[2] ?? "scenarios";
+const files = SUITES[suite];
+if (files === undefined) {
+  process.stderr.write(`知らない回です: ${suite}\n`);
+  process.exit(2);
+}
+
+const code = await tester.runTests(files, {
   vscodeVersion: VSCODE_VERSION,
   settings: path.join(root, "test/e2e/settings.json"),
   config: path.join(root, "test/e2e/.mocharc.json"),
