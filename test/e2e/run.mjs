@@ -1,5 +1,5 @@
 // ExTester で、本物の VS Code に .vsix を入れて E2E を動かす。
-// 先に `pnpm run package` で .vsix を作っておく。Linux では xvfb-run の中で動かす。
+// 先に `pnpm run package` で .vsix を作っておく。Linux では xvfb-run の中で動かす。画面は 1280x1024 以上にする(小さいと、サイドバーの案件が画面の外に出て選べない)。
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";

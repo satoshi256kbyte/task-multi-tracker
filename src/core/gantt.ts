@@ -15,8 +15,20 @@ export interface GanttLayout {
 
 const DAY_MS = 86_400_000;
 
-function dayNumber(date: string): number {
+/** YYYY-MM-DD の形で、Date に直して同じ文字に戻る日だけを実在とする */
+export function isRealDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const ms = Date.parse(`${date}T00:00:00Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === date;
+}
+
+export function dayNumber(date: string): number {
   return Math.floor(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
+}
+
+/** 実在しない日付は null(日付なし)と同じ扱いにする */
+function validDay(date: string | null): number | null {
+  return date === null || !isRealDate(date) ? null : dayNumber(date);
 }
 
 function dayText(day: number): string {
@@ -31,8 +43,8 @@ interface Span {
 
 /** 開始が期限より後なら、期限の1日だけにする。開始だけなら、開始の1日だけにする */
 function spanOf(task: Pick<Task, "start" | "due">): Span | null {
-  const start = task.start === null ? null : dayNumber(task.start);
-  const due = task.due === null ? null : dayNumber(task.due);
+  const start = validDay(task.start);
+  const due = validDay(task.due);
   if (start === null) return due === null ? null : { kind: "due-only", first: due, last: due };
   if (due === null) return { kind: "bar", first: start, last: start };
   return start > due

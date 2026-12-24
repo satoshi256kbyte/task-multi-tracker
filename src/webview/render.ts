@@ -1,6 +1,7 @@
 // 課題の画面の描画。文字は textContent で入れ、innerHTML は使わない(FR-013、docs/セキュリティ.md)。
 import { describeSourceError } from "../core/errors";
 import { ganttLayout } from "../core/gantt";
+import { lightning } from "../core/lightning";
 import type { SourceStatus, StateMessage, TaskView } from "../core/messages";
 import type { Service } from "../core/types";
 import { applyFilter, initialFilter, lastRefreshed, visibleSources } from "../core/view-state";
@@ -70,12 +71,55 @@ function taskTable(tasks: readonly TaskView[], onOpen: (id: string) => void): HT
   return table;
 }
 
-function ganttChart(tasks: readonly TaskView[], onOpen: (id: string) => void): HTMLElement {
+const SVG_NS = "http://www.w3.org/2000/svg";
+const MAX_LATE_DAYS = 9999;
+
+/** PC の今日を YYYY-MM-DD にする(research R-02) */
+function todayText(): string {
+  const now = new Date();
+  const two = (n: number): string => String(n).padStart(2, "0");
+  return `${String(now.getFullYear())}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+/** 数値だけを属性や文字に使うため、0〜100 に収める。NaN は 0 にする(FR-010) */
+function percentText(value: number): string {
+  return String(Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0);
+}
+
+function lateText(days: number): string {
+  const n = Number.isFinite(days) ? Math.max(1, Math.floor(days)) : 1;
+  return n > MAX_LATE_DAYS ? `遅れ ${String(MAX_LATE_DAYS)} 日以上` : `遅れ ${String(n)} 日`;
+}
+
+/** 行をまたぐ折れ線。横は 0〜100、縦は行の番号(行の高さは同じ)。ガントに出ている行だけを結ぶ */
+function lightningSvg(coords: readonly { x: number; row: number }[], rows: number): SVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "lightning-line");
+  svg.setAttribute("viewBox", `0 0 100 ${String(rows)}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  const line = document.createElementNS(SVG_NS, "polyline");
+  line.setAttribute(
+    "points",
+    coords.map((c) => `${percentText(c.x)},${String(c.row + 0.5)}`).join(" "),
+  );
+  line.setAttribute("fill", "none");
+  line.setAttribute("vector-effect", "non-scaling-stroke");
+  svg.append(line);
+  return svg;
+}
+
+function ganttChart(
+  tasks: readonly TaskView[],
+  onOpen: (id: string) => void,
+  showLine: boolean,
+): HTMLElement {
   const layout = ganttLayout(tasks);
+  const line = lightning(todayText(), tasks, layout);
   const chart = el("div", "gantt");
   if (layout.from !== null && layout.to !== null) {
     chart.append(el("div", "gantt-range", `${layout.from} 〜 ${layout.to}`));
   }
+  const body = el("div", "gantt-body");
   tasks.forEach((task, index) => {
     const row = el("div", task.closed ? "gantt-row closed" : "gantt-row");
     const title = el("span", "gantt-title");
@@ -93,10 +137,31 @@ function ganttChart(tasks: readonly TaskView[], onOpen: (id: string) => void): H
       bar.style.width = `${String(place.width)}%`;
       bar.title = `${task.start ?? ""} 〜 ${task.due ?? ""}`;
       track.append(bar);
+      const point = line.points[index];
+      if (showLine && point?.kind === "late") {
+        const late = el("span", "lightning-late", lateText(point.lateDays));
+        const end = place.left + place.width;
+        // 右端に近いときは、棒の左に出して、はみ出さないようにする
+        if (end > 70) late.style.right = `${percentText(100 - place.left)}%`;
+        else late.style.left = `${percentText(end)}%`;
+        track.append(late);
+      }
     }
     row.append(track);
-    chart.append(row);
+    body.append(row);
   });
+  const overlay = el("div", "gantt-overlay");
+  if (layout.from !== null) {
+    const today = el("div", "gantt-today");
+    today.style.left = `${percentText(line.todayPercent)}%`;
+    overlay.append(today);
+    const coords = line.points.flatMap((point, row) =>
+      point.kind === "none" ? [] : [{ x: point.percent, row }],
+    );
+    if (showLine && coords.length > 0) overlay.append(lightningSvg(coords, tasks.length));
+  }
+  body.append(overlay);
+  chart.append(body);
   return chart;
 }
 
@@ -139,6 +204,8 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
   let currentKey = "";
   let filter: ViewFilter = { services: [], sourceKey: null };
   let mode: "list" | "gantt" = "list";
+  // 保存しない。パネルを開き直すと true に戻る(FR-011)
+  let showLine = true;
 
   function render(state: StateMessage): void {
     const sources = visibleSources(state.sources, filter);
@@ -158,6 +225,18 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
       header.append(button);
     }
     header.append(modeButtons(state));
+    if (mode === "gantt") {
+      const toggle = el(
+        "button",
+        "lightning-toggle",
+        showLine ? "イナズマ線: 表示中" : "イナズマ線: 非表示",
+      );
+      toggle.addEventListener("click", () => {
+        showLine = !showLine;
+        render(state);
+      });
+      header.append(toggle);
+    }
     const updated =
       refreshed === null
         ? "未取得の取得元があります"
@@ -175,7 +254,9 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
       const onOpen = (id: string): void => {
         handlers.onOpenTask?.(id);
       };
-      children.push(mode === "gantt" ? ganttChart(tasks, onOpen) : taskTable(tasks, onOpen));
+      children.push(
+        mode === "gantt" ? ganttChart(tasks, onOpen, showLine) : taskTable(tasks, onOpen),
+      );
     } else {
       const text =
         refreshed === null

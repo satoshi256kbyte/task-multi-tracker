@@ -78,7 +78,7 @@ jobs:
           path: test-resources
           key: e2e-vscode-${{ runner.os }}-${{ hashFiles('test/e2e/run.mjs', 'pnpm-lock.yaml') }}
       - name: E2E
-        run: xvfb-run --auto-servernum pnpm run test:e2e
+        run: xvfb-run --auto-servernum -s "-screen 0 1280x1024x24" pnpm run test:e2e
       - name: 失敗した E2E の記録を残す
         if: failure()
         uses: actions/upload-artifact@v7
