@@ -5,7 +5,7 @@ import { FAKE_API_PORTS } from "../support/env";
 import { enterBoard, selectRow, showAssignees } from "../support/ui";
 
 // 担当の列は左から6番目(種類の列のあと)
-const ASSIGNEE_CELLS = "tbody tr td:nth-child(6)";
+const ASSIGNEE_CELLS = "tbody tr td:nth-child(4)";
 
 describe("match-assignees/keep-unmatched-assignees-apart", () => {
   let api: FakeApi;

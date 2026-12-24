@@ -1,3 +1,5 @@
+import { topRank } from "./tags";
+import type { TaskView } from "./messages";
 import type { Task } from "./types";
 
 function compareText(a: string, b: string): number {
@@ -25,4 +27,21 @@ export function sortTasks<T extends Pick<Task, "id" | "closed" | "status" | "due
     (a, b) =>
       Number(isDone(a)) - Number(isDone(b)) || compareDue(a.due, b.due) || compareText(a.id, b.id),
   );
+}
+
+/**
+ * 札の順(FR-020)。持つ札のうち一番上の札の順位の昇順。同じ順位の中は、`sortTasks` と同じ(完了が後ろ、期限の順、`id` の昇順)。
+ * 札のない課題と完了したものは、順位が無限大なので最後に来る
+ */
+export function sortTasksByTags<
+  T extends Pick<TaskView, "id" | "closed" | "status" | "due" | "kind" | "review">,
+>(tasks: readonly T[]): T[] {
+  const ranked = tasks.map((task) => ({ task, rank: topRank(task) }));
+  const order = new Map(sortTasks(tasks).map((task, index) => [task, index]));
+  return ranked
+    .sort((a, b) => {
+      if (a.rank !== b.rank) return a.rank < b.rank ? -1 : 1;
+      return (order.get(a.task) ?? 0) - (order.get(b.task) ?? 0);
+    })
+    .map((entry) => entry.task);
 }

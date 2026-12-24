@@ -70,7 +70,7 @@ describe("switch-task-view/see-pull-requests-under-their-tasks", () => {
     );
     await board.click("button.view-gantt");
 
-    const rows = ".gantt-row .gantt-title, .gantt-branch .gantt-title";
+    const rows = ".gantt-row .task-link, .gantt-branch .task-link";
     // US1-1、US1-2、US1-3: 近い課題の枝が上。MR は両方の課題の下。枝は id の昇順
     assert.deepEqual((await board.text(rows)).split("\n"), [
       "Q 近い課題",
@@ -80,7 +80,7 @@ describe("switch-task-view/see-pull-requests-under-their-tasks", () => {
       "Q PR 遠い",
       "Q MR 両方",
     ]);
-    // US1-1: 枝の行に棒はなく、アイコンに名前が付き、札の置き場所は空
+    // US1-1: 枝の行に棒はなく、アイコンに名前が付く。状態の GraphQL に答えないので、札は「不明」だけ
     assert.equal(await board.has(".gantt-branch .gantt-bar, .gantt-branch .gantt-due-only"), false);
     assert.equal(
       await board.attribute(".gantt-branch .icon-kind", "aria-label"),
@@ -90,7 +90,7 @@ describe("switch-task-view/see-pull-requests-under-their-tasks", () => {
       await board.attribute(".gantt-branch .icon-service", "title"),
       "GitHub のプルリクエスト",
     );
-    assert.equal((await board.text(".gantt-branch .branch-badges")).replaceAll("\n", ""), "");
+    assert.equal((await board.texts(".gantt-branch .branch-badges"))[0], "不明");
     // 題名と本文だけでつながったので「コメントで言及」は出ない
     assert.equal(await board.has(".branch-comment-note"), false);
 

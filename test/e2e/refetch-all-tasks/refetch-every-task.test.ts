@@ -59,7 +59,12 @@ describe("refetch-all-tasks/refetch-every-task", () => {
     assert.equal(query.get("sort"), "created");
     assert.equal(query.get("direction"), "asc");
     assert.equal(query.has("since"), false);
-    assert.ok(api.requests.every((r) => r.method === "GET"));
+    // 書き込みはしない。POST は、状態を読む GraphQL の query だけ
+    assert.ok(
+      api.requests.every(
+        (r) => r.method === "GET" || (r.method === "POST" && r.url.includes("/api/graphql")),
+      ),
+    );
     await board.close();
   });
 

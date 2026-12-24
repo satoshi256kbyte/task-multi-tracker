@@ -205,6 +205,14 @@ export const FIXTURE_CACHE: CacheFile = {
         assignee: "TARO.YAMADA",
       }),
     ]),
+    // PR/MR の状態の E2E 用。案件T は更新のたびに状態が変わる PR を1つ持つ。S と U は更新で取る
+    "github:127.0.0.1:18081/org/t-repo": cached(OLD_FETCH, [
+      task("github:127.0.0.1:18081/org/t-repo#1", "github", "T PR", {
+        kind: "pull_request",
+        status: "open",
+        review: { approval: "none", ci: "running", conflict: false },
+      }),
+    ]),
     // イナズマ線の E2E 用。案件L は遅れが2件、案件M は完了と期限が今日以降だけ。期限は実行日からの相対
     "github:127.0.0.1:18081/org/l-repo": cached(OLD_FETCH, [
       task("github:127.0.0.1:18081/org/l-repo#1", "github", "L 遅れ10日", {

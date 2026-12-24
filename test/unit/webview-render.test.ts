@@ -18,6 +18,7 @@ function state(over: Partial<StateMessage> = {}): StateMessage {
     sourceLabel: service === "backlog" ? "PROJ_A" : "org/a",
     assigneeName: "山田",
     assigneeTip: null,
+    review: null,
   });
   return {
     type: "state",
@@ -58,7 +59,7 @@ beforeEach(() => {
   root = document.getElementById("root") as HTMLElement;
 });
 
-const titles = () => [...root.querySelectorAll("tbody tr td.title")].map((c) => c.textContent);
+const titles = () => [...root.querySelectorAll("tbody tr .task-link")].map((c) => c.textContent);
 
 describe("mountBoard", () => {
   it("案件の名前と、並び順どおりの課題を出す", () => {
@@ -154,7 +155,7 @@ describe("mountBoard", () => {
     const bare = { ...at(base.tasks, 0), assigneeName: null, start: null, due: null };
     mountBoard(root).update({ ...base, tasks: [bare] });
     const cells = [...root.querySelectorAll("tbody tr td")].map((c) => c.textContent);
-    expect(cells.slice(5)).toEqual(["", "", ""]);
+    expect(cells.slice(3)).toEqual(["", "", ""]);
   });
 });
 
@@ -165,18 +166,13 @@ describe("種類と状態の文字(FR-005、FR-008、FR-012)", () => {
   };
   const cellsOf = () => [...root.querySelectorAll("tbody tr td")].map((c) => c.textContent);
 
-  it("列の見出しに「種類」がある", () => {
-    mountBoard(root).update(state());
-    expect([...root.querySelectorAll("th")].map((h) => h.textContent)).toContain("種類");
-  });
-
-  it.each([
-    ["issue", "課題"],
-    ["pull_request", "PR"],
-    ["merge_request", "MR"],
-  ] as const)("%s は「%s」と文字で出す", (kind, label) => {
-    mountBoard(root).update(withTask({ kind }));
-    expect(root.querySelector("td.kind")?.textContent).toBe(label);
+  it("種類とサービスの文字の列はなく、アイコンに置き換わっている(FR-001)", () => {
+    mountBoard(root).update(withTask({ kind: "pull_request" }));
+    const heads = [...root.querySelectorAll("th")].map((h) => h.textContent);
+    expect(heads).not.toContain("種類");
+    expect(heads).not.toContain("サービス");
+    expect(root.querySelector("td.kind")).toBeNull();
+    expect(root.querySelector("tbody tr .icon-kind.git-pull-request")).not.toBeNull();
   });
 
   it("merged は「マージ済み」、既知の語はそのまま、未知の状態は「不明」", () => {
@@ -203,6 +199,7 @@ describe("種類と状態の文字(FR-005、FR-008、FR-012)", () => {
     mountBoard(root).update(base);
     expect(root.querySelector("img")).toBeNull();
     expect(cellsOf()).toContain(evil);
+    expect(root.querySelector(".task-link")?.textContent).toBe(evil);
   });
 });
 
@@ -288,8 +285,7 @@ describe("更新ボタンと失敗の表示(FR-004、FR-005、FR-016)", () => {
 });
 
 describe("ガントと一覧の切り替え(FR-007、SC-002)", () => {
-  const gantt = () =>
-    [...root.querySelectorAll(".gantt-row .gantt-title")].map((c) => c.textContent);
+  const gantt = () => [...root.querySelectorAll(".gantt-row .task-link")].map((c) => c.textContent);
 
   it("初めは一覧。ガントを選ぶと同じ課題が並び、メッセージは送らない", () => {
     let calls = 0;
@@ -367,7 +363,7 @@ describe("ガントと一覧の切り替え(FR-007、SC-002)", () => {
       ...s,
       tasks: s.tasks.map((t, i) => (i === 0 ? { ...t, assigneeTip: tip } : t)),
     });
-    const cells = root.querySelectorAll("tbody tr td:nth-child(6)");
+    const cells = root.querySelectorAll("tbody tr td:nth-child(4)");
     expect(cells[0]?.getAttribute("title")).toBe(tip);
     expect(cells[1]?.hasAttribute("title")).toBe(false);
     expect(root.querySelector("img")).toBeNull();
@@ -617,7 +613,21 @@ describe("課題の下の枝(US1、FR-012、FR-016)", () => {
     root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
   };
 
-  it("枝の行が課題の行のすぐ下に出る。アイコンは名前付きで、棒と札の中身はない", () => {
+  it("枝の行の札は札の順の上から2つまでで、残りは「+n」。全部はツールチップと aria-label で分かる", () => {
+    open(
+      withBranch({
+        status: "draft",
+        review: { approval: "changes_requested", ci: "failure", conflict: true },
+      }),
+    );
+    const badges = root.querySelector(".gantt-branch .branch-badges");
+    expect([...(badges?.children ?? [])].map((c) => c.textContent)).toEqual(["競合", "CI ✗", "+2"]);
+    const all = "競合、CI ✗、要修正、下書き";
+    expect(badges?.getAttribute("title")).toBe(all);
+    expect(badges?.getAttribute("aria-label")).toBe(all);
+  });
+
+  it("枝の行が課題の行のすぐ下に出る。アイコンは名前付きで、棒はない", () => {
     open(withBranch());
     const rows = [...root.querySelectorAll(".gantt-body > div")].map((r) => r.className);
     expect(rows.slice(0, 2)).toEqual(["gantt-row", "gantt-branch"]);
@@ -631,8 +641,7 @@ describe("課題の下の枝(US1、FR-012、FR-016)", () => {
     expect(service?.getAttribute("aria-label")).toBe("GitHub のプルリクエスト");
     expect(branch?.querySelector(".gantt-bar, .gantt-due-only")).toBeNull();
     const badges = branch?.querySelector(".branch-badges");
-    expect(badges).not.toBeNull();
-    expect(badges?.childNodes).toHaveLength(0);
+    expect([...(badges?.children ?? [])].map((c) => c.textContent)).toEqual(["不明"]);
     expect(root.querySelector(".gantt-branch .branch-comment-note")).toBeNull();
   });
 
@@ -703,9 +712,8 @@ describe("課題の下の枝(US1、FR-012、FR-016)", () => {
     expect(root.querySelector(".gantt-branch")).toBeNull();
   });
 
-  it("一覧の行にはアイコンも枝の行も出ない", () => {
+  it("一覧の行には枝の行が出ない", () => {
     mountBoard(root).update(withBranch());
-    expect(root.querySelector(".icon-kind")).toBeNull();
     expect(root.querySelector(".gantt-branch")).toBeNull();
   });
 });
@@ -782,5 +790,276 @@ describe("コメントの表示(US2、FR-006、FR-007、FR-012)", () => {
     mountBoard(root).update({ ...base, sources });
     expect(root.querySelector(".comment-status-note img")).toBeNull();
     expect(root.querySelector(".comment-status-note")?.textContent).toContain("<img src=x>");
+  });
+});
+
+// ---- 005: アイコンと札(FR-001〜FR-008、FR-017〜FR-021) ----
+
+const PR_REVIEW = { approval: "none", ci: null, conflict: false } as const;
+
+function pull(id: string, over: Record<string, unknown> = {}) {
+  return {
+    ...at(state().tasks, 1),
+    id,
+    kind: "pull_request" as const,
+    title: id,
+    status: "open",
+    start: null,
+    due: null,
+    review: PR_REVIEW,
+    ...over,
+  } as StateMessage["tasks"][number];
+}
+
+function withTasks(tasks: StateMessage["tasks"], over: Partial<StateMessage> = {}): StateMessage {
+  return { ...state(), tasks, ...over };
+}
+
+describe("サービスと種類のアイコン(US1、FR-001〜FR-003、FR-017)", () => {
+  it("一覧の行に、サービスと種類のアイコンが名前つきで出る。Backlog は文字", () => {
+    mountBoard(root).update(withTasks([pull("p1"), pull("p2", { service: "backlog" })]));
+    const [first, second] = [...root.querySelectorAll("tbody tr")];
+    const service = first?.querySelector(".icon-service.github");
+    expect(service?.getAttribute("title")).toBe("GitHub のプルリクエスト");
+    expect(service?.getAttribute("aria-label")).toBe("GitHub のプルリクエスト");
+    expect(first?.querySelector(".icon-kind.git-pull-request")?.getAttribute("aria-label")).toBe(
+      "GitHub のプルリクエスト",
+    );
+    expect(second?.querySelector(".icon-service.backlog")?.textContent).toBe("Backlog");
+  });
+
+  it("ガントの課題の行にも、同じアイコンが出る", () => {
+    mountBoard(root).update(state());
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    const row = root.querySelector(".gantt-row");
+    expect(row?.querySelector(".icon-service")).not.toBeNull();
+    expect(row?.querySelector(".icon-kind.issues")?.getAttribute("aria-label")).toBe(
+      "Backlog の課題",
+    );
+  });
+
+  it("固定の表にない種類は「不明」にし、値をクラスや属性に使わない", () => {
+    const evil = '"><img src=x onerror=x()>';
+    mountBoard(root).update(withTasks([pull("p1", { kind: evil })]));
+    const kind = root.querySelector("tbody .icon-kind");
+    expect(kind?.classList.contains("unknown")).toBe(true);
+    expect(kind?.getAttribute("aria-label")).toBe("GitHub の不明な種類");
+    expect(root.querySelector("tbody")?.innerHTML).not.toContain("onerror");
+    expect(root.querySelector("img")).toBeNull();
+  });
+});
+
+describe("PR/MR の札(US2、FR-004〜FR-008)", () => {
+  const tagsOf = (row: Element | null | undefined) =>
+    [...(row?.querySelectorAll(".tag") ?? [])].map((t) => t.textContent);
+
+  it("題名の右に、下書き、承認、CI、競合の順で出す。文字は表のとおり", () => {
+    const review = { approval: "approved", ci: "failure", conflict: true } as const;
+    mountBoard(root).update(withTasks([pull("p1", { status: "draft", review })]));
+    const row = root.querySelector("tbody tr");
+    expect(tagsOf(row)).toEqual(["下書き", "承認済み", "CI ✗", "競合"]);
+    const cell = row?.querySelector("td.title");
+    expect([...(cell?.children ?? [])].map((c) => c.className.split(" ")[0])).toEqual([
+      "title-main",
+      "tags",
+    ]);
+  });
+
+  it("札は button ではなく、押しても何も起きない", () => {
+    let calls = 0;
+    mountBoard(root, {
+      onRefresh: () => (calls += 1),
+      onOpenTask: () => (calls += 1),
+    }).update(withTasks([pull("p1")]));
+    const tag = root.querySelector(".tag") as HTMLElement;
+    expect(tag.tagName).toBe("SPAN");
+    expect(root.querySelector("button.tag")).toBeNull();
+    tag.click();
+    expect(calls).toBe(0);
+  });
+
+  it("塗りのクラスは、問題のある札(要修正、CI ✗、競合)だけ。不明は点線の枠だけ", () => {
+    const problems = { approval: "changes_requested", ci: "failure", conflict: true } as const;
+    const fine = { approval: "approved", ci: "success", conflict: false } as const;
+    mountBoard(root).update(
+      withTasks([
+        pull("p1", { review: problems }),
+        pull("p2", { review: fine }),
+        pull("p3", { review: null }),
+      ]),
+    );
+    const [a, b, c] = [...root.querySelectorAll("tbody tr")];
+    const problem = (row: Element | undefined) =>
+      [...(row?.querySelectorAll(".tag.tag-problem") ?? [])].map((t) => t.textContent);
+    expect(problem(a)).toEqual(["要修正", "CI ✗", "競合"]);
+    expect(problem(b)).toEqual([]);
+    const unknown = c?.querySelector(".tag");
+    expect(unknown?.textContent).toBe("不明");
+    expect(unknown?.className).toContain("tag-dashed");
+    expect(unknown?.className).not.toContain("tag-fill");
+  });
+
+  it("review が null なら、不明が1つだけ(下書きなら下書きも)", () => {
+    mountBoard(root).update(withTasks([pull("p1", { review: null, status: "draft" })]));
+    expect(tagsOf(root.querySelector("tbody tr"))).toEqual(["下書き", "不明"]);
+  });
+
+  it("課題とマージ済みと閉じたものには札がない", () => {
+    mountBoard(root).update(
+      withTasks([
+        pull("i1", { kind: "issue" }),
+        pull("m1", { status: "merged", closed: true }),
+        pull("c1", { status: "closed", closed: true }),
+      ]),
+    );
+    expect(root.querySelector(".tag")).toBeNull();
+  });
+
+  it("札は折り返す入れ物に入り、題名は要素にならない", () => {
+    mountBoard(root).update(withTasks([pull("p1")]));
+    expect(root.querySelector("td.title .tags")).not.toBeNull();
+  });
+});
+
+describe("札の絞り込みと並び(US4、FR-019〜FR-021)", () => {
+  const mixed = () =>
+    withTasks([
+      pull("ok", { review: { approval: "approved", ci: "success", conflict: false } }),
+      pull("bad", { review: { approval: "none", ci: "failure", conflict: false } }),
+      pull("clash", { review: { approval: "approved", ci: null, conflict: true } }),
+      pull("issue", { kind: "issue", review: null }),
+      pull("done", { status: "merged", closed: true }),
+    ]);
+  const tagButton = (label: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>(".tag-filter button")].find((b) =>
+      b.textContent.startsWith(label),
+    ) as HTMLButtonElement;
+
+  it("上の帯に札9つのボタンと件数が出て、aria-pressed を持つ", () => {
+    mountBoard(root).update(mixed());
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>(".tag-filter button")];
+    expect(buttons).toHaveLength(9);
+    expect(buttons.every((b) => b.getAttribute("aria-pressed") === "false")).toBe(true);
+    expect(tagButton("競合").querySelector(".tag-count")?.textContent).toBe("1");
+    expect(tagButton("承認済み").querySelector(".tag-count")?.textContent).toBe("2");
+    expect(tagButton("下書き").querySelector(".tag-count")?.textContent).toBe("0");
+  });
+
+  it("選んだ札のどれかを持つ PR/MR だけを出し、課題とマージ済みは隠す。件数は変わらない", () => {
+    mountBoard(root).update(mixed());
+    tagButton("競合").click();
+    tagButton("CI ✗").click();
+    expect(titles()).toEqual(["bad", "clash"]);
+    expect(tagButton("競合").getAttribute("aria-pressed")).toBe("true");
+    expect(tagButton("承認済み").querySelector(".tag-count")?.textContent).toBe("2");
+    tagButton("競合").click();
+    tagButton("CI ✗").click();
+    expect(titles()).toHaveLength(5);
+  });
+
+  it("0 件の札も選べて、結果が 0 件なら行が出ない", () => {
+    mountBoard(root).update(mixed());
+    tagButton("下書き").click();
+    expect(root.querySelectorAll("tbody tr")).toHaveLength(0);
+  });
+
+  it("サービスの印との AND。件数は、印で見えているタスクだけを数える", () => {
+    const base = mixed();
+    const backlog = pull("b-pr", {
+      service: "backlog",
+      sourceKey: "backlog:b/PROJ_A",
+      review: { approval: "approved", ci: null, conflict: false },
+    });
+    mountBoard(root).update({ ...base, tasks: [...base.tasks, backlog] });
+    expect(tagButton("承認済み").querySelector(".tag-count")?.textContent).toBe("3");
+    root.querySelector<HTMLInputElement>(".service-marks input")?.click();
+    expect(tagButton("承認済み").querySelector(".tag-count")?.textContent).toBe("2");
+    tagButton("承認済み").click();
+    expect(titles()).toEqual(["ok", "clash"]);
+  });
+
+  it("並びを「札の順」にすると、一番上の札の順位で並び、札なしは最後。期限の順に戻せる", () => {
+    mountBoard(root).update(mixed());
+    const select = root.querySelector<HTMLSelectElement>("select.sort-select") as HTMLSelectElement;
+    expect([...select.options].map((o) => o.value)).toEqual(["due", "tags"]);
+    select.value = "tags";
+    select.dispatchEvent(new Event("change"));
+    expect(titles()).toEqual(["clash", "bad", "ok", "issue", "done"]);
+    const again = root.querySelector<HTMLSelectElement>("select.sort-select") as HTMLSelectElement;
+    expect(again.value).toBe("tags");
+    again.value = "due";
+    again.dispatchEvent(new Event("change"));
+    expect(titles()).toEqual(["ok", "bad", "clash", "issue", "done"]);
+  });
+
+  it("絞り込みと並びでは、メッセージを送らない。ガントでは帯に出ない", () => {
+    let calls = 0;
+    mountBoard(root, { onRefresh: () => (calls += 1), onOpenTask: () => (calls += 1) }).update(
+      mixed(),
+    );
+    tagButton("競合").click();
+    expect(calls).toBe(0);
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    expect(root.querySelector(".tag-filter")).toBeNull();
+    expect(root.querySelector(".sort-select")).toBeNull();
+  });
+
+  it("パネルを開き直すと、絞り込みなし、期限の順に戻る", () => {
+    const view = mountBoard(root);
+    view.update(mixed());
+    tagButton("競合").click();
+    view.update({ ...mixed(), openSeq: 1 });
+    expect(titles()).toHaveLength(5);
+    expect(tagButton("競合").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("同じ状態を受け直しても、選んだ札が残る", () => {
+    const view = mountBoard(root);
+    view.update(mixed());
+    tagButton("競合").click();
+    view.update(mixed());
+    expect(titles()).toEqual(["clash"]);
+  });
+});
+
+describe("ガントの枝の行の札(US5、FR-018)", () => {
+  it("枝の行に、一覧と同じ文字の札が、札の順の上から2つと「+n」で出る", () => {
+    const base = state();
+    const review = { approval: "changes_requested", ci: "running", conflict: true } as const;
+    const branch = pull("pr1", { review, status: "draft" });
+    mountBoard(root).update({
+      ...base,
+      tasks: [at(base.tasks, 0), branch],
+      links: [{ issueId: "b1", branchId: "pr1", strength: "body" }],
+    });
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    const tags = [...root.querySelectorAll(".gantt-branch .branch-badges .tag")];
+    expect(tags.map((t) => t.textContent)).toEqual(["競合", "要修正", "+2"]);
+    root.querySelector<HTMLButtonElement>("button.view-list")?.click();
+    const listTags = [...root.querySelectorAll("tbody .tag")].map((t) => t.textContent);
+    expect(listTags).toContain("要修正");
+  });
+});
+
+describe("PR/MR の状態を読めなかった取得元のエラー行(FR-012)", () => {
+  it("取得元ごとに1行、固定の文で出し、課題のエラーとは別にする", () => {
+    const base = state();
+    const sources = base.sources.map((s, i) =>
+      i === 1 ? { ...s, reviewFailed: true, error: { kind: "http" as const, status: 500 } } : s,
+    );
+    mountBoard(root).update({ ...base, sources });
+    const notes = [...root.querySelectorAll("p.review-status-note")].map((n) => n.textContent);
+    expect(notes).toEqual([
+      "org/a: 一部の PR と MR の状態を読めていません(「不明」と出ています)。もう一度更新を押してください",
+    ]);
+    expect(root.querySelectorAll("p.error")).toHaveLength(1);
+  });
+
+  it("取得元の名前は文字として出し、要素にしない", () => {
+    const base = state();
+    const evil = "<img src=x onerror=x()>";
+    const sources = base.sources.map((s) => ({ ...s, sourceLabel: evil, reviewFailed: true }));
+    mountBoard(root).update({ ...base, sources });
+    expect(root.querySelector("img")).toBeNull();
   });
 });

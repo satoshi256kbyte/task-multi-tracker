@@ -55,15 +55,21 @@ describe("switch-task-view/list-pull-requests-only", () => {
     );
 
     const titles = await board.titles();
-    const kinds = (await board.text("td.kind")).split("\n");
-    const statuses = (await board.text("tbody tr td:nth-child(5)")).split("\n");
+    // 種類はアイコンの名前(「GitHub のプルリクエスト」)の後半。状態は3列目
+    const kinds = await Promise.all(
+      titles.map(
+        async (_, i) =>
+          (await board.attribute("tbody tr .icon-kind", "aria-label", i))?.split(" の")[1],
+      ),
+    );
+    const statuses = (await board.text("tbody tr td:nth-child(3)")).split("\n");
     const rows = new Map(titles.map((title, i) => [title, [kinds[i], statuses[i]]]));
     assert.deepEqual(rows.get("O 課題"), ["課題", "open"]);
-    assert.deepEqual(rows.get("O PR 下書き"), ["PR", "draft"]);
-    assert.deepEqual(rows.get("O PR マージ済み"), ["PR", "マージ済み"]);
-    assert.deepEqual(rows.get("O PR 閉じた"), ["PR", "closed"]);
+    assert.deepEqual(rows.get("O PR 下書き"), ["プルリクエスト", "draft"]);
+    assert.deepEqual(rows.get("O PR マージ済み"), ["プルリクエスト", "マージ済み"]);
+    assert.deepEqual(rows.get("O PR 閉じた"), ["プルリクエスト", "closed"]);
     assert.deepEqual(rows.get("O GitLab 課題"), ["課題", "opened"]);
-    assert.deepEqual(rows.get("O MR"), ["MR", "opened"]);
+    assert.deepEqual(rows.get("O MR"), ["マージリクエスト", "opened"]);
     // マージ済みと閉じたものは、完了していないものより後ろ
     // 並びの順は問わないので、文字の順に並べてから比べる(「マ」は「閉」より前)
     assert.deepEqual(titles.slice(4).sort(), ["O PR マージ済み", "O PR 閉じた"]);

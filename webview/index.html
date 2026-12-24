@@ -130,6 +130,108 @@
       .icon-kind.git-pull-request {
         mask-image: url("{{media}}/icons/git-pull-request.svg");
       }
+      .icon-service.unknown,
+      .icon-kind.unknown {
+        border: 1px dashed var(--vscode-foreground);
+        border-radius: 3px;
+        box-sizing: border-box;
+        mask-image: none;
+        background: none;
+        text-align: center;
+        font-size: 11px;
+        line-height: 14px;
+      }
+      .icon-service.unknown::before,
+      .icon-kind.unknown::before {
+        content: "?";
+      }
+      .title-main {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      /* 札は、文字を持つ小さな帯。収まらないときは折り返し、切らない(FR-008)。色の値は src/core/contrast.ts と同じ */
+      .tags,
+      .branch-badges {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-left: 6px;
+        vertical-align: middle;
+      }
+      .tag {
+        display: inline-block;
+        font-size: 11px;
+        line-height: 16px;
+        padding: 0 6px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        white-space: nowrap;
+        cursor: default;
+      }
+      .tag-outline {
+        border-color: var(--vscode-descriptionForeground);
+        color: var(--vscode-descriptionForeground);
+      }
+      .tag-dashed {
+        border: 1px dashed var(--vscode-descriptionForeground);
+        color: var(--vscode-descriptionForeground);
+      }
+      .tag-fill.tag-approved {
+        background: #1b5e20;
+        color: #ffffff;
+      }
+      .tag-fill.tag-changes_requested {
+        background: #ff9800;
+        color: #000000;
+      }
+      .tag-fill.tag-ci_success {
+        background: #2e7d32;
+        color: #ffffff;
+      }
+      .tag-fill.tag-ci_failure {
+        background: #b71c1c;
+        color: #ffffff;
+      }
+      .tag-fill.tag-ci_running {
+        background: #fdd835;
+        color: #000000;
+      }
+      .tag-fill.tag-conflict {
+        background: #d32f2f;
+        color: #ffffff;
+      }
+      .tag-problem {
+        font-weight: bold;
+      }
+      .tag-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .tag-filter {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .tag-filter button {
+        font-size: 11px;
+        padding: 1px 6px;
+        border: 1px solid var(--vscode-button-border, var(--vscode-panel-border));
+        border-radius: 8px;
+        background: var(--vscode-button-secondaryBackground);
+        color: var(--vscode-button-secondaryForeground);
+        cursor: pointer;
+      }
+      .tag-filter button[aria-pressed="true"] {
+        background: var(--vscode-button-background);
+        color: var(--vscode-button-foreground);
+      }
+      .tag-count {
+        margin-left: 4px;
+        opacity: 0.8;
+      }
       .gantt-row.closed {
         opacity: 0.6;
       }
@@ -209,6 +311,7 @@
         margin: 4px 0;
       }
       .incomplete,
+      .review-status-note,
       .comment-status-note {
         color: var(--vscode-editorWarning-foreground);
         margin: 4px 0;

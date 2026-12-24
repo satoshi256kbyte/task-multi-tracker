@@ -79,6 +79,18 @@
     {
       "name": "案件R",
       "sources": ["http://127.0.0.1:18081/org/r-repo"]
+    },
+    {
+      "name": "案件S",
+      "sources": ["http://127.0.0.1:18081/org/s-repo", "http://127.0.0.1:18082/group/s-lab"]
+    },
+    {
+      "name": "案件T",
+      "sources": ["http://127.0.0.1:18081/org/t-repo"]
+    },
+    {
+      "name": "案件U",
+      "sources": ["http://127.0.0.1:18081/org/u-repo"]
     }
   ],
   "taskMultiTracker.members": [

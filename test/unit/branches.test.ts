@@ -24,6 +24,7 @@ function view(
     sourceLabel: "s",
     assigneeName: null,
     assigneeTip: null,
+    review: null,
   };
 }
 

@@ -2,6 +2,7 @@
 // 保存先のパスを受け取るだけで、VS Code には依存しない。
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { CACHE_SHAPE_CHANGED } from "../core/messages";
 import { isRef, MAX_REFS } from "../core/refs";
 import type {
   CacheFile,
@@ -166,26 +167,44 @@ function pickCache(value: unknown): CacheFile | null {
   return { version: 4, sources: Object.fromEntries(entries) };
 }
 
-/** ファイルがない、壊れている、version が違う場合は、空の控えを返す(FR-021) */
-export async function loadCache(file: string, io: CacheIo = defaultIo): Promise<CacheFile> {
+/** 控えと、版が違う控えを捨てたときだけの通知の文(それ以外は null)(FR-015) */
+export interface LoadedCache {
+  cache: CacheFile;
+  notice: string | null;
+}
+
+/** ファイルがない、壊れている、version が違う場合は、空の控えを返す(FR-021)。版が違うときだけ通知の文を付ける */
+export async function loadCacheWithNotice(
+  file: string,
+  io: CacheIo = defaultIo,
+): Promise<LoadedCache> {
+  const empty = { cache: emptyCache(), notice: null };
   let text: string;
   try {
     text = await io.readFile(file, "utf8");
   } catch {
-    return emptyCache();
+    return empty;
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    return emptyCache();
+    return empty;
+  }
+  if (isRecord(parsed) && typeof parsed["version"] === "number" && parsed["version"] !== 4) {
+    return { cache: emptyCache(), notice: CACHE_SHAPE_CHANGED };
   }
   try {
-    return pickCache(parsed) ?? emptyCache();
+    return { cache: pickCache(parsed) ?? emptyCache(), notice: null };
   } catch (error) {
-    if (error instanceof CacheShapeError) return emptyCache();
+    if (error instanceof CacheShapeError) return empty;
     throw error;
   }
+}
+
+/** ファイルがない、壊れている、version が違う場合は、空の控えを返す(FR-021) */
+export async function loadCache(file: string, io: CacheIo = defaultIo): Promise<CacheFile> {
+  return (await loadCacheWithNotice(file, io)).cache;
 }
 
 /**

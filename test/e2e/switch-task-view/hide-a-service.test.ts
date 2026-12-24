@@ -31,7 +31,7 @@ describe("switch-task-view/hide-a-service", () => {
 
     // ガントでも同じ課題だけが残る
     await board.click("button.view-gantt");
-    assert.deepEqual((await board.text(".gantt-row .gantt-title")).split("\n"), [
+    assert.deepEqual((await board.text(".gantt-row .task-link")).split("\n"), [
       "GitLab 課題",
       "Backlog 課題",
     ]);
@@ -82,7 +82,7 @@ describe("switch-task-view/hide-a-service(ガントの案内)", () => {
       "更新の結果が画面に出ませんでした",
     );
     await board.click("button.view-gantt");
-    assert.deepEqual((await board.text(".gantt-row .gantt-title")).split("\n").sort(), [
+    assert.deepEqual((await board.text(".gantt-row .task-link")).split("\n").sort(), [
       "O GitLab 課題",
       "O 課題",
     ]);

@@ -27,7 +27,7 @@ const noFetch = {
 const noPost = {
   selector: "Property[key.name='method'][value.value=/^(?!GET$)/]",
   message:
-    "GET 以外のメソッドは、GraphQL の query を送る github-projects.ts と gitlab.ts だけで使えます。",
+    "GET 以外のメソッドは、GraphQL の query を送る github-projects.ts、gitlab.ts、review-github.ts、review-gitlab.ts だけで使えます。",
 };
 
 module.exports = tseslint.config(
@@ -42,7 +42,12 @@ module.exports = tseslint.config(
   },
   {
     // GraphQL の query だけを送る。mutation は noWrite が止める
-    files: ["src/adapters/github-projects.ts", "src/adapters/gitlab.ts"],
+    files: [
+      "src/adapters/github-projects.ts",
+      "src/adapters/gitlab.ts",
+      "src/adapters/review-github.ts",
+      "src/adapters/review-gitlab.ts",
+    ],
     rules: { "no-restricted-syntax": ["error", ...noWrite, noFetch] },
   },
 );

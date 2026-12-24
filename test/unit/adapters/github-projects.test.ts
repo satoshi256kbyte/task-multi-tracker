@@ -327,3 +327,75 @@ describe("GitHub Projects の参照(FR-001)", () => {
     expect(tasks[0]?.commentRefs).toEqual([]);
   });
 });
+
+describe("GitHub Projects の PR の状態(FR-009)", () => {
+  const pr = (n: number, over: Record<string, unknown> = {}) => {
+    const base = node(n);
+    return {
+      ...base,
+      content: {
+        ...base.content,
+        __typename: "PullRequest",
+        isDraft: false,
+        url: `https://github.com/acme/app/pull/${String(n)}`,
+        latestOpinionatedReviews: { nodes: [{ state: "APPROVED" }] },
+        commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] },
+        mergeable: "CONFLICTING",
+        ...over,
+      },
+    };
+  };
+
+  it("同じ呼び出しの query に状態の項目を足し、呼び出しは増えない", async () => {
+    const bodies: Body[] = [];
+    server.use(
+      http.post(GRAPHQL, async ({ request }) => {
+        bodies.push((await request.json()) as Body);
+        return reply("organization", [pr(7), node(1)], null);
+      }),
+    );
+    const result = await fetchGithubProjects(org, TOKEN, { since: null });
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.query).toContain("latestOpinionatedReviews");
+    expect(bodies[0]?.query).toContain("statusCheckRollup");
+    expect(result.reviews?.failed).toBe(false);
+    expect(result.reviews?.states?.get("github:github.com/acme/app#7")).toEqual({
+      approval: "approved",
+      ci: "failure",
+      conflict: true,
+    });
+    expect(result.reviews?.states?.size).toBe(1);
+  });
+
+  it("状態のページは別に数えず、items のページの上限に従う", async () => {
+    let calls = 0;
+    server.use(
+      http.post(GRAPHQL, () => {
+        calls += 1;
+        return reply("organization", [pr(calls)], `c${String(calls)}`);
+      }),
+    );
+    const result = await fetchGithubProjects(org, TOKEN, { since: null });
+    expect(calls).toBe(20);
+    expect(result.complete).toBe(false);
+    expect(result.reviews?.keepMissing).toBe(true);
+  });
+
+  it("全部取り直しの途中は、今回読んでいないものの前の値を残す", async () => {
+    server.use(http.post(GRAPHQL, () => reply("organization", [pr(1)], null)));
+    const result = await fetchGithubProjects(org, TOKEN, {
+      since: null,
+      refetch: { resume: null },
+    });
+    expect(result.reviews?.keepMissing).toBe(true);
+  });
+
+  it("状態の項目が読めない PR は states に入れない", async () => {
+    server.use(
+      http.post(GRAPHQL, () => reply("organization", [pr(1, { mergeable: undefined })], null)),
+    );
+    const result = await fetchGithubProjects(org, TOKEN, { since: null });
+    expect(result.tasks).toHaveLength(1);
+    expect(result.reviews?.states?.size).toBe(0);
+  });
+});

@@ -458,3 +458,101 @@ describe("RunLock(FR-004、R-04)", () => {
     expect(lock.running).toBe(false);
   });
 });
+
+describe("PR/MR の状態の読み直し(FR-009、FR-012、FR-016)", () => {
+  const before = { approval: "none", ci: "running", conflict: false } as const;
+  const after = { approval: "approved", ci: "success", conflict: false } as const;
+  const pr = (id: string, over: Partial<Task> = {}) =>
+    task(id, "github", { kind: "pull_request", review: before, ...over });
+  const cacheWithPr = (): CacheFile => ({
+    version: 4,
+    sources: {
+      [B.key]: {
+        fetchedAt: OLD,
+        complete: true,
+        tasks: [pr("b1"), pr("b2", { review: null })],
+        commentsSince: null,
+        refetch: null,
+      },
+    },
+  });
+
+  it("更新の時刻が同じで、状態だけが変わったときも置き換える", async () => {
+    const { deps } = depsOf(() => ({
+      ...done([]),
+      reviews: { states: new Map([["b1", after]]), failed: false },
+    }));
+    const { cache, outcomes } = await refreshSources([B], cacheWithPr(), deps);
+    const tasks = entryOf(cache, B.key).tasks;
+    expect(tasks.map((t) => t.review)).toEqual([after, null]);
+    expect(outcomes[0]?.reviewFailed).toBeUndefined();
+  });
+
+  it("状態の取得だけが失敗したら、課題と PR は成功のまま、fetchedAt は進み、review は null、reviewFailed が立つ", async () => {
+    const { deps } = depsOf(() => ({
+      ...done([task("b3", "github")]),
+      reviews: { states: null, failed: true },
+    }));
+    const { cache, outcomes } = await refreshSources([B], cacheWithPr(), deps);
+    const entry = entryOf(cache, B.key);
+    expect(entry.fetchedAt).toBe(NOW.toISOString());
+    expect(entry.tasks.map((t) => t.id)).toEqual(["b1", "b2", "b3"]);
+    expect(entry.tasks.map((t) => t.review)).toEqual([null, null, null]);
+    expect(outcomes[0]).toMatchObject({ result: "updated", reviewFailed: true });
+    expect(outcomes[0]?.error).toBeUndefined();
+  });
+
+  it("課題のページの上限に届いたときだけ fetchedAt が進まない", async () => {
+    const { deps } = depsOf(() => ({
+      tasks: [],
+      complete: false,
+      next: "c1",
+      reviews: { states: new Map(), failed: false },
+    }));
+    const { cache } = await refreshSources([B], cacheWithPr(), deps);
+    expect(entryOf(cache, B.key).fetchedAt).toBe(OLD);
+  });
+
+  it("上限で一部だけ読めたときは、読めたものを使い、残りは null で reviewFailed が立つ", async () => {
+    const { deps } = depsOf(() => ({
+      ...done([]),
+      reviews: { states: new Map([["b1", after]]), failed: true },
+    }));
+    const { cache, outcomes } = await refreshSources([B], cacheWithPr(), deps);
+    expect(entryOf(cache, B.key).tasks.map((t) => t.review)).toEqual([after, null]);
+    expect(outcomes[0]?.reviewFailed).toBe(true);
+  });
+
+  it("マージされた PR の札は消える", async () => {
+    const { deps } = depsOf(() => ({
+      ...done([pr("b1", { closed: true, status: "merged", review: null })]),
+      reviews: { states: new Map(), failed: false },
+    }));
+    const { cache } = await refreshSources([B], cacheWithPr(), deps);
+    expect(entryOf(cache, B.key).tasks[0]?.review).toBeNull();
+  });
+
+  it("課題の取得が失敗した取得元は、課題と時刻は前のままで、開いている PR の札は「不明」(review は null)", async () => {
+    const { deps } = depsOf(() => {
+      throw new SourceFailure(createSourceError("http", B.label, 500));
+    });
+    const { cache, outcomes } = await refreshSources([B], cacheWithPr(), deps);
+    const entry = entryOf(cache, B.key);
+    expect(entry.tasks.map((t) => t.id)).toEqual(["b1", "b2"]);
+    expect(entry.fetchedAt).toBe(OLD);
+    expect(entry.tasks.map((t) => t.review)).toEqual([null, null]);
+    expect(outcomes[0]?.reviewFailed).toBeUndefined();
+  });
+
+  it("環境変数がない取得元も、開いている PR の札は「不明」になり、取りに行かない", async () => {
+    const { deps, calls } = depsOf(
+      () => done([]),
+      () => ({ kind: "missing", envName: "GITHUB_TOKEN_X" }),
+    );
+    const { cache } = await refreshSources([B], cacheWithPr(), deps);
+    expect(calls).toHaveLength(0);
+    const entry = entryOf(cache, B.key);
+    expect(entry.fetchedAt).toBe(OLD);
+    expect(entry.tasks.map((t) => t.review)).toEqual([null, null]);
+  });
+});

@@ -58,6 +58,7 @@ function toView(task: Task, source: SourceInfo, index: AssigneeIndex): TaskView 
     start: task.start,
     due: task.due,
     updatedAt: task.updatedAt,
+    review: task.review,
     sourceKey: source.key,
     sourceLabel: source.label,
     assigneeName: person.name,
@@ -92,6 +93,7 @@ export function buildState(
   errors: SourceErrors = new Map(),
   members: readonly Member[] = [],
   comments: ReadonlyMap<string, CommentStatus> = new Map(),
+  reviewFailed: ReadonlySet<string> = new Set(),
 ): StateMessage {
   const index = indexOf(cache, members);
   const views: TaskView[] = [];
@@ -110,6 +112,7 @@ export function buildState(
     if (entry?.complete === false) status.incomplete = true;
     const commentStatus = comments.get(source.key);
     if (commentStatus !== undefined) status.comments = commentStatus;
+    if (reviewFailed.has(source.key)) status.reviewFailed = true;
     statuses.push(status);
     for (const task of entry?.tasks ?? []) {
       views.push(toView(task, source, index));

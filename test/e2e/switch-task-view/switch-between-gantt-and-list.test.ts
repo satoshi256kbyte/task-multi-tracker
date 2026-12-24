@@ -21,7 +21,7 @@ describe("switch-task-view/switch-between-gantt-and-list", () => {
 
     await board.click("button.view-gantt");
     assert.equal(await board.has("table"), false);
-    assert.deepEqual((await board.text(".gantt-row .gantt-title")).split("\n"), PROJECT_A_TITLES);
+    assert.deepEqual((await board.text(".gantt-row .task-link")).split("\n"), PROJECT_A_TITLES);
     // PR も MR もないので、案内は出ない(FR-010)
     assert.equal(await board.has(".branch-unlinked-note"), false);
 
