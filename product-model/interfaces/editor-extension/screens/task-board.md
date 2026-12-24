@@ -15,6 +15,9 @@ entities:
       - Service
       - Connection
       - Original page
+      - Review
+      - CI
+      - Conflict
 ---
 
 # 課題の画面
