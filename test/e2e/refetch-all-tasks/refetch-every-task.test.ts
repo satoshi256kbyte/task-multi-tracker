@@ -5,12 +5,12 @@ import { FAKE_API_PORTS } from "../support/env";
 import { enterBoard, runRefetchAll, selectRow } from "../support/ui";
 
 const H_ISSUES = "/api/v3/repos/org/h-repo/issues";
-const M_ISSUES = "/api/v4/projects/group%2Fm-lab/issues";
-const M_MRS = "/api/v4/projects/group%2Fm-lab/merge_requests";
+const M_ISSUES = "/api/v4/projects/group%2Fp-lab/issues";
+const M_MRS = "/api/v4/projects/group%2Fp-lab/merge_requests";
 
 describe("refetch-all-tasks/refetch-every-task", () => {
   let api: FakeApi;
-  // 全部取り直しはすべての案件を取りに行く。1つ目のテストの間は 案件M に答えず(404)、控えを前回のままにする
+  // 全部取り直しはすべての案件を取りに行く。1つ目のテストの間は 案件P に答えず(404)、控えを前回のままにする
   let serveM = false;
   before(async () => {
     api = await startFakeApi(Object.values(FAKE_API_PORTS), (request) => {
@@ -25,11 +25,11 @@ describe("refetch-all-tasks/refetch-every-task", () => {
         };
       }
       if (serveM && request.url.startsWith(M_ISSUES)) {
-        return { status: 200, body: [gitlabIssue("group/m-lab", 1, "M 新しい課題")] };
+        return { status: 200, body: [gitlabIssue("group/p-lab", 1, "P 新しい課題")] };
       }
       if (serveM && request.url.startsWith(M_MRS)) {
         // 元のサービスでは、3つ目のマージリクエストが消えている
-        return { status: 200, body: [gitlabMergeRequest("group/m-lab", 2, "M 新しい MR")] };
+        return { status: 200, body: [gitlabMergeRequest("group/p-lab", 2, "P 新しい MR")] };
       }
       return undefined;
     });
@@ -64,20 +64,20 @@ describe("refetch-all-tasks/refetch-every-task", () => {
   });
 
   it("元で消えたマージリクエストが画面から消え、課題とマージリクエストの両方を古い順に頼む(FR-006)", async () => {
-    await selectRow("案件M");
-    const before = await enterBoard("案件M");
+    await selectRow("案件P");
+    const before = await enterBoard("案件P");
     assert.equal((await before.titles()).length, 3);
     await before.close();
 
     serveM = true;
     const start = api.requests.length;
     await runRefetchAll();
-    const board = await enterBoard("案件M");
+    const board = await enterBoard("案件P");
     await board.waitUntil(
-      async () => (await board.titles()).includes("M 新しい MR"),
+      async () => (await board.titles()).includes("P 新しい MR"),
       "全部取り直しの結果が画面に出ませんでした",
     );
-    assert.deepEqual((await board.titles()).sort(), ["M 新しい MR", "M 新しい課題"]);
+    assert.deepEqual((await board.titles()).sort(), ["P 新しい MR", "P 新しい課題"]);
     for (const path of [M_ISSUES, M_MRS]) {
       const calls = api.requests.slice(start).filter((r) => r.url.startsWith(path));
       assert.equal(calls.length, 1);

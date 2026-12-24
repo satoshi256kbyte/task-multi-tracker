@@ -1,7 +1,8 @@
 import { test } from "@fast-check/vitest";
+import * as fc from "fast-check";
 import { expect } from "vitest";
 import { ganttLayout, ganttTasks, requestCount } from "../../src/core/gantt";
-import { uniqueTasksArb } from "../helpers/arbitraries";
+import { dateArb, uniqueTasksArb } from "../helpers/arbitraries";
 
 test.prop([uniqueTasksArb])("棒の左端と幅は、0〜100% の中に収まる", (tasks) => {
   const { rows } = ganttLayout(tasks);
@@ -39,5 +40,21 @@ test.prop([uniqueTasksArb])(
     expect(issues).toHaveLength(tasks.filter((t) => t.kind === "issue").length);
     expect(requestCount(tasks)).toBe(tasks.filter((t) => t.kind !== "issue").length);
     expect(issues.length + requestCount(tasks)).toBe(tasks.length);
+  },
+);
+
+const badDateArb = fc.constantFrom("2026-13-45", "2026-02-30", "abc", "", "2026-1-1");
+const maybeBadArb = fc.oneof(dateArb, badDateArb, fc.constant(null));
+
+test.prop([fc.array(fc.record({ start: maybeBadArb, due: maybeBadArb }), { maxLength: 30 })])(
+  "不正な日付が混ざっても、期間と棒の位置に NaN が出ない",
+  (tasks) => {
+    const { from, to, rows } = ganttLayout(tasks);
+    for (const v of [from, to]) if (v !== null) expect(v).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    for (const row of rows) {
+      if (row.kind === "none") continue;
+      expect(Number.isFinite(row.left)).toBe(true);
+      expect(Number.isFinite(row.width)).toBe(true);
+    }
   },
 );

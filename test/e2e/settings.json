@@ -54,15 +54,23 @@
     },
     {
       "name": "案件L",
-      "sources": ["http://127.0.0.1:18081/org/l-repo", "http://127.0.0.1:18082/group/l-lab"]
+      "sources": ["http://127.0.0.1:18081/org/l-repo"]
     },
     {
       "name": "案件M",
-      "sources": ["http://127.0.0.1:18082/group/m-lab"]
+      "sources": ["http://127.0.0.1:18081/org/m-repo"]
     },
     {
       "name": "案件N",
       "sources": ["http://127.0.0.1:18082/group/n-lab"]
+    },
+    {
+      "name": "案件O",
+      "sources": ["http://127.0.0.1:18081/org/o-repo", "http://127.0.0.1:18082/group/o-lab"]
+    },
+    {
+      "name": "案件P",
+      "sources": ["http://127.0.0.1:18082/group/p-lab"]
     }
   ],
   "taskMultiTracker.members": [

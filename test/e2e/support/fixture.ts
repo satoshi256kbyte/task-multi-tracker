@@ -29,6 +29,14 @@ function task(id: string, service: Service, title: string, over: Partial<Task> =
   };
 }
 
+/** 実行日から n 日ずらした日(PC の年月日。YYYY-MM-DD)。イナズマ線の E2E は、期限を実行日からの相対で作る */
+export function daysFromToday(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  const two = (v: number): string => String(v).padStart(2, "0");
+  return `${String(d.getFullYear())}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
 /** 更新の E2E の控えの時刻。画面では「2026/12/1」と出る */
 export const OLD_FETCH = "2026-12-01T12:00:00Z";
 
@@ -158,14 +166,14 @@ export const FIXTURE_CACHE: CacheFile = {
       task("github:127.0.0.1:18081/org/j-repo#1", "github", "J 古い題名"),
       task("github:127.0.0.1:18081/org/j-repo#99", "github", "J 元で消えた課題"),
     ]),
-    // 全部取り直しの PR と MR の E2E 用。案件I は PR と MR、案件M は MR が元で消える、案件N は課題のあとの MR の続き
-    "gitlab:127.0.0.1:18082/group/m-lab": cached(OLD_FETCH, [
-      task("gitlab:127.0.0.1:18082/group/m-lab#1", "gitlab", "M 古い課題"),
-      task("gitlab:127.0.0.1:18082/group/m-lab!2", "gitlab", "M 古い MR", {
+    // 全部取り直しの PR と MR の E2E 用。案件I は PR と MR、案件P は MR が元で消える、案件N は課題のあとの MR の続き
+    "gitlab:127.0.0.1:18082/group/p-lab": cached(OLD_FETCH, [
+      task("gitlab:127.0.0.1:18082/group/p-lab#1", "gitlab", "P 古い課題"),
+      task("gitlab:127.0.0.1:18082/group/p-lab!2", "gitlab", "P 古い MR", {
         kind: "merge_request",
         status: "opened",
       }),
-      task("gitlab:127.0.0.1:18082/group/m-lab!3", "gitlab", "M 元で消えた MR", {
+      task("gitlab:127.0.0.1:18082/group/p-lab!3", "gitlab", "P 元で消えた MR", {
         kind: "merge_request",
         status: "opened",
       }),
@@ -187,6 +195,28 @@ export const FIXTURE_CACHE: CacheFile = {
         status: "open",
         url: "https://127.0.0.1:18081/org/k-repo/pull/2",
         assignee: "TARO.YAMADA",
+      }),
+    ]),
+    // イナズマ線の E2E 用。案件L は遅れが2件、案件M は完了と期限が今日以降だけ。期限は実行日からの相対
+    "github:127.0.0.1:18081/org/l-repo": cached(OLD_FETCH, [
+      task("github:127.0.0.1:18081/org/l-repo#1", "github", "L 遅れ10日", {
+        due: daysFromToday(-10),
+      }),
+      task("github:127.0.0.1:18081/org/l-repo#2", "github", "L 遅れ3日", {
+        due: daysFromToday(-3),
+      }),
+      task("github:127.0.0.1:18081/org/l-repo#3", "github", "L 期限内", { due: daysFromToday(5) }),
+      task("github:127.0.0.1:18081/org/l-repo#4", "github", "L 完了", {
+        closed: true,
+        due: daysFromToday(-7),
+      }),
+    ]),
+    "github:127.0.0.1:18081/org/m-repo": cached(OLD_FETCH, [
+      task("github:127.0.0.1:18081/org/m-repo#1", "github", "M 今日", { due: daysFromToday(0) }),
+      task("github:127.0.0.1:18081/org/m-repo#2", "github", "M 期限内", { due: daysFromToday(4) }),
+      task("github:127.0.0.1:18081/org/m-repo#3", "github", "M 完了", {
+        closed: true,
+        due: daysFromToday(-6),
       }),
     ]),
   },

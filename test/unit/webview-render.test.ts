@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StateMessage } from "../../src/core/messages";
 import { mountBoard } from "../../src/webview/render";
 
@@ -370,5 +370,225 @@ describe("ガントと一覧の切り替え(FR-007、SC-002)", () => {
     expect(cells[0]?.getAttribute("title")).toBe(tip);
     expect(cells[1]?.hasAttribute("title")).toBe(false);
     expect(root.querySelector("img")).toBeNull();
+  });
+});
+
+describe("イナズマ線(ガント)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // PC の今日は 2026-12-10
+    vi.setSystemTime(new Date(2026, 11, 10, 12, 0, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const withTasks = (specs: { title: string; due: string | null; closed?: boolean }[]) => {
+    const base = state();
+    const proto = at(base.tasks, 0);
+    return {
+      ...base,
+      tasks: specs.map((spec, i) => ({
+        ...proto,
+        id: `t${String(i)}`,
+        title: spec.title,
+        start: null,
+        due: spec.due,
+        closed: spec.closed ?? false,
+      })),
+    };
+  };
+  const openGantt = (s: StateMessage) => {
+    mountBoard(root).update(s);
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+  };
+  const pairs = () =>
+    (root.querySelector(".lightning-line polyline")?.getAttribute("points") ?? "")
+      .split(" ")
+      .filter((p) => p !== "");
+
+  it("今日の縦線と、数値だけの座標のイナズマ線を出す(US1-1)", () => {
+    openGantt(
+      withTasks([
+        { title: "遅れ", due: "2026-12-05" },
+        { title: "期限内", due: "2026-12-20" },
+        { title: "完了", due: "2026-12-02", closed: true },
+      ]),
+    );
+    expect(root.querySelectorAll(".gantt-today")).toHaveLength(1);
+    expect(root.querySelectorAll(".lightning-line")).toHaveLength(1);
+    const points = pairs();
+    expect(points).toHaveLength(3);
+    for (const pair of points) expect(pair).toMatch(/^\d+(\.\d+)?,\d+(\.\d+)?$/);
+    expect(root.querySelector(".lightning-line")?.outerHTML).not.toContain("NaN");
+    expect(root.querySelector<HTMLElement>(".gantt-today")?.style.left).not.toContain("NaN");
+  });
+
+  it("遅れの行に「遅れ n 日」を出す(US1-1)", () => {
+    openGantt(
+      withTasks([
+        { title: "遅れ", due: "2026-12-05" },
+        { title: "期限内", due: "2026-12-20" },
+      ]),
+    );
+    const late = [...root.querySelectorAll(".lightning-late")];
+    expect(late.map((n) => n.textContent)).toEqual(["遅れ 5 日"]);
+  });
+
+  it("完了と期限が今日以降だけなら、遅れの文字は出ない(US1-2)", () => {
+    openGantt(
+      withTasks([
+        { title: "今日", due: "2026-12-10" },
+        { title: "期限内", due: "2026-12-20" },
+        { title: "完了", due: "2026-12-02", closed: true },
+      ]),
+    );
+    expect(root.querySelector(".lightning-late")).toBeNull();
+    expect(root.querySelector(".lightning-line")).not.toBeNull();
+  });
+
+  it("n が 9999 を超えるときは「遅れ 9999 日以上」と出す", () => {
+    openGantt(withTasks([{ title: "大昔", due: "1990-01-01" }]));
+    expect(root.querySelector(".lightning-late")?.textContent).toBe("遅れ 9999 日以上");
+  });
+
+  it("値は HTML として解釈されない(innerHTML を使わない)", () => {
+    openGantt(withTasks([{ title: '<img src=x onerror="x()">', due: "2026-12-05" }]));
+    expect(root.querySelector("img")).toBeNull();
+    const late = root.querySelector(".lightning-late");
+    expect(late?.children).toHaveLength(0);
+    expect(late?.textContent).toBe("遅れ 5 日");
+  });
+
+  it("サービスの印で隠した行は、線に含めない(Q4)", () => {
+    const s = state();
+    const late = (id: string, service: "backlog" | "github") => ({
+      ...at(s.tasks, service === "backlog" ? 0 : 1),
+      id,
+      start: null,
+      due: "2026-12-05",
+    });
+    openGantt({ ...s, tasks: [late("b", "backlog"), late("g", "github")] });
+    expect(pairs()).toHaveLength(2);
+    root.querySelector<HTMLInputElement>(".service-marks input")?.click();
+    expect(pairs()).toHaveLength(1);
+    expect(root.querySelectorAll(".lightning-late")).toHaveLength(1);
+  });
+
+  it("ガントに出るタスクが0件なら、線を描かない", () => {
+    openGantt({ ...state(), tasks: [] });
+    expect(root.querySelector(".gantt-today")).toBeNull();
+    expect(root.querySelector(".lightning-line")).toBeNull();
+  });
+
+  it("期限なしの行は、線の座標に入らない(前後の点をそのまま結ぶ)", () => {
+    openGantt(
+      withTasks([
+        { title: "遅れ", due: "2026-12-05" },
+        { title: "期限なし", due: null },
+        { title: "期限内", due: "2026-12-20" },
+      ]),
+    );
+    expect(pairs()).toHaveLength(2);
+  });
+});
+
+describe("イナズマ線の切り替え(US2、FR-008、FR-009、FR-011)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 10, 12, 0, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const lateState = (): StateMessage => {
+    const base = state();
+    const proto = at(base.tasks, 0);
+    return {
+      ...base,
+      tasks: [
+        { ...proto, id: "a", start: null, due: "2026-12-05" },
+        { ...proto, id: "b", start: null, due: "2026-12-20" },
+      ],
+    };
+  };
+  const toggle = () => root.querySelector<HTMLButtonElement>("button.lightning-toggle");
+  const gantt = () => root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+  const list = () => root.querySelector<HTMLButtonElement>("button.view-list")?.click();
+  const lineShown = () =>
+    root.querySelector(".lightning-line") !== null &&
+    root.querySelector(".lightning-late") !== null;
+
+  it("切り替えはガントのときだけ出る", () => {
+    mountBoard(root).update(lateState());
+    expect(toggle()).toBeNull();
+    gantt();
+    expect(toggle()).not.toBeNull();
+    list();
+    expect(toggle()).toBeNull();
+  });
+
+  it("押すと線と遅れの文字が消え、今日の縦線と棒が残る。状態は文字で分かる", () => {
+    mountBoard(root).update(lateState());
+    gantt();
+    expect(lineShown()).toBe(true);
+    const before = toggle()?.textContent;
+    toggle()?.click();
+    expect(root.querySelector(".lightning-line")).toBeNull();
+    expect(root.querySelector(".lightning-late")).toBeNull();
+    expect(root.querySelectorAll(".gantt-today")).toHaveLength(1);
+    expect(root.querySelectorAll(".gantt-bar, .gantt-due-only").length).toBe(2);
+    expect(toggle()?.textContent).not.toBe(before);
+    expect(toggle()?.textContent).not.toBe("");
+    toggle()?.click();
+    expect(lineShown()).toBe(true);
+    expect(toggle()?.textContent).toBe(before);
+  });
+
+  it("一覧に切り替えても戻しても、状態が保たれる", () => {
+    mountBoard(root).update(lateState());
+    gantt();
+    toggle()?.click();
+    list();
+    gantt();
+    expect(root.querySelector(".lightning-line")).toBeNull();
+    toggle()?.click();
+    list();
+    gantt();
+    expect(lineShown()).toBe(true);
+  });
+
+  it("新しい状態を受けて描き直しても、状態が保たれる", () => {
+    const board = mountBoard(root);
+    board.update(lateState());
+    gantt();
+    toggle()?.click();
+    board.update(lateState());
+    expect(root.querySelector(".lightning-line")).toBeNull();
+    expect(root.querySelectorAll(".gantt-today")).toHaveLength(1);
+  });
+
+  it("mountBoard を作り直すと、線の表示に戻る", () => {
+    mountBoard(root).update(lateState());
+    gantt();
+    toggle()?.click();
+    mountBoard(root).update(lateState());
+    gantt();
+    expect(lineShown()).toBe(true);
+  });
+
+  it("切り替えで postMessage も、ハンドラーも呼ばれない(FR-009)", () => {
+    const post = vi.spyOn(window, "postMessage");
+    const onRefresh = vi.fn();
+    const onOpenTask = vi.fn();
+    mountBoard(root, { onRefresh, onOpenTask }).update(lateState());
+    gantt();
+    toggle()?.click();
+    toggle()?.click();
+    expect(post).not.toHaveBeenCalled();
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(onOpenTask).not.toHaveBeenCalled();
   });
 });

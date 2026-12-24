@@ -50,21 +50,21 @@ describe("switch-task-view/hide-a-service(ガントの案内)", () => {
   let api: FakeApi;
   before(async () => {
     api = await startFakeApi(Object.values(FAKE_API_PORTS), (request) => {
-      if (request.url.startsWith("/api/v3/repos/org/l-repo/issues")) {
+      if (request.url.startsWith("/api/v3/repos/org/o-repo/issues")) {
         return {
           status: 200,
           body: [
-            githubIssue("org/l-repo", 1, "L 課題"),
-            githubPullRequest("org/l-repo", 2, "L PR 下書き", { draft: true }),
-            githubPullRequest("org/l-repo", 3, "L PR 閉じた", { state: "closed" }),
+            githubIssue("org/o-repo", 1, "O 課題"),
+            githubPullRequest("org/o-repo", 2, "O PR 下書き", { draft: true }),
+            githubPullRequest("org/o-repo", 3, "O PR 閉じた", { state: "closed" }),
           ],
         };
       }
-      if (request.url.startsWith("/api/v4/projects/group%2Fl-lab/issues")) {
-        return { status: 200, body: [gitlabIssue("group/l-lab", 1, "L GitLab 課題")] };
+      if (request.url.startsWith("/api/v4/projects/group%2Fo-lab/issues")) {
+        return { status: 200, body: [gitlabIssue("group/o-lab", 1, "O GitLab 課題")] };
       }
-      if (request.url.startsWith("/api/v4/projects/group%2Fl-lab/merge_requests")) {
-        return { status: 200, body: [gitlabMergeRequest("group/l-lab", 2, "L MR")] };
+      if (request.url.startsWith("/api/v4/projects/group%2Fo-lab/merge_requests")) {
+        return { status: 200, body: [gitlabMergeRequest("group/o-lab", 2, "O MR")] };
       }
       return undefined;
     });
@@ -74,8 +74,8 @@ describe("switch-task-view/hide-a-service(ガントの案内)", () => {
   });
 
   it("ガントに PR と MR は出ず、案内の数は見せているサービスの数。印を外すと数が減る(FR-010)", async () => {
-    await selectRow("案件L");
-    const board = await enterBoard("案件L");
+    await selectRow("案件O");
+    const board = await enterBoard("案件O");
     await board.click("button.refresh");
     await board.waitUntil(
       async () => (await board.titles()).length === 5,
@@ -83,8 +83,8 @@ describe("switch-task-view/hide-a-service(ガントの案内)", () => {
     );
     await board.click("button.view-gantt");
     assert.deepEqual((await board.text(".gantt-row .gantt-title")).split("\n").sort(), [
-      "L GitLab 課題",
-      "L 課題",
+      "O GitLab 課題",
+      "O 課題",
     ]);
     assert.equal(await board.text(".gantt-requests"), "PR と MR は一覧に出ています(3件)");
 
