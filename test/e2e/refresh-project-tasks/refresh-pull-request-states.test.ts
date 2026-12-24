@@ -9,9 +9,11 @@ import {
 } from "../../fake-api/server";
 import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
+import { readCache } from "../support/fixture";
 import { enterBoard, runRefetchAll, selectRow } from "../support/ui";
 
 const ISSUES = "/api/v3/repos/org/t-repo/issues";
+const SOURCE = "github:127.0.0.1:18081/org/t-repo";
 
 type Mode = "approved" | "failing" | "errors" | "merged";
 
@@ -74,7 +76,8 @@ describe("refresh-project-tasks/refresh-pull-request-states", () => {
 
   it("状態の取得だけが失敗しても、課題は残り、「不明」と最終更新、エラー行が1行出る(SC-004)", async () => {
     const board = await enterBoard("案件T");
-    const before = await board.text(".last-updated");
+    // 画面の最終更新は秒までなので、同じ秒の更新では変わらない。控えの時刻(ミリ秒まで)で比べる
+    const before = (await readCache()).sources[SOURCE]?.fetchedAt ?? "";
     mode = "errors";
     await refresh(board, ["不明"]);
     assert.equal(await board.has(".error"), false);
@@ -82,7 +85,12 @@ describe("refresh-project-tasks/refresh-pull-request-states", () => {
       await board.text(".review-status-note"),
       "org/t-repo(127.0.0.1:18081): 一部の PR と MR の状態を読めていません(「不明」と出ています)。もう一度更新を押してください",
     );
-    assert.notEqual(await board.text(".last-updated"), before);
+    const after = (await readCache()).sources[SOURCE]?.fetchedAt ?? "";
+    assert.ok(
+      Date.parse(after) > Date.parse(before),
+      `最終更新が進みませんでした: ${before} → ${after}`,
+    );
+    assert.ok((await board.text(".last-updated")).includes("最終更新"));
     // エラーの文面は画面に出ない
     assert.ok(!(await board.text("body")).includes("e2e-secret-graphql-message"));
     assert.deepEqual(await board.titles(), ["T PR"]);
