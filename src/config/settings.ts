@@ -1,5 +1,7 @@
 // 設定(projects と credentials)の読み取りと検査。形の正本は docs/データ構造.md。
 // 通知の文は、案件名と項目の場所(キーの名前)だけで作る。設定の値は入れない(FR-014、SC-010)。
+import { normalizeKey } from "../core/assignee";
+import type { Member } from "../core/assignee";
 import type { Service } from "../core/types";
 
 /** `vscode.WorkspaceConfiguration` のうち使う部分。VS Code に依存せずテストできるようにする。 */
@@ -56,6 +58,56 @@ export function readSettings(config: ConfigReader): LoadedSettings {
     config.inspect("projects")?.globalValue,
     config.inspect("credentials")?.globalValue,
   );
+}
+
+export interface LoadedMembers {
+  members: Member[];
+  /** 通知する場所の文字列。`members[2].name` の形で、設定の値は入れない */
+  issues: string[];
+}
+
+/**
+ * 対応表は、ユーザーの設定(globalValue)だけから読む(FR-002、research R-07)。
+ * 使えない行は捨て、通知は場所だけにする(FR-010)。
+ */
+export function readMembers(config: ConfigReader): LoadedMembers {
+  const raw = config.inspect("members")?.globalValue;
+  if (raw === undefined) return { members: [], issues: [] };
+  if (!Array.isArray(raw)) return { members: [], issues: ["members"] };
+
+  const members: Member[] = [];
+  const issues: string[] = [];
+  const names = new Set<string>();
+  (raw as unknown[]).forEach((row, index) => {
+    const where = `members[${String(index)}]`;
+    if (!isRecord(row)) {
+      issues.push(where);
+      return;
+    }
+    const { name, accounts } = row;
+    if (typeof name !== "string" || name.length < 1 || Array.from(name).length > 100) {
+      issues.push(`${where}.name`);
+      return;
+    }
+    if (names.has(name)) {
+      issues.push(`${where}.name`);
+      return;
+    }
+    if (!Array.isArray(accounts) || accounts.length === 0) {
+      issues.push(`${where}.accounts`);
+      return;
+    }
+    const bad = (accounts as unknown[]).findIndex(
+      (account) => typeof account !== "string" || normalizeKey(account) === "",
+    );
+    if (bad >= 0) {
+      issues.push(`${where}.accounts[${String(bad)}]`);
+      return;
+    }
+    names.add(name);
+    members.push({ name, accounts: accounts as string[] });
+  });
+  return { members, issues };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

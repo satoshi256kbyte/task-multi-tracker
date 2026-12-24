@@ -25,6 +25,7 @@ await tester.installVsix({ vsixFile: path.join(root, "task-multi-tracker.vsix") 
 const SUITES = {
   scenarios: [
     "view-project-tasks",
+    "match-assignees",
     "refresh-project-tasks",
     "refetch-all-tasks",
     "switch-task-view",

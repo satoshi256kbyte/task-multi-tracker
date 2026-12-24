@@ -41,14 +41,22 @@ export const FIXTURE_CACHE: CacheFile = {
     "backlog:127.0.0.1:18080/projects/PROJ_A": {
       fetchedAt: "2026-12-03T00:00:00Z",
       complete: true,
-      tasks: [task("backlog-1", "backlog", "Backlog 課題", { due: "2026-12-20" })],
+      tasks: [
+        task("backlog-1", "backlog", "Backlog 課題", {
+          due: "2026-12-20",
+          assignee: "Taro Yamada",
+        }),
+      ],
       refetch: null,
     },
     "github:127.0.0.1:18081/org/front": {
       fetchedAt: "2026-12-01T00:00:00Z",
       complete: true,
       tasks: [
-        task("github-front-1", "github", "GitHub front 課題", { due: "2026-12-10" }),
+        task("github-front-1", "github", "GitHub front 課題", {
+          due: "2026-12-10",
+          assignee: "taro-yamada",
+        }),
         task("github-front-2", "github", "GitHub front 完了", { closed: true, due: "2026-12-05" }),
       ],
       refetch: null,
@@ -56,28 +64,38 @@ export const FIXTURE_CACHE: CacheFile = {
     "github:127.0.0.1:18081/org/api": {
       fetchedAt: "2026-12-02T00:00:00Z",
       complete: true,
-      tasks: [task("github-api-1", "github", "GitHub api 課題")],
+      tasks: [task("github-api-1", "github", "GitHub api 課題", { assignee: "Hanako_S" })],
       refetch: null,
     },
     "gitlab:127.0.0.1:18082/group/project": {
       fetchedAt: "2026-12-02T00:00:00Z",
       complete: true,
-      tasks: [task("gitlab-1", "gitlab", "GitLab 課題", { due: "2026-12-15" })],
+      tasks: [
+        task("gitlab-1", "gitlab", "GitLab 課題", { due: "2026-12-15", assignee: "tyamada01" }),
+      ],
       refetch: null,
     },
     // 更新の E2E 用。案件D〜G は、それぞれ別の取得元を持ち、案件A・B と控えを共有しない
     "github:127.0.0.1:18081/org/d-repo": cached(OLD_FETCH, [
       task("github:127.0.0.1:18081/org/d-repo#1", "github", "D 古い題名"),
-      task("github:127.0.0.1:18081/org/d-repo#2", "github", "D 変わらない"),
+      task("github:127.0.0.1:18081/org/d-repo#2", "github", "D 変わらない", {
+        assignee: "Sato_Ichiro",
+      }),
     ]),
     "gitlab:127.0.0.1:18082/group/d-project": cached(OLD_FETCH, [
-      task("gitlab:127.0.0.1:18082/group/d-project#5", "gitlab", "D GitLab 課題"),
+      task("gitlab:127.0.0.1:18082/group/d-project#5", "gitlab", "D GitLab 課題", {
+        assignee: "sato ichiro",
+      }),
     ]),
     "backlog:127.0.0.1:18080/projects/PROJ_E": cached(OLD_FETCH, [
-      task("backlog:127.0.0.1:18080/PROJ_E-1", "backlog", "E Backlog 前回の課題"),
+      task("backlog:127.0.0.1:18080/PROJ_E-1", "backlog", "E Backlog 前回の課題", {
+        assignee: "--",
+      }),
     ]),
     "github:127.0.0.1:18081/org/e-repo": cached(OLD_FETCH, [
-      task("github:127.0.0.1:18081/org/e-repo#1", "github", "E 古い題名"),
+      task("github:127.0.0.1:18081/org/e-repo#1", "github", "E 古い題名", {
+        assignee: "$(rocket) Ghost",
+      }),
     ]),
     "github:127.0.0.1:18081/org/f-repo": cached(OLD_FETCH, [
       task("github:127.0.0.1:18081/org/f-repo#99", "github", "F 前回の課題"),
@@ -109,6 +127,7 @@ export const FIXTURE_CACHE: CacheFile = {
     "github:127.0.0.1:18081/org/k-repo": cached(OLD_FETCH, [
       task("github:127.0.0.1:18081/org/k-repo#1", "github", "K 開く課題", {
         url: "https://127.0.0.1:18081/org/k-repo/issues/1",
+        assignee: "TARO.YAMADA",
       }),
     ]),
   },

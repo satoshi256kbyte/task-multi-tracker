@@ -1,4 +1,6 @@
 // 課題の画面に見せる内容を決める。保存した内容(控え)だけから作り、通信はしない(FR-003)。
+import { buildAssigneeIndex, resolve } from "./assignee";
+import type { AssigneeEntry, AssigneeIndex, Member } from "./assignee";
 import type { SourceErrorKind } from "./errors";
 import type { SourceStatus, StateMessage, TaskView, ViewScope } from "./messages";
 import { fetchedAtOf } from "./merge";
@@ -43,20 +45,36 @@ export function sourcesInScope<S extends { key: string; service: Service }>(
 const SERVICE_ORDER: readonly Service[] = ["backlog", "github", "gitlab"];
 
 /** Task から url を外す。Webview は id だけを持つ(FR-009) */
-function toView(task: Task, source: SourceInfo): TaskView {
+function toView(task: Task, source: SourceInfo, index: AssigneeIndex): TaskView {
+  const person = resolve(index, task.assignee);
   return {
     id: task.id,
     service: task.service,
     title: task.title,
     status: task.status,
     closed: task.closed,
-    assignee: task.assignee,
     start: task.start,
     due: task.due,
     updatedAt: task.updatedAt,
     sourceKey: source.key,
     sourceLabel: source.label,
+    assigneeName: person.name,
+    assigneeTip: person.tip,
   };
+}
+
+/** 全案件の控えから索引を作る。同じ取得元を共有する案件は、課題の id で1件にして数える(R-06) */
+function indexOf(cache: CacheFile, members: readonly Member[]): AssigneeIndex {
+  const seen = new Set<string>();
+  const entries: AssigneeEntry[] = [];
+  for (const entry of Object.values(cache.sources)) {
+    for (const task of entry.tasks) {
+      if (seen.has(task.id)) continue;
+      seen.add(task.id);
+      entries.push({ assignee: task.assignee, service: task.service });
+    }
+  }
+  return buildAssigneeIndex(entries, members);
 }
 
 /**
@@ -70,7 +88,9 @@ export function buildState(
   cache: CacheFile,
   refreshing: boolean,
   errors: SourceErrors = new Map(),
+  members: readonly Member[] = [],
 ): StateMessage {
+  const index = indexOf(cache, members);
   const views: TaskView[] = [];
   const statuses: SourceStatus[] = [];
   for (const source of sources) {
@@ -86,7 +106,7 @@ export function buildState(
     if (entry?.complete === false) status.incomplete = true;
     statuses.push(status);
     for (const task of entry?.tasks ?? []) {
-      views.push(toView(task, source));
+      views.push(toView(task, source, index));
     }
   }
   return {
