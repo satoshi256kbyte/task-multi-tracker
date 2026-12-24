@@ -13,7 +13,7 @@
 
 | 部品 | クラス | 出る条件 | 中身 |
 | --- | --- | --- | --- |
-| 今日の縦線 | `gantt-today` | ガントに出るタスクが1件以上 | 位置は `todayPercent`。切り替えで消えない |
+| 今日の縦線 | `gantt-today` | ガントに出るタスクが1件以上で、期間がある(日付が1つ以上ある) | 位置は `todayPercent`。切り替えで消えない |
 | 線 | `lightning-line` | `showLine` が true で、点が1つ以上 | SVG の `polyline`。座標は数値だけ |
 | 遅れの文字 | `lightning-late` | `showLine` が true で、`late` の行 | `遅れ n 日`(n が 9999 を超えるときは `遅れ 9999 日以上`)。`textContent` で入れる |
 
