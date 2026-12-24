@@ -12,10 +12,17 @@ function compareDue(a: string | null, b: string | null): number {
   return compareText(a, b);
 }
 
+/** 完了か。閉じた(`closed`)とマージ済み(`merged`)は完了として扱う(FR-005、FR-009) */
+function isDone(task: Pick<Task, "closed" | "status">): boolean {
+  return task.closed || task.status === "merged" || task.status === "closed";
+}
+
 /** 完了していないものが先、その中で期限が近い順、期限がないものは最後。同じ順位は id で決める。 */
-export function sortTasks<T extends Pick<Task, "id" | "closed" | "due">>(tasks: readonly T[]): T[] {
+export function sortTasks<T extends Pick<Task, "id" | "closed" | "status" | "due">>(
+  tasks: readonly T[],
+): T[] {
   return [...tasks].sort(
     (a, b) =>
-      Number(a.closed) - Number(b.closed) || compareDue(a.due, b.due) || compareText(a.id, b.id),
+      Number(isDone(a)) - Number(isDone(b)) || compareDue(a.due, b.due) || compareText(a.id, b.id),
   );
 }

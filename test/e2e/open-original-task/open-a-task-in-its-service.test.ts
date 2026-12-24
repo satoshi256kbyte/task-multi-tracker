@@ -20,11 +20,13 @@ describe("open-original-task/open-a-task-in-its-service", () => {
   it("題名を押しても画面は壊れず、課題を取りに行かない(FR-009)", async () => {
     await selectRow("案件K");
     const board = await enterBoard("案件K");
-    await board.click("td.title button");
+    // 課題と PR のどちらの題名を押しても、画面は壊れない(FR-013)
+    await board.click("td.title button", 0);
+    await board.click("td.title button", 1);
     await board.close();
 
     const again = await enterBoard("案件K");
-    assert.deepEqual(await again.titles(), ["K 開く課題"]);
+    assert.deepEqual(await again.titles(), ["K 開く課題", "K 開く PR"]);
     await again.close();
     assert.equal(api.requests.length, 0);
   });

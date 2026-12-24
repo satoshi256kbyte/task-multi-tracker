@@ -6,6 +6,7 @@ import { mountBoard } from "../../src/webview/render";
 function state(over: Partial<StateMessage> = {}): StateMessage {
   const base = (id: string, service: "backlog" | "github", title: string) => ({
     id,
+    kind: "issue" as const,
     service,
     title,
     status: "未対応",
@@ -152,7 +153,55 @@ describe("mountBoard", () => {
     const bare = { ...at(base.tasks, 0), assigneeName: null, start: null, due: null };
     mountBoard(root).update({ ...base, tasks: [bare] });
     const cells = [...root.querySelectorAll("tbody tr td")].map((c) => c.textContent);
-    expect(cells.slice(4)).toEqual(["", "", ""]);
+    expect(cells.slice(5)).toEqual(["", "", ""]);
+  });
+});
+
+describe("種類と状態の文字(FR-005、FR-008、FR-012)", () => {
+  const withTask = (over: Record<string, unknown>) => {
+    const base = state();
+    return { ...base, tasks: [{ ...at(base.tasks, 0), ...over }] };
+  };
+  const cellsOf = () => [...root.querySelectorAll("tbody tr td")].map((c) => c.textContent);
+
+  it("列の見出しに「種類」がある", () => {
+    mountBoard(root).update(state());
+    expect([...root.querySelectorAll("th")].map((h) => h.textContent)).toContain("種類");
+  });
+
+  it.each([
+    ["issue", "課題"],
+    ["pull_request", "PR"],
+    ["merge_request", "MR"],
+  ] as const)("%s は「%s」と文字で出す", (kind, label) => {
+    mountBoard(root).update(withTask({ kind }));
+    expect(root.querySelector("td.kind")?.textContent).toBe(label);
+  });
+
+  it("merged は「マージ済み」、既知の語はそのまま、未知の状態は「不明」", () => {
+    const view = mountBoard(root);
+    view.update(withTask({ kind: "pull_request", status: "merged", closed: true }));
+    expect(cellsOf()).toContain("マージ済み");
+    for (const known of ["opened", "closed", "locked", "open", "draft"]) {
+      view.update(withTask({ kind: "merge_request", status: known }));
+      expect(cellsOf()).toContain(known);
+    }
+    view.update(withTask({ kind: "pull_request", status: "<b>x</b>" }));
+    expect(cellsOf()).toContain("不明");
+    expect(cellsOf()).not.toContain("<b>x</b>");
+  });
+
+  it("課題の状態は元のサービスの言葉のまま出す", () => {
+    mountBoard(root).update(withTask({ kind: "issue", status: "処理中" }));
+    expect(cellsOf()).toContain("処理中");
+  });
+
+  it("題名、状態、種類、取得元の名前は textContent で入れ、要素にしない", () => {
+    const evil = "<img src=x onerror=x()>";
+    const base = withTask({ kind: "pull_request", title: evil, status: evil, sourceLabel: evil });
+    mountBoard(root).update(base);
+    expect(root.querySelector("img")).toBeNull();
+    expect(cellsOf()).toContain(evil);
   });
 });
 
@@ -286,6 +335,22 @@ describe("ガントと一覧の切り替え(FR-007、SC-002)", () => {
     expect(gantt()).toEqual(["GitHub の課題"]);
   });
 
+  it("ガントには課題だけを出し、PR と MR の数を案内する。0件なら案内しない(FR-010)", () => {
+    const base = state();
+    const pr = { ...at(base.tasks, 1), id: "pr1", kind: "pull_request" as const };
+    const mr = { ...at(base.tasks, 1), id: "mr1", kind: "merge_request" as const, closed: true };
+    const board = mountBoard(root);
+    board.update({ ...base, tasks: [at(base.tasks, 0), pr, mr] });
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    expect(gantt()).toEqual(["Backlog の課題"]);
+    expect(root.querySelector(".gantt-requests")?.textContent).toBe(
+      "PR と MR は一覧に出ています(2件)",
+    );
+    board.update({ ...base, tasks: [at(base.tasks, 0)], openSeq: 9 });
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    expect(root.querySelector(".gantt-requests")).toBeNull();
+  });
+
   it("状態が更新されても、選んだ形のまま", () => {
     const board = mountBoard(root);
     board.update(state());
@@ -301,7 +366,7 @@ describe("ガントと一覧の切り替え(FR-007、SC-002)", () => {
       ...s,
       tasks: s.tasks.map((t, i) => (i === 0 ? { ...t, assigneeTip: tip } : t)),
     });
-    const cells = root.querySelectorAll("tbody tr td:nth-child(5)");
+    const cells = root.querySelectorAll("tbody tr td:nth-child(6)");
     expect(cells[0]?.getAttribute("title")).toBe(tip);
     expect(cells[1]?.hasAttribute("title")).toBe(false);
     expect(root.querySelector("img")).toBeNull();

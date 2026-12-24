@@ -7,6 +7,7 @@ import { enterBoard, selectRow } from "../support/ui";
 
 const GITHUB_ISSUES = "/api/v3/repos/org/d-repo/issues";
 const GITLAB_ISSUES = "/api/v4/projects/group%2Fd-project/issues";
+const GITLAB_MRS = "/api/v4/projects/group%2Fd-project/merge_requests";
 
 describe("refresh-project-tasks/refresh-changed-tasks", () => {
   let api: FakeApi;
@@ -23,6 +24,8 @@ describe("refresh-project-tasks/refresh-changed-tasks", () => {
         };
       }
       if (request.url.startsWith(GITLAB_ISSUES)) return { status: 200, body: [] };
+      // 課題のあとにマージリクエストも取る。答えないと取得元の失敗になり、最終更新が進まない
+      if (request.url.startsWith(GITLAB_MRS)) return { status: 200, body: [] };
       return undefined;
     });
   });

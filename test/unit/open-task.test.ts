@@ -21,6 +21,7 @@ const LOCAL: ResolvedSource = {
 function task(id: string, url: string): Task {
   return {
     id,
+    kind: "issue",
     service: "github",
     title: "課題",
     status: "open",
@@ -35,7 +36,7 @@ function task(id: string, url: string): Task {
 
 function cacheOf(source: ResolvedSource, tasks: Task[]): CacheFile {
   return {
-    version: 1,
+    version: 2,
     sources: {
       [source.key]: { fetchedAt: "2026-12-01T00:00:00Z", complete: true, tasks, refetch: null },
     },

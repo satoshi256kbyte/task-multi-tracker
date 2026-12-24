@@ -28,6 +28,7 @@ function toTask(raw: unknown, host: string): Task | null {
   const statusId = isRecord(raw["status"]) ? raw["status"]["id"] : undefined;
   return normalizeTask({
     id: `backlog:${host}/${key}`,
+    kind: "issue",
     service: "backlog",
     title,
     status,
@@ -61,7 +62,9 @@ export async function fetchBacklog(
   const refetch = options.refetch;
   const since = refetch === undefined ? toDate(options.since) : null;
   const pages = await collectPages<Task>(async (position) => {
-    const offset = position === null ? 0 : Number(position);
+    // 続きの位置はページの番号(1 から)。Backlog の API は offset なので、呼ぶときに直す(docs/データ構造.md)
+    const page = position === null ? 1 : Number(position);
+    const offset = (page - 1) * PER_PAGE;
     const query = new URLSearchParams({
       "projectId[]": String(projectId),
       count: String(PER_PAGE),
@@ -74,12 +77,10 @@ export async function fetchBacklog(
     const { json } = await requestJson(ctx, `${base}/issues?${query.toString()}`);
     const raw = expectArray(json, source.label);
     const items = raw.flatMap((r) => toTask(r, source.host) ?? []);
-    return { items, next: raw.length < PER_PAGE ? null : String(offset + PER_PAGE) };
+    return { items, next: raw.length < PER_PAGE ? null : String(page + 1) };
   }, restResume(refetch?.resume));
   // 全部取り直しの続きは、止まったページの1つ前から。回の間に課題が消えても取りこぼさない
   const next =
-    refetch !== undefined && pages.next !== null
-      ? String(Number(pages.next) - PER_PAGE)
-      : pages.next;
+    refetch !== undefined && pages.next !== null ? String(Number(pages.next) - 1) : pages.next;
   return { tasks: pages.items, complete: pages.complete, next };
 }

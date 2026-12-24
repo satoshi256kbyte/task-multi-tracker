@@ -104,8 +104,13 @@ export async function enterBoard(projectName: string): Promise<Board> {
   await webview.switchToFrame(TIMEOUT);
   await driver.wait(until.elementLocated(By.css("h1")), TIMEOUT);
 
+  // 一度のスクリプトでまとめて読む。要素ごとに getText を呼ぶと、案件N(約1900行)で数十秒かかる。
+  // 1回で読むので、描き直しの途中で要素が消える(StaleElementReferenceError)こともない
   const texts = async (selector: string): Promise<string[]> =>
-    Promise.all((await driver.findElements(By.css(selector))).map((e) => e.getText()));
+    driver.executeScript<string[]>(
+      "return Array.from(document.querySelectorAll(arguments[0]), (e) => e.innerText.trim());",
+      selector,
+    );
 
   return {
     titles: () => texts("tbody tr td.title"),

@@ -1,7 +1,7 @@
 import { test } from "@fast-check/vitest";
 import * as fc from "fast-check";
 import { expect } from "vitest";
-import { ganttLayout } from "../../src/core/gantt";
+import { ganttLayout, ganttTasks, requestCount } from "../../src/core/gantt";
 import { dateArb, uniqueTasksArb } from "../helpers/arbitraries";
 
 test.prop([uniqueTasksArb])("棒の左端と幅は、0〜100% の中に収まる", (tasks) => {
@@ -31,6 +31,17 @@ test.prop([uniqueTasksArb])("始まる日が期限より後なら、期限の1�
   );
   expect(ganttLayout(tasks).rows).toEqual(ganttLayout(flipped).rows);
 });
+
+test.prop([uniqueTasksArb])(
+  "ガントに出るのは課題だけで、案内の数は PR と MR の数に一致する",
+  (tasks) => {
+    const issues = ganttTasks(tasks);
+    expect(issues.every((t) => t.kind === "issue")).toBe(true);
+    expect(issues).toHaveLength(tasks.filter((t) => t.kind === "issue").length);
+    expect(requestCount(tasks)).toBe(tasks.filter((t) => t.kind !== "issue").length);
+    expect(issues.length + requestCount(tasks)).toBe(tasks.length);
+  },
+);
 
 const badDateArb = fc.constantFrom("2026-13-45", "2026-02-30", "abc", "", "2026-1-1");
 const maybeBadArb = fc.oneof(dateArb, badDateArb, fc.constant(null));

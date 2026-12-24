@@ -21,7 +21,7 @@ await tester.installVsix({ vsixFile: path.join(root, "task-multi-tracker.vsix") 
 
 // 守りの E2E(guards)は、途中で VS Code を別のフォルダで開き直す。
 // 同じ VS Code で動かすと、後に続くシナリオの E2E が画面を見失うため、別の回に分けて最後に動かす。
-// 使い方: node test/e2e/run.mjs scenarios | guards
+// 使い方: node test/e2e/run.mjs scenarios | legacy | guards
 const SUITES = {
   scenarios: [
     "view-project-tasks",
@@ -31,10 +31,13 @@ const SUITES = {
     "switch-task-view",
     "open-original-task",
   ].map((dir) => `out/e2e/test/e2e/${dir}/*.test.js`),
+  // 版 1 の控えで起動する回。控えの置き方を変えるので、別の回にする
+  legacy: ["out/e2e/test/e2e/view-project-tasks/view-a-project-never-refreshed.test.js"],
   guards: ["out/e2e/test/e2e/guards/*.test.js"],
 };
 const suite = process.argv[2] ?? "scenarios";
 const files = SUITES[suite];
+if (suite === "legacy") process.env["TMT_E2E_LEGACY_CACHE"] = "1";
 if (files === undefined) {
   process.stderr.write(`知らない回です: ${suite}\n`);
   process.exit(2);

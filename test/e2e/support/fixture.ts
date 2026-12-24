@@ -15,6 +15,7 @@ const STORAGE = path.resolve(
 function task(id: string, service: Service, title: string, over: Partial<Task> = {}): Task {
   return {
     id,
+    kind: "issue",
     service,
     title,
     status: "未対応",
@@ -43,8 +44,34 @@ function cached(fetchedAt: string, tasks: Task[]): SourceCache {
   return { fetchedAt, complete: true, tasks, refetch: null };
 }
 
-export const FIXTURE_CACHE: CacheFile = {
+/** 版 1 の控え。`kind` がなく、版が 1。使われずに、案件が「まだ一度も更新していない」状態になる(FR-011) */
+export const LEGACY_CACHE = {
   version: 1,
+  sources: {
+    "backlog:127.0.0.1:18080/projects/PROJ_B": {
+      fetchedAt: "2026-12-01T12:00:00Z",
+      complete: true,
+      tasks: [
+        {
+          id: "backlog:127.0.0.1:18080/PROJ_B-1",
+          service: "backlog",
+          title: "B 版 1 の課題",
+          status: "未対応",
+          closed: false,
+          assignee: null,
+          start: null,
+          due: null,
+          url: "https://example.com/b1",
+          updatedAt: "2026-12-01T00:00:00Z",
+        },
+      ],
+      refetch: null,
+    },
+  },
+};
+
+export const FIXTURE_CACHE: CacheFile = {
+  version: 2,
   sources: {
     "backlog:127.0.0.1:18080/projects/PROJ_A": {
       fetchedAt: "2026-12-03T00:00:00Z",
@@ -123,18 +150,50 @@ export const FIXTURE_CACHE: CacheFile = {
     "github:127.0.0.1:18081/org/i-ok": cached(OLD_FETCH, [
       task("github:127.0.0.1:18081/org/i-ok#1", "github", "I 古い題名"),
       task("github:127.0.0.1:18081/org/i-ok#2", "github", "I 元で消えた課題"),
+      task("github:127.0.0.1:18081/org/i-ok#3", "github", "I 古い PR", {
+        kind: "pull_request",
+        status: "open",
+      }),
     ]),
     "gitlab:127.0.0.1:18082/group/i-fail": cached(OLD_FETCH, [
       task("gitlab:127.0.0.1:18082/group/i-fail#4", "gitlab", "I 失敗した取得元の課題"),
+      task("gitlab:127.0.0.1:18082/group/i-fail!5", "gitlab", "I 失敗した取得元の MR", {
+        kind: "merge_request",
+        status: "opened",
+      }),
     ]),
     "github:127.0.0.1:18081/org/j-repo": cached(OLD_FETCH, [
       task("github:127.0.0.1:18081/org/j-repo#1", "github", "J 古い題名"),
       task("github:127.0.0.1:18081/org/j-repo#99", "github", "J 元で消えた課題"),
     ]),
+    // 全部取り直しの PR と MR の E2E 用。案件I は PR と MR、案件P は MR が元で消える、案件N は課題のあとの MR の続き
+    "gitlab:127.0.0.1:18082/group/p-lab": cached(OLD_FETCH, [
+      task("gitlab:127.0.0.1:18082/group/p-lab#1", "gitlab", "P 古い課題"),
+      task("gitlab:127.0.0.1:18082/group/p-lab!2", "gitlab", "P 古い MR", {
+        kind: "merge_request",
+        status: "opened",
+      }),
+      task("gitlab:127.0.0.1:18082/group/p-lab!3", "gitlab", "P 元で消えた MR", {
+        kind: "merge_request",
+        status: "opened",
+      }),
+    ]),
+    "gitlab:127.0.0.1:18082/group/n-lab": cached(OLD_FETCH, [
+      task("gitlab:127.0.0.1:18082/group/n-lab!99", "gitlab", "N 元で消えた MR", {
+        kind: "merge_request",
+        status: "opened",
+      }),
+    ]),
     // 元のサービスで開く E2E 用。案件K。url は取得元と同じホストとポートの https://
     "github:127.0.0.1:18081/org/k-repo": cached(OLD_FETCH, [
       task("github:127.0.0.1:18081/org/k-repo#1", "github", "K 開く課題", {
         url: "https://127.0.0.1:18081/org/k-repo/issues/1",
+        assignee: "TARO.YAMADA",
+      }),
+      task("github:127.0.0.1:18081/org/k-repo#2", "github", "K 開く PR", {
+        kind: "pull_request",
+        status: "open",
+        url: "https://127.0.0.1:18081/org/k-repo/pull/2",
         assignee: "TARO.YAMADA",
       }),
     ]),
@@ -178,7 +237,12 @@ let seeded = false;
 export async function seedCache(): Promise<void> {
   if (seeded) return;
   await mkdir(STORAGE, { recursive: true });
-  await writeFile(path.join(STORAGE, "cache.json"), JSON.stringify(FIXTURE_CACHE));
+  // 版 1 の控えで起動する回(run.mjs の legacy)だけ、版 1 の控えを置く
+  const legacy = process.env["TMT_E2E_LEGACY_CACHE"] === "1";
+  await writeFile(
+    path.join(STORAGE, "cache.json"),
+    JSON.stringify(legacy ? LEGACY_CACHE : FIXTURE_CACHE),
+  );
   seeded = true;
 }
 

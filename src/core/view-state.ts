@@ -3,7 +3,7 @@ import { buildAssigneeIndex, resolve } from "./assignee";
 import type { AssigneeEntry, AssigneeIndex, Member } from "./assignee";
 import type { SourceErrorKind } from "./errors";
 import type { SourceStatus, StateMessage, TaskView, ViewScope } from "./messages";
-import { fetchedAtOf } from "./merge";
+import { fetchedAtOf, mergeAcrossSources } from "./merge";
 import { sortTasks } from "./sort";
 import type { CacheFile, Service, Task } from "./types";
 
@@ -49,6 +49,7 @@ function toView(task: Task, source: SourceInfo, index: AssigneeIndex): TaskView 
   const person = resolve(index, task.assignee);
   return {
     id: task.id,
+    kind: task.kind,
     service: task.service,
     title: task.title,
     status: task.status,
@@ -113,7 +114,7 @@ export function buildState(
     type: "state",
     projectName,
     scope,
-    tasks: sortTasks(views),
+    tasks: sortTasks(mergeAcrossSources(views)),
     sources: statuses,
     refreshing,
   };

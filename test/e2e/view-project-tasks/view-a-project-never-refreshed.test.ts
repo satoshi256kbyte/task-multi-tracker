@@ -13,7 +13,8 @@ describe("view-project-tasks/view-a-project-never-refreshed", () => {
     await api.close();
   });
 
-  it("空の画面と更新を押すよう伝える文が出て、偽の API への通信が0回(FR-003)", async () => {
+  // legacy の回では、版 1 の控え(案件B の課題が1件入っている)で起動する。使われず、一度も更新していない状態になる(FR-011、SC-006)
+  it("空の画面と更新を押すよう伝える文が出て、偽の API への通信が0回(FR-003、FR-011)", async () => {
     await selectRow("案件B");
     const board = await enterBoard("案件B");
     assert.deepEqual(await board.titles(), []);

@@ -2,7 +2,7 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { fetchSource } from "../../../src/adapters";
-import { makeSource, useMsw } from "../../helpers/msw";
+import { failureOf, makeSource, useMsw } from "../../helpers/msw";
 
 const server = useMsw();
 
@@ -49,6 +49,42 @@ describe("4つのアダプターは取得だけを行う", () => {
       expect(request.path.endsWith("/graphql")).toBe(true);
       expect(request.body).not.toMatch(/mutation/i);
       expect(request.body).toMatch(/query/);
+    }
+  });
+
+  it("GitHub の PR と GitLab の MR の取得は、GET だけで、query を付ける(FR-012)", async () => {
+    const seen: Seen[] = [];
+    server.use(
+      http.all(/.*/, async ({ request }) => {
+        const url = new URL(request.url);
+        seen.push({ method: request.method, path: url.pathname, body: await request.text() });
+        return HttpResponse.json([]);
+      }),
+    );
+    await fetchSource(makeSource("github", "https://github.com/org/repo"), "T", { since: null });
+    await fetchSource(makeSource("gitlab", "https://gitlab.com/group/project"), "T", {
+      since: null,
+    });
+    expect(seen.some((r) => r.path.includes("/issues"))).toBe(true);
+    expect(seen.some((r) => r.path.includes("merge_requests"))).toBe(true);
+    for (const request of seen) {
+      expect(request.method).toBe("GET");
+      expect(request.body).toBe("");
+    }
+  });
+
+  it("取得に失敗しても、エラーにトークンと URL を出さない", async () => {
+    server.use(http.all(/.*/, () => HttpResponse.json({ message: "x" }, { status: 500 })));
+    const token = "secret-token-value";
+    const sources = [
+      makeSource("github", "https://github.com/org/repo"),
+      makeSource("gitlab", "https://gitlab.com/group/project"),
+    ];
+    for (const source of sources) {
+      const failure = await failureOf(fetchSource(source, token, { since: null }));
+      const text = JSON.stringify(failure.error) + failure.message;
+      expect(text).not.toContain(token);
+      expect(text).not.toContain(source.url);
     }
   });
 });

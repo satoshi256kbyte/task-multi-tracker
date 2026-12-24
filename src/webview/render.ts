@@ -1,9 +1,9 @@
 // 課題の画面の描画。文字は textContent で入れ、innerHTML は使わない(FR-013、docs/セキュリティ.md)。
 import { describeSourceError } from "../core/errors";
-import { ganttLayout } from "../core/gantt";
+import { ganttLayout, ganttTasks, requestCount } from "../core/gantt";
 import { lightning } from "../core/lightning";
 import type { SourceStatus, StateMessage, TaskView } from "../core/messages";
-import type { Service } from "../core/types";
+import type { Service, TaskKind } from "../core/types";
 import { applyFilter, initialFilter, lastRefreshed, visibleSources } from "../core/view-state";
 import type { ViewFilter } from "../core/view-state";
 
@@ -13,7 +13,34 @@ const SERVICE_NAMES: Record<Service, string> = {
   gitlab: "GitLab",
 };
 
-const COLUMNS = ["タスク", "取得元", "サービス", "状態", "担当", "開始日", "期限"] as const;
+const KIND_NAMES: Record<TaskKind, string> = {
+  issue: "課題",
+  pull_request: "PR",
+  merge_request: "MR",
+};
+
+/** PR と MR の状態で、そのまま出してよい語(FR-005)。これ以外は「不明」で出す */
+const KNOWN_PULL_STATUSES: ReadonlySet<string> = new Set([
+  "opened",
+  "closed",
+  "locked",
+  "open",
+  "draft",
+]);
+
+/** 種類の文字は、色だけに頼らず文字で出す(FR-008)。未知の値は「不明」 */
+function kindLabel(kind: TaskKind): string {
+  return Object.hasOwn(KIND_NAMES, kind) ? KIND_NAMES[kind] : "不明";
+}
+
+/** 課題は元のサービスの言葉のまま。PR と MR は、`merged` を「マージ済み」、未知の値を「不明」にする */
+function statusLabel(task: Pick<TaskView, "kind" | "status">): string {
+  if (task.kind === "issue") return task.status;
+  if (task.status === "merged") return "マージ済み";
+  return KNOWN_PULL_STATUSES.has(task.status) ? task.status : "不明";
+}
+
+const COLUMNS = ["タスク", "種類", "取得元", "サービス", "状態", "担当", "開始日", "期限"] as const;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -44,12 +71,13 @@ function taskRow(task: TaskView, onOpen: (id: string) => void): HTMLElement {
   const title = el("td", "title");
   title.append(titleButton(task, onOpen));
   row.append(title);
+  cell(row, kindLabel(task.kind), "kind");
   cell(row, task.sourceLabel);
   const service = el("td");
   const mark = el("span", `service-mark ${task.service}`, SERVICE_NAMES[task.service]);
   service.append(mark);
   row.append(service);
-  cell(row, task.status);
+  cell(row, statusLabel(task));
   const assignee = el("td", undefined, task.assigneeName ?? "");
   if (task.assigneeTip !== null) assignee.title = task.assigneeTip;
   row.append(assignee);
@@ -109,13 +137,19 @@ function lightningSvg(coords: readonly { x: number; row: number }[], rows: numbe
 }
 
 function ganttChart(
-  tasks: readonly TaskView[],
+  all: readonly TaskView[],
   onOpen: (id: string) => void,
   showLine: boolean,
 ): HTMLElement {
+  // PR と MR は期限がないので、ガントには課題だけを並べ、件数を案内する(FR-010)
+  const tasks = ganttTasks(all);
   const layout = ganttLayout(tasks);
   const line = lightning(todayText(), tasks, layout);
   const chart = el("div", "gantt");
+  const requests = requestCount(all);
+  if (requests > 0) {
+    chart.append(el("p", "gantt-requests", `PR と MR は一覧に出ています(${String(requests)}件)`));
+  }
   if (layout.from !== null && layout.to !== null) {
     chart.append(el("div", "gantt-range", `${layout.from} 〜 ${layout.to}`));
   }

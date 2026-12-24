@@ -42,7 +42,7 @@ describe("GitHub(リポジトリ)の呼び方(docs/外部API.md)", () => {
     expect(result.complete).toBe(true);
   });
 
-  it("課題を共通のタスクに変える。プルリクエストは除く", async () => {
+  it("課題を共通のタスクに変える。プルリクエストも種類を付けて取る", async () => {
     server.use(
       http.get(ISSUES, () =>
         HttpResponse.json([
@@ -53,9 +53,10 @@ describe("GitHub(リポジトリ)の呼び方(docs/外部API.md)", () => {
       ),
     );
     const { tasks } = await fetchGithub(source, TOKEN, { since: null });
-    expect(tasks).toHaveLength(2);
+    expect(tasks).toHaveLength(3);
     expect(tasks[0]).toEqual({
       id: "github:github.com/org/repo#1",
+      kind: "issue",
       service: "github",
       title: "課題 1",
       status: "open",
@@ -66,7 +67,57 @@ describe("GitHub(リポジトリ)の呼び方(docs/外部API.md)", () => {
       url: "https://github.com/org/repo/issues/1",
       updatedAt: "2026-12-10T05:00:00Z",
     });
-    expect(tasks[1]).toMatchObject({ closed: true, assignee: null, due: null, status: "closed" });
+    expect(tasks[1]).toMatchObject({ kind: "pull_request", title: "PR" });
+    expect(tasks[2]).toMatchObject({ closed: true, assignee: null, due: null, status: "closed" });
+  });
+
+  it.each([
+    [
+      "マージ済み",
+      { state: "closed", pull_request: { merged_at: "2026-12-09T00:00:00Z" } },
+      "merged",
+      true,
+    ],
+    [
+      "開いている下書き",
+      { state: "open", draft: true, pull_request: { merged_at: null } },
+      "draft",
+      false,
+    ],
+    [
+      "閉じた下書き",
+      { state: "closed", draft: true, pull_request: { merged_at: null } },
+      "closed",
+      true,
+    ],
+    ["開いている", { state: "open", pull_request: { merged_at: null } }, "open", false],
+    ["未知の状態", { state: "weird", pull_request: {} }, "不明", false],
+  ] as const)(
+    "プルリクエスト(%s)は FR-005 のとおりに写し、start と due は null",
+    async (_n, over, status, closed) => {
+      server.use(http.get(ISSUES, () => HttpResponse.json([issue(7, over)])));
+      const { tasks } = await fetchGithub(source, TOKEN, { since: null });
+      expect(tasks[0]).toMatchObject({
+        id: "github:github.com/org/repo#7",
+        kind: "pull_request",
+        status,
+        closed,
+        start: null,
+        due: null,
+      });
+    },
+  );
+
+  it("プルリクエストのために呼び出しを増やさない", async () => {
+    let calls = 0;
+    server.use(
+      http.get(ISSUES, () => {
+        calls += 1;
+        return HttpResponse.json([issue(1), issue(2, { pull_request: {} })]);
+      }),
+    );
+    await fetchGithub(source, TOKEN, { since: null });
+    expect(calls).toBe(1);
   });
 
   it("前回の時刻を since に付ける", async () => {

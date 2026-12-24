@@ -2,9 +2,13 @@
 
 export type Service = "backlog" | "github" | "gitlab";
 
+export type TaskKind = "issue" | "pull_request" | "merge_request";
+
 export interface Task {
   /** サービスと取得元と番号で一意。例: "github:github.com/org/repo-a#12" */
   id: string;
+  /** 課題、GitHub のプルリクエスト、GitLab のマージリクエスト。Backlog はいつも issue */
+  kind: TaskKind;
   service: Service;
   title: string;
   /** 元のサービスの言葉のまま */
@@ -27,6 +31,8 @@ export interface RefetchProgress {
   startedAt: string;
   /** 次に取る位置。REST はページの番号、GraphQL は endCursor */
   next: string;
+  /** GitLab で、課題とマージリクエストのどちらの途中か。ほかのサービスは "issues" */
+  stream: "issues" | "merge_requests";
   /** この全部取り直しの回で、これまでに取れたタスクの id */
   seenIds: string[];
 }
@@ -42,7 +48,7 @@ export interface SourceCache {
 }
 
 export interface CacheFile {
-  version: 1;
+  version: 2;
   /** キーは "backlog:example.backlog.com/PROJ_A" など、取得元ごとに一意 */
   sources: Record<string, SourceCache>;
 }

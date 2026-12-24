@@ -18,6 +18,7 @@ test.prop([
 
 const rawArb = fc.record({
   id: fc.string({ minLength: 1 }),
+  kind: fc.constantFrom("issue" as const, "pull_request" as const, "merge_request" as const),
   service: fc.constantFrom("backlog" as const, "github" as const, "gitlab" as const),
   title: fc.string(),
   status: fc.string(),
@@ -39,11 +40,16 @@ test.prop([rawArb])("url が https:// で始まらなければ Task にしない
   for (const value of [task?.start, task?.due]) {
     expect(value === null || (value !== undefined && DATE.test(value))).toBe(true);
   }
+  if (raw.kind !== "issue") {
+    expect(task?.start).toBeNull();
+    expect(task?.due).toBeNull();
+  }
 });
 
 describe("toDate と normalizeTask の例", () => {
   const base: RawTask = {
     id: "x",
+    kind: "issue",
     service: "github",
     title: "t",
     status: "open",

@@ -32,7 +32,7 @@ export async function refetchSources(
   cache: CacheFile,
   deps: RefetchDeps,
 ): Promise<RefetchResult> {
-  const next: CacheFile = { version: 1, sources: { ...cache.sources } };
+  const next: CacheFile = { version: 2, sources: { ...cache.sources } };
   const outcomes: RefetchOutcome[] = [];
   const done = new Set<string>();
   for (const { projectName, source } of targets) {
@@ -49,7 +49,7 @@ export async function refetchSources(
     try {
       const result = await deps.fetchSource(source, lookup.token, {
         since: null,
-        refetch: { resume: progress?.next ?? null },
+        refetch: { resume: progress?.next ?? null, stream: progress?.stream ?? "issues" },
       });
       // 1回目を始めた時刻を使う。その後の更新が、取り直しの間に変わった課題を飛ばさないため
       const startedAt = progress?.startedAt ?? deps.now().toISOString();
@@ -70,6 +70,7 @@ export async function refetchSources(
         const refetch: RefetchProgress = {
           startedAt,
           next: result.next,
+          stream: result.stream ?? "issues",
           seenIds: merged.seenIds,
         };
         const entry: SourceCache = {

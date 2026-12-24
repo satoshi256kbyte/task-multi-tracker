@@ -5,8 +5,8 @@ import { FAKE_API_PORTS } from "../support/env";
 import { readCache } from "../support/fixture";
 import { enterBoard, selectRow } from "../support/ui";
 
-// 担当の列は左から5番目
-const ASSIGNEE_CELLS = "tbody tr td:nth-child(5)";
+// 担当の列は左から6番目(種類の列のあと)
+const ASSIGNEE_CELLS = "tbody tr td:nth-child(6)";
 
 describe("match-assignees/match-by-member-table", () => {
   let api: FakeApi;
@@ -32,7 +32,8 @@ describe("match-assignees/match-by-member-table", () => {
 
     await selectRow("案件K");
     const boardK = await enterBoard("案件K");
-    assert.equal(await boardK.text(ASSIGNEE_CELLS), "山田 太郎");
+    // 案件K は課題と PR の2行。PR の担当も同じように名寄せする
+    assert.deepEqual((await boardK.text(ASSIGNEE_CELLS)).split("\n"), ["山田 太郎", "山田 太郎"]);
     await boardK.close();
   });
 

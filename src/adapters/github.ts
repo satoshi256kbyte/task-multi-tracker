@@ -1,6 +1,6 @@
 // GitHub のリポジトリの課題(docs/外部API.md「GitHub」)。
 import type { ResolvedSource } from "../config/settings";
-import { normalizeTask } from "../core/normalize";
+import { normalizePullStatus, normalizeTask } from "../core/normalize";
 import type { Task } from "../core/types";
 import { collectPages, requestJson, type HttpContext } from "./http";
 import { expectArray, isRecord, restResume, text, textAt } from "./json";
@@ -34,7 +34,7 @@ function nextLink(header: string | null): string | null {
 }
 
 function toTask(raw: unknown, source: ResolvedSource): Task | null {
-  if (!isRecord(raw) || "pull_request" in raw) return null;
+  if (!isRecord(raw)) return null;
   const number = raw["number"];
   const title = text(raw["title"]);
   const state = text(raw["state"]);
@@ -42,12 +42,23 @@ function toTask(raw: unknown, source: ResolvedSource): Task | null {
   const updatedAt = text(raw["updated_at"]);
   if (typeof number !== "number" || title === null || state === null) return null;
   if (url === null || updatedAt === null) return null;
+  const id = `github:${source.host}${new URL(source.url).pathname}#${String(number)}`;
+  // 課題の API は、プルリクエストも `pull_request` 付きで返す。呼び出しは増やさない(FR-003)
+  const pull = raw["pull_request"];
+  const { status, closed } = isRecord(pull)
+    ? normalizePullStatus({
+        state,
+        merged: typeof pull["merged_at"] === "string",
+        draft: raw["draft"] === true,
+      })
+    : { status: state, closed: state === "closed" };
   return normalizeTask({
-    id: `github:${source.host}${new URL(source.url).pathname}#${String(number)}`,
+    id,
+    kind: isRecord(pull) ? "pull_request" : "issue",
     service: "github",
     title,
-    status: state,
-    closed: state === "closed",
+    status,
+    closed,
     assignee: textAt(raw, "assignee", "login"),
     start: null,
     due: textAt(raw, "milestone", "due_on"),

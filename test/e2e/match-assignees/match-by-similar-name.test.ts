@@ -4,8 +4,8 @@ import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
 import { enterBoard, selectRow, showAssignees } from "../support/ui";
 
-// 担当の列は左から5番目
-const ASSIGNEE_CELLS = "tbody tr td:nth-child(5)";
+// 担当の列は左から6番目(種類の列のあと)
+const ASSIGNEE_CELLS = "tbody tr td:nth-child(6)";
 
 describe("match-assignees/match-by-similar-name", () => {
   let api: FakeApi;
