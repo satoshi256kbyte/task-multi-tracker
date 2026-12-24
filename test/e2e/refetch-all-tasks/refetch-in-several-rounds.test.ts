@@ -13,6 +13,9 @@ const N_ISSUE_PAGES = 20;
 
 describe("refetch-all-tasks/refetch-in-several-rounds", () => {
   let api: FakeApi;
+  // 全部取り直しはすべての案件を取りに行く。1つ目のテストの間は 案件N に答えず(404)、控えを前回のままにする
+  let serveN = false;
+  let start = 0;
   before(async () => {
     api = await startFakeApi(Object.values(FAKE_API_PORTS), (request) => {
       if (request.url.startsWith(J_ISSUES)) {
@@ -29,7 +32,7 @@ describe("refetch-all-tasks/refetch-in-several-rounds", () => {
               : {},
         };
       }
-      if (request.url.startsWith(N_ISSUES)) {
+      if (serveN && request.url.startsWith(N_ISSUES)) {
         const page = Number(new URL(`http://x${request.url}`).searchParams.get("page") ?? "1");
         const count = page < N_ISSUE_PAGES ? 100 : 3;
         return {
@@ -39,7 +42,7 @@ describe("refetch-all-tasks/refetch-in-several-rounds", () => {
           ),
         };
       }
-      if (request.url.startsWith(N_MRS)) {
+      if (serveN && request.url.startsWith(N_MRS)) {
         return { status: 200, body: [gitlabMergeRequest("group/n-lab", 1, "N 新しい MR")] };
       }
       return undefined;
@@ -89,6 +92,7 @@ describe("refetch-all-tasks/refetch-in-several-rounds", () => {
 
   const pagesIn = (path: string): number[] =>
     api.requests
+      .slice(start)
       .filter((r) => r.url.startsWith(path))
       .map((r) => Number(new URL(`http://x${r.url}`).searchParams.get("page")));
 
@@ -97,6 +101,8 @@ describe("refetch-all-tasks/refetch-in-several-rounds", () => {
     const first = await enterBoard("案件N");
     await first.close();
 
+    serveN = true;
+    start = api.requests.length;
     await runRefetchAll();
     const board = await enterBoard("案件N");
     await board.waitUntil(

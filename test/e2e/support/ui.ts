@@ -104,8 +104,22 @@ export async function enterBoard(projectName: string): Promise<Board> {
   await webview.switchToFrame(TIMEOUT);
   await driver.wait(until.elementLocated(By.css("h1")), TIMEOUT);
 
-  const texts = async (selector: string): Promise<string[]> =>
-    Promise.all((await driver.findElements(By.css(selector))).map((e) => e.getText()));
+  // 更新の結果で画面が描き直されると、読んでいる途中の要素が消える(StaleElementReferenceError)。そのときは読み直す
+  const texts = async (selector: string): Promise<string[]> => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await Promise.all(
+          (await driver.findElements(By.css(selector))).map((e) => e.getText()),
+        );
+      } catch (error) {
+        if (
+          attempt >= 3 ||
+          !(error instanceof Error && error.name === "StaleElementReferenceError")
+        )
+          throw error;
+      }
+    }
+  };
 
   return {
     titles: () => texts("tbody tr td.title"),

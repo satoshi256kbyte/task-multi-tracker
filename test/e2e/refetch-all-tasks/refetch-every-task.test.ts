@@ -10,6 +10,8 @@ const M_MRS = "/api/v4/projects/group%2Fm-lab/merge_requests";
 
 describe("refetch-all-tasks/refetch-every-task", () => {
   let api: FakeApi;
+  // 全部取り直しはすべての案件を取りに行く。1つ目のテストの間は 案件M に答えず(404)、控えを前回のままにする
+  let serveM = false;
   before(async () => {
     api = await startFakeApi(Object.values(FAKE_API_PORTS), (request) => {
       if (request.url.startsWith(H_ISSUES)) {
@@ -22,10 +24,10 @@ describe("refetch-all-tasks/refetch-every-task", () => {
           ],
         };
       }
-      if (request.url.startsWith(M_ISSUES)) {
+      if (serveM && request.url.startsWith(M_ISSUES)) {
         return { status: 200, body: [gitlabIssue("group/m-lab", 1, "M 新しい課題")] };
       }
-      if (request.url.startsWith(M_MRS)) {
+      if (serveM && request.url.startsWith(M_MRS)) {
         // 元のサービスでは、3つ目のマージリクエストが消えている
         return { status: 200, body: [gitlabMergeRequest("group/m-lab", 2, "M 新しい MR")] };
       }
@@ -67,6 +69,8 @@ describe("refetch-all-tasks/refetch-every-task", () => {
     assert.equal((await before.titles()).length, 3);
     await before.close();
 
+    serveM = true;
+    const start = api.requests.length;
     await runRefetchAll();
     const board = await enterBoard("案件M");
     await board.waitUntil(
@@ -75,7 +79,7 @@ describe("refetch-all-tasks/refetch-every-task", () => {
     );
     assert.deepEqual((await board.titles()).sort(), ["M 新しい MR", "M 新しい課題"]);
     for (const path of [M_ISSUES, M_MRS]) {
-      const calls = api.requests.filter((r) => r.url.startsWith(path));
+      const calls = api.requests.slice(start).filter((r) => r.url.startsWith(path));
       assert.equal(calls.length, 1);
       const query = new URL(`http://x${calls[0]?.url ?? ""}`).searchParams;
       assert.equal(query.get("sort"), "asc");
