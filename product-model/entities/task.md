@@ -18,3 +18,4 @@ Backlog、GitHub、GitLab のどれかにある課題と、GitHub のプルリ�
 - **Service** — 元のサービス。Backlog、GitHub、GitLab のどれか
 - **Connection** — どの取得元から来たか。同じサービスの別のリポジトリやプロジェクトを見分ける
 - **Original page** — 元の課題のページ
+- **Linked tasks** — つながる課題、またはつながるプルリクエストとマージリクエスト。題名、本文、コメントにある参照から決める。コメントの文は残さない
