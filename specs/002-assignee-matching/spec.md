@@ -191,13 +191,13 @@
 
 | 変える先 | 節 | 中身 | 設計の PR | 状態 |
 | --- | --- | --- | --- | --- |
-| docs/ | データ構造.md「担当者の名寄せ」 | 「最初に見つかった表記」を、組の元の表記の辞書順で最小のものにする。自動の比べ方の対象は全案件の保存済みの課題、`name` は照合しない(FR-004、FR-011、Assumptions) | #16 | proposed |
-| docs/ | データ構造.md「担当者の名寄せ」 | そろえた文字列が空になる表記は、自動の比べ方の対象にせず、元の表記のまま別の人にする | #16 | proposed |
-| docs/ | データ構造.md「担当者の名寄せ」 | 取り除く「半角の記号」を ASCII の記号に決める(全角は取り除かない)。担当者の文字列の長さの上限(100文字)も書く | #16 | proposed |
-| docs/ | データ構造.md「taskMultiTracker.members」 | `name` が重なるときは上を残す。`accounts` の要素の型と空、`members` の型の不正の扱い。通知の場所の書式(`members[2].name`) | #16 | proposed |
-| docs/ | データ構造.md「taskMultiTracker.members」、セキュリティ.md | `members` を `"scope": "application"` にし、ワークスペースの設定で上書きさせない | #16 | proposed |
-| docs/ | 画面構成.md「課題の画面」 | 設定の対応表を直したら、開いている一覧を描き直す。名寄せの一覧の対象(全案件の保存済みの課題、対応表の人も含む)、0件のときの通知文、同じ表示名の別人は別の行にしてサービスを併記する | #16 | proposed |
-| docs/ | 画面構成.md「課題の画面」、セキュリティ.md | QuickPick の `label`、`description`、`detail` で `$(` を文字のまま出す。自動でまとめた組の担当は、ツールチップに元の表記とサービスを出す | #16 | proposed |
-| docs/ | データ構造.md「担当者の名寄せ」、画面構成.md「Webview とのやり取り」 | 名寄せの関数の形を、`resolveAssignee(assignee, members)` の1件ずつから、「索引を作る関数」と「索引で1件を引く関数」に直す。`state` の課題に `assigneeName` と `assigneeTip` を足す | #16 | proposed |
+| docs/ | データ構造.md「担当者の名寄せ」 | 「最初に見つかった表記」を、組の元の表記の辞書順で最小のものにする。自動の比べ方の対象は全案件の保存済みの課題、`name` は照合しない(FR-004、FR-011、Assumptions) | #16 | merged |
+| docs/ | データ構造.md「担当者の名寄せ」 | そろえた文字列が空になる表記は、自動の比べ方の対象にせず、元の表記のまま別の人にする | #16 | merged |
+| docs/ | データ構造.md「担当者の名寄せ」 | 取り除く「半角の記号」を ASCII の記号に決める(全角は取り除かない)。担当者の文字列の長さの上限(100文字)も書く | #16 | merged |
+| docs/ | データ構造.md「taskMultiTracker.members」 | `name` が重なるときは上を残す。`accounts` の要素の型と空、`members` の型の不正の扱い。通知の場所の書式(`members[2].name`) | #16 | merged |
+| docs/ | データ構造.md「taskMultiTracker.members」、セキュリティ.md | `members` を `"scope": "application"` にし、ワークスペースの設定で上書きさせない | #16 | merged |
+| docs/ | 画面構成.md「課題の画面」 | 設定の対応表を直したら、開いている一覧を描き直す。名寄せの一覧の対象(全案件の保存済みの課題、対応表の人も含む)、0件のときの通知文、同じ表示名の別人は別の行にしてサービスを併記する | #16 | merged |
+| docs/ | 画面構成.md「課題の画面」、セキュリティ.md | QuickPick の `label`、`description`、`detail` で `$(` を文字のまま出す。自動でまとめた組の担当は、ツールチップに元の表記とサービスを出す | #16 | merged |
+| docs/ | データ構造.md「担当者の名寄せ」、画面構成.md「Webview とのやり取り」 | 名寄せの関数の形を、`resolveAssignee(assignee, members)` の1件ずつから、「索引を作る関数」と「索引で1件を引く関数」に直す。`state` の課題に `assigneeName` と `assigneeTip` を足す | #16 | merged |
 
 設計の PR 番号は、PR を作るときに記入する(この作業では PR を作らない)。
