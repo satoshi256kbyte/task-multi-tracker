@@ -6,6 +6,7 @@ import {
   matchesTags,
   tagRank,
   topRank,
+  branchTags,
   type Tag,
 } from "../../src/core/tags";
 import type { PullRequestState } from "../../src/core/types";
@@ -116,5 +117,28 @@ describe("matchesTags と countTags", () => {
     expect(counts.approved).toBe(1);
     expect(counts.ci_success).toBe(1);
     expect(counts.conflict).toBe(0);
+  });
+});
+
+describe("branchTags(ガントの枝の行は札を2つまで)", () => {
+  it("札の順の上から2つを出し、残りの数を返す", () => {
+    const task = view({
+      status: "draft",
+      review: review({ approval: "changes_requested", ci: "failure", conflict: true }),
+    });
+    expect(branchTags(task)).toEqual({ shown: ["conflict", "ci_failure"], hidden: 2 });
+  });
+
+  it("2つ以下なら全部を出し、残りは0", () => {
+    expect(branchTags(view({ review: review({ approval: "approved" }) }))).toEqual({
+      shown: ["approved"],
+      hidden: 0,
+    });
+    expect(branchTags(view({ review: null }))).toEqual({ shown: ["unknown"], hidden: 0 });
+  });
+
+  it("課題と完了したものは札がない", () => {
+    expect(branchTags(view({ kind: "issue" }))).toEqual({ shown: [], hidden: 0 });
+    expect(branchTags(view({ closed: true }))).toEqual({ shown: [], hidden: 0 });
   });
 });

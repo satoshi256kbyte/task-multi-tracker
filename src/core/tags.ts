@@ -86,6 +86,12 @@ export function topRank(task: TagInput): number {
   return Math.min(Number.POSITIVE_INFINITY, ...deriveTags(task).map(tagRank));
 }
 
+/** ガントの枝の行に出す札。札の順の上から max 個と、出しきれなかった数(docs/画面構成.md) */
+export function branchTags(task: TagInput, max = 2): { shown: Tag[]; hidden: number } {
+  const sorted = [...deriveTags(task)].sort((a, b) => tagRank(a) - tagRank(b));
+  return { shown: sorted.slice(0, max), hidden: Math.max(0, sorted.length - max) };
+}
+
 /** 選んだ札のどれかを持てば true。何も選んでいなければ true */
 export function matchesTags(task: TagInput, selected: ReadonlySet<Tag>): boolean {
   if (selected.size === 0) return true;

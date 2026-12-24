@@ -9,7 +9,14 @@ import {
   SourceFailure,
   type SourceError,
 } from "../core/errors";
-import { addCommentRefs, applyReviews, fetchedAtOf, mergeDiff, NEVER_FETCHED } from "../core/merge";
+import {
+  addCommentRefs,
+  applyReviews,
+  fetchedAtOf,
+  forgetReviews,
+  mergeDiff,
+  NEVER_FETCHED,
+} from "../core/merge";
 import type { CommentStatus } from "../core/messages";
 import type { CacheFile, SourceCache, Task } from "../core/types";
 
@@ -113,6 +120,12 @@ function applyResult(
   };
 }
 
+/** 取得元ごと取れなかったとき、課題と時刻は前のまま、開いている PR/MR の札だけを「不明」にする */
+export function forgetSourceReviews(cache: CacheFile, key: string): void {
+  const entry = cache.sources[key];
+  if (entry !== undefined) cache.sources[key] = forgetReviews(entry);
+}
+
 /** 渡された取得元だけを、1つずつ順に更新する。元の控えは書き換えず、新しい控えを返す */
 export async function refreshSources(
   sources: readonly ResolvedSource[],
@@ -126,6 +139,7 @@ export async function refreshSources(
     const missing = tokenFailure(source, lookup);
     if (missing !== null || lookup.kind !== "token") {
       if (missing !== null) outcomes.push(missing);
+      forgetSourceReviews(next, source.key);
       continue;
     }
     const startedAt = deps.now().toISOString();
@@ -149,6 +163,7 @@ export async function refreshSources(
       });
     } catch (thrown) {
       outcomes.push(failed(source, errorOf(source, thrown)));
+      forgetSourceReviews(next, source.key);
     }
   }
   return { cache: next, outcomes };

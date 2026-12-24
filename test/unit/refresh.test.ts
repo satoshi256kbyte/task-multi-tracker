@@ -532,12 +532,27 @@ describe("PR/MR の状態の読み直し(FR-009、FR-012、FR-016)", () => {
     expect(entryOf(cache, B.key).tasks[0]?.review).toBeNull();
   });
 
-  it("課題の取得が失敗した取得元は、前の状態のまま", async () => {
+  it("課題の取得が失敗した取得元は、課題と時刻は前のままで、開いている PR の札は「不明」(review は null)", async () => {
     const { deps } = depsOf(() => {
       throw new SourceFailure(createSourceError("http", B.label, 500));
     });
     const { cache, outcomes } = await refreshSources([B], cacheWithPr(), deps);
-    expect(entryOf(cache, B.key).tasks[0]?.review).toEqual(before);
+    const entry = entryOf(cache, B.key);
+    expect(entry.tasks.map((t) => t.id)).toEqual(["b1", "b2"]);
+    expect(entry.fetchedAt).toBe(OLD);
+    expect(entry.tasks.map((t) => t.review)).toEqual([null, null]);
     expect(outcomes[0]?.reviewFailed).toBeUndefined();
+  });
+
+  it("環境変数がない取得元も、開いている PR の札は「不明」になり、取りに行かない", async () => {
+    const { deps, calls } = depsOf(
+      () => done([]),
+      () => ({ kind: "missing", envName: "GITHUB_TOKEN_X" }),
+    );
+    const { cache } = await refreshSources([B], cacheWithPr(), deps);
+    expect(calls).toHaveLength(0);
+    const entry = entryOf(cache, B.key);
+    expect(entry.fetchedAt).toBe(OLD);
+    expect(entry.tasks.map((t) => t.review)).toEqual([null, null]);
   });
 });

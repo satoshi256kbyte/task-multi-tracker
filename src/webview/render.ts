@@ -7,7 +7,15 @@ import { lightning } from "../core/lightning";
 import { reviewFailedNote } from "../core/messages";
 import type { SourceStatus, StateMessage, TaskView } from "../core/messages";
 import { sortTasksByTags } from "../core/sort";
-import { ALL_TAGS, countTags, deriveTags, matchesTags, TAG_LABELS } from "../core/tags";
+import {
+  ALL_TAGS,
+  branchTags,
+  countTags,
+  deriveTags,
+  matchesTags,
+  tagRank,
+  TAG_LABELS,
+} from "../core/tags";
 import type { Tag } from "../core/tags";
 import type { Service, TaskKind } from "../core/types";
 import { applyFilter, initialFilter, lastRefreshed, visibleSources } from "../core/view-state";
@@ -76,9 +84,26 @@ const TAG_STYLE: Record<Tag, string> = {
 
 /** 札を作る。文字とクラスは固定の表から選び、外から来た値は使わない(FR-017) */
 function tagNodes(task: TaskView): HTMLElement[] {
-  return deriveTags(task).map((tag) =>
-    el("span", `tag tag-${tag} ${TAG_STYLE[tag]}`, TAG_LABELS[tag]),
-  );
+  return deriveTags(task).map(tagNode);
+}
+
+function tagNode(tag: Tag): HTMLElement {
+  return el("span", `tag tag-${tag} ${TAG_STYLE[tag]}`, TAG_LABELS[tag]);
+}
+
+/** 枝の行は高さが決まっているので、札の順の上から2つまで。残りは「+n」、全部はツールチップと読み上げで */
+function branchBadges(task: TaskView): HTMLElement {
+  const badges = el("span", "branch-badges");
+  const { shown, hidden } = branchTags(task);
+  badges.append(...shown.map(tagNode));
+  if (hidden > 0) badges.append(el("span", "tag tag-more tag-outline", `+${String(hidden)}`));
+  const all = [...deriveTags(task)].sort((a, b) => tagRank(a) - tagRank(b));
+  if (all.length > 0) {
+    const label = all.map((tag) => TAG_LABELS[tag]).join("、");
+    badges.title = label;
+    badges.setAttribute("aria-label", label);
+  }
+  return badges;
 }
 
 function taskRow(task: TaskView, onOpen: (id: string) => void): HTMLElement {
@@ -194,9 +219,7 @@ function branchRow(
   title.append(...icons(task), titleButton(task, onOpen));
   if (entry.strength === "comment")
     title.append(el("span", "branch-comment-note", "コメントで言及"));
-  const badges = el("span", "branch-badges");
-  badges.append(...tagNodes(task));
-  title.append(badges);
+  title.append(branchBadges(task));
   row.append(title, el("span", "gantt-source", task.sourceLabel), el("span"));
   return row;
 }

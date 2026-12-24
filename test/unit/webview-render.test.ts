@@ -613,6 +613,20 @@ describe("課題の下の枝(US1、FR-012、FR-016)", () => {
     root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
   };
 
+  it("枝の行の札は札の順の上から2つまでで、残りは「+n」。全部はツールチップと aria-label で分かる", () => {
+    open(
+      withBranch({
+        status: "draft",
+        review: { approval: "changes_requested", ci: "failure", conflict: true },
+      }),
+    );
+    const badges = root.querySelector(".gantt-branch .branch-badges");
+    expect([...(badges?.children ?? [])].map((c) => c.textContent)).toEqual(["競合", "CI ✗", "+2"]);
+    const all = "競合、CI ✗、要修正、下書き";
+    expect(badges?.getAttribute("title")).toBe(all);
+    expect(badges?.getAttribute("aria-label")).toBe(all);
+  });
+
   it("枝の行が課題の行のすぐ下に出る。アイコンは名前付きで、棒はない", () => {
     open(withBranch());
     const rows = [...root.querySelectorAll(".gantt-body > div")].map((r) => r.className);
@@ -1009,7 +1023,7 @@ describe("札の絞り込みと並び(US4、FR-019〜FR-021)", () => {
 });
 
 describe("ガントの枝の行の札(US5、FR-018)", () => {
-  it("枝の行に、一覧と同じ札が同じ文字で出る", () => {
+  it("枝の行に、一覧と同じ文字の札が、札の順の上から2つと「+n」で出る", () => {
     const base = state();
     const review = { approval: "changes_requested", ci: "running", conflict: true } as const;
     const branch = pull("pr1", { review, status: "draft" });
@@ -1020,7 +1034,7 @@ describe("ガントの枝の行の札(US5、FR-018)", () => {
     });
     root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
     const tags = [...root.querySelectorAll(".gantt-branch .branch-badges .tag")];
-    expect(tags.map((t) => t.textContent)).toEqual(["下書き", "要修正", "CI …", "競合"]);
+    expect(tags.map((t) => t.textContent)).toEqual(["競合", "要修正", "+2"]);
     root.querySelector<HTMLButtonElement>("button.view-list")?.click();
     const listTags = [...root.querySelectorAll("tbody .tag")].map((t) => t.textContent);
     expect(listTags).toContain("要修正");

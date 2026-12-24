@@ -89,6 +89,14 @@ export function applyReviews(
   });
 }
 
+/**
+ * 取得元ごと取れなかったとき(環境変数がない、401、429 など)の控え。課題と時刻は前のまま残し、
+ * 開いている PR/MR の review だけを null にする。古い札を今の状態のように見せないため(docs/全体構成.md)
+ */
+export function forgetReviews(entry: SourceCache): SourceCache {
+  return { ...entry, tasks: applyReviews(entry.tasks, null, false) };
+}
+
 export interface FullMergeResult {
   tasks: Task[];
   /** この全部取り直しの回で、これまでに取れたタスクの id。最後まで届いたら空 */

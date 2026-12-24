@@ -1,7 +1,14 @@
 // 全部取り直しの流れ(docs/全体構成.md「全部取り直す」)。VS Code に依存しないので、ユニットテストで確かめる。
 // 更新と同じ流れで、前回の時刻を使わずに古い順に取る。取りきれなかった取得元は、続きの位置を控えに覚える。
 import type { RefreshDeps, SourceOutcome } from "./refresh";
-import { applyComments, errorOf, failed, tokenFailure, withReviews } from "./refresh";
+import {
+  applyComments,
+  errorOf,
+  failed,
+  forgetSourceReviews,
+  tokenFailure,
+  withReviews,
+} from "./refresh";
 import type { ResolvedSource } from "../config/settings";
 import { describeSourceError } from "../core/errors";
 import { mergeFull, NEVER_FETCHED } from "../core/merge";
@@ -42,6 +49,7 @@ export async function refetchSources(
     const missing = tokenFailure(source, lookup);
     if (missing !== null || lookup.kind !== "token") {
       if (missing !== null) outcomes.push({ ...missing, projectName });
+      forgetSourceReviews(next, source.key);
       continue;
     }
     const previous = next.sources[source.key];
@@ -102,6 +110,7 @@ export async function refetchSources(
       });
     } catch (thrown) {
       outcomes.push({ ...failed(source, errorOf(source, thrown)), projectName });
+      forgetSourceReviews(next, source.key);
     }
   }
   return { cache: next, outcomes };

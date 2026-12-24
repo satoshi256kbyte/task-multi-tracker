@@ -533,6 +533,17 @@ describe("全部取り直しでの PR/MR の状態の読み直し(FR-009、FR-01
     expect(outcomes[0]).toMatchObject({ result: "updated", reviewFailed: true });
   });
 
+  it("取得元ごと失敗したら、課題は前のままで、開いている PR の札は「不明」(review は null)", async () => {
+    const { deps } = depsOf(() => {
+      throw new SourceFailure(createSourceError("auth", B.label, 401));
+    });
+    const { cache } = await refetchSources([B_ONLY], cacheWithPr(), deps);
+    const entry = entryOf(cache, B.key);
+    expect(entry.tasks.map((t) => t.id)).toEqual(["b1", "b2"]);
+    expect(entry.fetchedAt).toBe(OLD);
+    expect(entry.tasks.map((t) => t.review)).toEqual([null, null]);
+  });
+
   it("途中で止まる回でも、keepMissing なら、今回読んでいない PR の前の値を残す", async () => {
     const { deps } = depsOf(() => ({
       ...stopped([pr("b1")], "3"),

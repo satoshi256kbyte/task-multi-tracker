@@ -122,14 +122,18 @@ describe("switch-task-view/see-pull-request-states-at-a-glance", () => {
     await board.close();
   });
 
-  it("ガントの枝の行にも、一覧と同じ札が出る(US5)", async () => {
+  it("ガントの枝の行にも、一覧と同じ札が、札の順の上から2つと「+n」で出る(US5)", async () => {
     const board = await enterBoard("案件S");
     await board.click("button.view-gantt");
     assert.deepEqual((await board.text(".gantt-branch .branch-badges")).split("\n"), [
-      "承認済み",
-      "CI …",
       "競合",
+      "CI …",
+      "+1",
     ]);
+    assert.equal(
+      await board.attribute(".gantt-branch .branch-badges", "title"),
+      "競合、CI …、承認済み",
+    );
     // ガントでは、札の絞り込みと並びは出ない
     assert.equal(await board.has(".tag-filter"), false);
     assert.equal(await board.has(".sort-select"), false);
