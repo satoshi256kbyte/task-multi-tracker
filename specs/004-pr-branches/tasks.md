@@ -172,7 +172,7 @@
       `pnpm run test:coverage`、`pnpm run package`、`pnpm run test:e2e` と、Markdown は `npm run -s lint:md`。
       合否は終了コードで決める([quickstart.md](quickstart.md)、[docs/品質.md](../../docs/品質.md#品質ゲート))
 - [x] T039 `git status --short` で、想定外の生成物が残っていないことを確かめる。作った一時ファイルは消す
-- [ ] T040 PR を出す前に `pdd-verify` で、製品モデルのシナリオ `see-pull-requests-under-their-tasks` と `read-comments-in-batches` と実装を突き合わせる。
+- [x] T040 PR を出す前に `pdd-verify` で、製品モデルのシナリオ `see-pull-requests-under-their-tasks` と `read-comments-in-batches` と実装を突き合わせる。
       食い違いは止めて人に聞く(`product-model/` は書き換えない)
 
 ---
