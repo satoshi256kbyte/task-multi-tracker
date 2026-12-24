@@ -195,10 +195,10 @@ docs/画面構成.md の枝の決まりを実装する範囲を仕様にする�
 - **SC-004**: コメントを何回かに分けて読んだ結果が、1回で全部読んだ結果と、100% 同じである。
 - **SC-005**: コメントの文が、控え、画面、ログ、エラーの文に残る件数が0件である。
 - **SC-006**: コメントの取得に失敗しても、課題が新しくなる件数の割合は 100% である。
-- **SC-008**: 製品モデルのシナリオ `switch-task-view/see-pull-requests-under-their-tasks` と
-  `refresh-project-tasks/read-comments-in-batches` の受け入れシナリオごとに、対応する自動の動作確認がある。
 - **SC-007**: コメントの取得で、別のホストへのリダイレクトと、同じホストの `https://` 以外の次のページをたどった件数が0件で、
   トークンを `urlPrefix` に当てはまらない取得元へ送った件数が0件である。
+- **SC-008**: 製品モデルのシナリオ `switch-task-view/see-pull-requests-under-their-tasks` と
+  `refresh-project-tasks/read-comments-in-batches` の受け入れシナリオごとに、対応する自動の動作確認がある。
 
 ## Assumptions
 
