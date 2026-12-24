@@ -2,7 +2,7 @@
 // 保存先のパスを受け取るだけで、VS Code には依存しない。
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { CacheFile, RefetchProgress, SourceCache, Task } from "../core/types";
+import type { CacheFile, RefetchProgress, SourceCache, Task, TaskKind } from "../core/types";
 
 export interface CacheIo {
   mkdir(dir: string, options: { recursive: true }): Promise<unknown>;
@@ -15,7 +15,7 @@ export interface CacheIo {
 const defaultIo: CacheIo = { mkdir, writeFile, readFile, rename, rm };
 
 export function emptyCache(): CacheFile {
-  return { version: 1, sources: {} };
+  return { version: 2, sources: {} };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -26,15 +26,36 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === "string");
 }
 
+const isTaskKind = (value: unknown): value is TaskKind =>
+  value === "issue" || value === "pull_request" || value === "merge_request";
+
+/** REST のページの番号。1 から 20 の整数を表す文字列だけ(FR-006) */
+const isPageNumber = (value: string): boolean => /^(?:[1-9]|1\d|20)$/.test(value);
+
+/** GitHub Projects の取得元(GraphQL)。続きは endCursor で、空でない文字列 */
+const PROJECTS_KEY = /^github:.+\/(?:orgs|users)\/[^/]+\/projects\/\d+$/;
+
+/** 控え全体を使わない外れ(FR-006、FR-011)。取得元や課題の1件だけを捨てる外れとは分ける */
+class CacheShapeError extends Error {}
+
+function isValidNext(sourceKey: string, next: string): boolean {
+  if (PROJECTS_KEY.test(sourceKey)) return next !== "";
+  // Backlog は、いまのところ offset(0 以上の整数)を続きに持つ
+  if (sourceKey.startsWith("backlog:")) return /^\d+$/.test(next);
+  return isPageNumber(next);
+}
+
 const nullableString = (value: unknown): value is string | null =>
   value === null || typeof value === "string";
 
 /** 知っている項目だけを取り出す。形が違えば null。トークンなどの知らない項目は持ち越さない */
 function pickTask(value: unknown): Task | null {
   if (!isRecord(value)) return null;
-  const { id, service, title, status, closed, assignee, start, due, url, updatedAt } = value;
+  if (!isTaskKind(value["kind"])) throw new CacheShapeError();
+  const { id, kind, service, title, status, closed, assignee, start, due, url, updatedAt } = value;
   if (
     typeof id !== "string" ||
+    !isTaskKind(kind) ||
     (service !== "backlog" && service !== "github" && service !== "gitlab") ||
     typeof title !== "string" ||
     typeof status !== "string" ||
@@ -48,23 +69,25 @@ function pickTask(value: unknown): Task | null {
   ) {
     return null;
   }
-  return { id, service, title, status, closed, assignee, start, due, url, updatedAt };
+  return { id, kind, service, title, status, closed, assignee, start, due, url, updatedAt };
 }
 
-function pickRefetch(value: unknown): RefetchProgress | null | undefined {
+function pickRefetch(sourceKey: string, value: unknown): RefetchProgress | null | undefined {
   if (value === null) return null;
   if (!isRecord(value)) return undefined;
-  const { startedAt, next, seenIds } = value;
+  const { startedAt, next, stream, seenIds } = value;
+  if (stream !== "issues" && stream !== "merge_requests") throw new CacheShapeError();
+  if (typeof next === "string" && !isValidNext(sourceKey, next)) throw new CacheShapeError();
   if (typeof startedAt !== "string" || typeof next !== "string" || !isStringArray(seenIds)) {
     return undefined;
   }
-  return { startedAt, next, seenIds };
+  return { startedAt, next, stream, seenIds };
 }
 
-function pickSourceCache(value: unknown): SourceCache | null {
+function pickSourceCache(sourceKey: string, value: unknown): SourceCache | null {
   if (!isRecord(value)) return null;
   const { fetchedAt, complete, tasks } = value;
-  const refetch = pickRefetch(value["refetch"]);
+  const refetch = pickRefetch(sourceKey, value["refetch"]);
   if (
     typeof fetchedAt !== "string" ||
     typeof complete !== "boolean" ||
@@ -83,16 +106,16 @@ function pickSourceCache(value: unknown): SourceCache | null {
 
 /** 読んだ値を控えにそろえる。形が違えば null */
 function pickCache(value: unknown): CacheFile | null {
-  if (!isRecord(value) || value["version"] !== 1) return null;
+  if (!isRecord(value) || value["version"] !== 2) return null;
   const sources = value["sources"];
   if (!isRecord(sources)) return null;
   const entries: [string, SourceCache][] = [];
   for (const [key, raw] of Object.entries(sources)) {
-    const entry = pickSourceCache(raw);
+    const entry = pickSourceCache(key, raw);
     if (entry !== null) entries.push([key, entry]);
   }
   // "__proto__" という名前の取得元でも、プロトタイプを書き換えないよう fromEntries で作る
-  return { version: 1, sources: Object.fromEntries(entries) };
+  return { version: 2, sources: Object.fromEntries(entries) };
 }
 
 /** ファイルがない、壊れている、version が違う場合は、空の控えを返す(FR-021) */
@@ -109,7 +132,12 @@ export async function loadCache(file: string, io: CacheIo = defaultIo): Promise<
   } catch {
     return emptyCache();
   }
-  return pickCache(parsed) ?? emptyCache();
+  try {
+    return pickCache(parsed) ?? emptyCache();
+  } catch (error) {
+    if (error instanceof CacheShapeError) return emptyCache();
+    throw error;
+  }
 }
 
 /**

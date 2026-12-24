@@ -28,6 +28,7 @@ function toTask(raw: unknown, host: string): Task | null {
   const statusId = isRecord(raw["status"]) ? raw["status"]["id"] : undefined;
   return normalizeTask({
     id: `backlog:${host}/${key}`,
+    kind: "issue",
     service: "backlog",
     title,
     status,

@@ -10,6 +10,7 @@ export const dateArb = msArb("2000-01-01T00:00:00Z", "2040-12-31T00:00:00Z").map
 
 export const taskArb: fc.Arbitrary<Task> = fc.record({
   id: fc.string({ minLength: 1, maxLength: 12 }),
+  kind: fc.constantFrom("issue", "pull_request", "merge_request"),
   service: fc.constantFrom("backlog", "github", "gitlab"),
   title: fc.string({ maxLength: 20 }),
   status: fc.string({ maxLength: 10 }),

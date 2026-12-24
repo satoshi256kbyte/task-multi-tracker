@@ -3,7 +3,7 @@ import type { FetchOptions, FetchResult } from "../../src/adapters/types";
 import type { TokenLookup } from "../../src/config/env";
 import type { ResolvedSource } from "../../src/config/settings";
 import { createSourceError, SourceFailure } from "../../src/core/errors";
-import type { CacheFile, Service, Task } from "../../src/core/types";
+import type { CacheFile, RefetchProgress, Service, Task } from "../../src/core/types";
 import {
   notificationsForRefetch,
   refetchSources,
@@ -31,10 +31,12 @@ const targets: RefetchTarget[] = [
 
 const A_ONLY: RefetchTarget = { projectName: "案件1", source: A };
 const B_ONLY: RefetchTarget = { projectName: "案件1", source: B };
+const C_ONLY: RefetchTarget = { projectName: "案件2", source: C };
 
 function task(id: string, service: Service): Task {
   return {
     id,
+    kind: "issue",
     service,
     title: `題名 ${id}`,
     status: "open",
@@ -49,7 +51,7 @@ function task(id: string, service: Service): Task {
 
 function cacheOf(): CacheFile {
   return {
-    version: 1,
+    version: 2,
     sources: {
       [A.key]: { fetchedAt: OLD, complete: true, tasks: [task("a1", "backlog")], refetch: null },
       [B.key]: {
@@ -87,7 +89,7 @@ describe("refetchSources(FR-006、FR-017)", () => {
     await refetchSources(targets, cacheOf(), deps);
     expect(calls.map((c) => c.key)).toEqual([A.key, B.key, C.key]);
     for (const call of calls) {
-      expect(call.options).toEqual({ since: null, refetch: { resume: null } });
+      expect(call.options).toEqual({ since: null, refetch: { resume: null, stream: "issues" } });
     }
   });
 
@@ -143,7 +145,7 @@ describe("refetchSources(FR-006、FR-017)", () => {
       fetchedAt: OLD,
       complete: false,
       tasks: [task("b1", "github"), task("b2", "github")],
-      refetch: { startedAt: NOW.toISOString(), next: "19", seenIds: ["b1"] },
+      refetch: { startedAt: NOW.toISOString(), stream: "issues", next: "19", seenIds: ["b1"] },
     });
     expect(outcomes[0]?.result).toBe("incomplete");
   });
@@ -154,11 +156,11 @@ describe("refetchSources(FR-006、FR-017)", () => {
       fetchedAt: OLD,
       complete: false,
       tasks: [task("b1", "github"), task("b2", "github"), task("b3", "github")],
-      refetch: { startedAt: FIRST, next: "19", seenIds: ["b1"] },
+      refetch: { startedAt: FIRST, stream: "issues", next: "19", seenIds: ["b1"] },
     };
     const { deps, calls } = depsOf(() => done([task("b3", "github")]));
     const { cache } = await refetchSources([B_ONLY], mid, deps);
-    expect(calls[0]?.options).toEqual({ since: null, refetch: { resume: "19" } });
+    expect(calls[0]?.options).toEqual({ since: null, refetch: { resume: "19", stream: "issues" } });
     // b2 はどの回でも取れなかったので外れる。時刻は1回目を始めた時刻にする
     expect(cache.sources[B.key]).toEqual({
       fetchedAt: FIRST,
@@ -174,12 +176,13 @@ describe("refetchSources(FR-006、FR-017)", () => {
       fetchedAt: OLD,
       complete: false,
       tasks: [task("b1", "github"), task("b2", "github")],
-      refetch: { startedAt: FIRST, next: "19", seenIds: ["b1"] },
+      refetch: { startedAt: FIRST, stream: "issues", next: "19", seenIds: ["b1"] },
     };
     const { deps } = depsOf(() => stopped([task("b2", "github")], "38"));
     const { cache } = await refetchSources([B_ONLY], mid, deps);
     expect(cache.sources[B.key]?.refetch).toEqual({
       startedAt: FIRST,
+      stream: "issues",
       next: "38",
       seenIds: ["b1", "b2"],
     });
@@ -187,7 +190,12 @@ describe("refetchSources(FR-006、FR-017)", () => {
 
   it("続きの途中で更新しても、更新だけが行われ、続きの位置は変わらない", async () => {
     const mid = cacheOf();
-    const progress = { startedAt: FIRST, next: "19", seenIds: ["b1"] };
+    const progress: RefetchProgress = {
+      startedAt: FIRST,
+      stream: "issues",
+      next: "19",
+      seenIds: ["b1"],
+    };
     mid.sources[B.key] = { fetchedAt: OLD, complete: false, tasks: [], refetch: progress };
     const { cache } = await refreshSources([B], mid, {
       lookupToken: () => ({ kind: "token", token: SECRET }),
@@ -195,6 +203,84 @@ describe("refetchSources(FR-006、FR-017)", () => {
       fetchSource: () => Promise.resolve(done([task("b9", "github")])),
     });
     expect(cache.sources[B.key]?.refetch).toEqual(progress);
+  });
+});
+
+describe("GitLab の続き(stream、FR-006)", () => {
+  const mr = (id: string): Task => ({ ...task(id, "gitlab"), kind: "merge_request" });
+
+  it("マージリクエストの途中で止まったら、続きに stream と next を保存する", async () => {
+    const { deps } = depsOf(() => ({
+      tasks: [task("c1", "gitlab"), mr("c!1")],
+      complete: false,
+      next: "3",
+      stream: "merge_requests",
+    }));
+    const { cache, outcomes } = await refetchSources([C_ONLY], cacheOf(), deps);
+    expect(cache.sources[C.key]?.refetch).toEqual({
+      startedAt: NOW.toISOString(),
+      stream: "merge_requests",
+      next: "3",
+      seenIds: ["c1", "c!1"],
+    });
+    expect(outcomes[0]?.result).toBe("incomplete");
+  });
+
+  it("2回目は保存した stream と next から続け、同じタスクを取り直さずに最後まで取る", async () => {
+    const mid = cacheOf();
+    mid.sources[C.key] = {
+      fetchedAt: OLD,
+      complete: false,
+      tasks: [task("c1", "gitlab"), mr("c!1"), mr("c!gone")],
+      refetch: { startedAt: FIRST, stream: "merge_requests", next: "3", seenIds: ["c1", "c!1"] },
+    };
+    const { deps, calls } = depsOf(() => done([mr("c!2")]));
+    const { cache } = await refetchSources([C_ONLY], mid, deps);
+    expect(calls[0]?.options).toEqual({
+      since: null,
+      refetch: { resume: "3", stream: "merge_requests" },
+    });
+    // 元で消えた c!gone だけが外れる。1回目に取った c1 と c!1 は残る
+    expect(cache.sources[C.key]).toEqual({
+      fetchedAt: FIRST,
+      complete: true,
+      tasks: [task("c1", "gitlab"), mr("c!1"), mr("c!2")],
+      refetch: null,
+    });
+  });
+
+  it("課題だけで上限に届いたら、続きはマージリクエストの先頭になる", async () => {
+    const { deps } = depsOf(() => ({
+      tasks: [task("c1", "gitlab")],
+      complete: false,
+      next: "1",
+      stream: "merge_requests",
+    }));
+    const { cache } = await refetchSources([C_ONLY], cacheOf(), deps);
+    expect(cache.sources[C.key]?.refetch?.stream).toBe("merge_requests");
+    expect(cache.sources[C.key]?.refetch?.next).toBe("1");
+  });
+
+  it("失敗した回は、保存済みのタスクと続きを前回のまま残す", async () => {
+    const mid = cacheOf();
+    const entry = {
+      fetchedAt: OLD,
+      complete: false,
+      tasks: [task("c1", "gitlab"), mr("c!1")],
+      refetch: {
+        startedAt: FIRST,
+        stream: "merge_requests" as const,
+        next: "3",
+        seenIds: ["c1", "c!1"],
+      },
+    };
+    mid.sources[C.key] = entry;
+    const { deps } = depsOf(() => {
+      throw new SourceFailure(createSourceError("http", "g/c", 500));
+    });
+    const { cache, outcomes } = await refetchSources([C_ONLY], mid, deps);
+    expect(cache.sources[C.key]).toEqual(entry);
+    expect(outcomes[0]?.result).toBe("failed");
   });
 });
 

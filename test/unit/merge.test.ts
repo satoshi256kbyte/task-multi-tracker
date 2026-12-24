@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { mergeDiff, mergeAcrossSources } from "../../src/core/merge";
+import type { Task } from "../../src/core/types";
+
+function pull(over: Partial<Task> = {}): Task {
+  return {
+    id: "github:github.com/org/repo#9",
+    kind: "pull_request",
+    service: "github",
+    title: "PR",
+    status: "open",
+    closed: false,
+    assignee: null,
+    start: null,
+    due: null,
+    url: "https://github.com/org/repo/pull/9",
+    updatedAt: "2026-12-01T00:00:00Z",
+    ...over,
+  };
+}
+
+describe("同じ PR が2つの取得元から来たとき(FR-004、FR-013)", () => {
+  it("1つにまとめ、updatedAt が新しい方を残す", () => {
+    const fromRepo = pull({ updatedAt: "2026-12-01T00:00:00Z", status: "open" });
+    const fromProjects = pull({
+      updatedAt: "2026-12-02T00:00:00Z",
+      status: "merged",
+      closed: true,
+      url: "https://github.com/org/repo/pull/9?from=projects",
+    });
+    const merged = mergeDiff([], [fromProjects, fromRepo]);
+    expect(merged).toEqual([fromProjects]);
+    expect(mergeDiff([], [fromRepo, fromProjects])).toEqual([fromProjects]);
+  });
+
+  it("種類は残った方のものを持ち、課題と PR の id は重ならない", () => {
+    const issue = pull({ id: "github:github.com/org/repo#1", kind: "issue" });
+    const merged = mergeDiff([issue], [pull()]);
+    expect(merged.map((t) => t.kind).sort()).toEqual(["issue", "pull_request"]);
+  });
+
+  it("GitLab は課題(#)とマージリクエスト(!)で別の id になる", () => {
+    const issue = pull({ id: "gitlab:gitlab.com/g/p#3", kind: "issue", service: "gitlab" });
+    const mr = pull({ id: "gitlab:gitlab.com/g/p!3", kind: "merge_request", service: "gitlab" });
+    expect(mergeDiff([issue], [mr])).toHaveLength(2);
+  });
+});
+
+describe("案件の中で取得元をまたいで重なったとき", () => {
+  const view = (sourceKey: string, over: Partial<Task> = {}) => ({ ...pull(over), sourceKey });
+
+  it("1つにまとめ、取得元は updatedAt が新しい方になる", () => {
+    const repo = view("github:github.com/org/repo", { updatedAt: "2026-12-01T00:00:00Z" });
+    const projects = view("github:github.com/orgs/org/projects/1", {
+      updatedAt: "2026-12-03T00:00:00Z",
+    });
+    expect(mergeAcrossSources([repo, projects])).toEqual([projects]);
+    expect(mergeAcrossSources([projects, repo])).toEqual([projects]);
+  });
+
+  it("同じ時刻なら、後に来た方", () => {
+    const a = view("a");
+    const b = view("b");
+    expect(mergeAcrossSources([a, b])).toEqual([b]);
+  });
+
+  it("id が違うものは、すべて残して順番も変えない", () => {
+    const a = view("a", { id: "x#1" });
+    const b = view("a", { id: "x#2" });
+    expect(mergeAcrossSources([a, b])).toEqual([a, b]);
+  });
+});

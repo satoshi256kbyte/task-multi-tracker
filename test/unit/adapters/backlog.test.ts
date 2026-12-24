@@ -59,6 +59,7 @@ describe("Backlog の呼び方(docs/外部API.md)", () => {
     const { tasks } = await fetchBacklog(source, KEY, { since: null });
     expect(tasks[0]).toEqual({
       id: "backlog:example.backlog.com/PROJ_A-1",
+      kind: "issue",
       service: "backlog",
       title: "課題 1",
       status: "未対応",

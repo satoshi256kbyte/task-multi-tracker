@@ -1,7 +1,7 @@
 // GitHub Projects(docs/外部API.md「GitHub Projects の URL のとき」)。GraphQL の query だけを送る(constitution II)。
 import type { ResolvedSource } from "../config/settings";
 import { createSourceError, SourceFailure } from "../core/errors";
-import { normalizeTask } from "../core/normalize";
+import { normalizePullStatus, normalizeTask } from "../core/normalize";
 import type { Task } from "../core/types";
 import { githubHeaders } from "./github";
 import { collectPages, requestJson, type HttpContext } from "./http";
@@ -27,6 +27,11 @@ function query(root: "organization" | "user"): string {
               assignees(first: 1) { nodes { login } }
               repository { nameWithOwner }
             }
+            ... on PullRequest {
+              number title state isDraft url updatedAt
+              assignees(first: 1) { nodes { login } }
+              repository { nameWithOwner }
+            }
           }
           startV: fieldValueByName(name: $start) { ... on ProjectV2ItemFieldDateValue { date } }
           dueV: fieldValueByName(name: $due) { ... on ProjectV2ItemFieldDateValue { date } }
@@ -40,7 +45,10 @@ function query(root: "organization" | "user"): string {
 function toTask(raw: unknown, host: string): Task | null {
   if (!isRecord(raw) || !isRecord(raw["content"])) return null;
   const content = raw["content"];
-  if (content["__typename"] !== "Issue") return null;
+  const typename = content["__typename"];
+  // 下書き(DraftIssue)は除く
+  if (typename !== "Issue" && typename !== "PullRequest") return null;
+  const isPull = typename === "PullRequest";
   const number = content["number"];
   const title = text(content["title"]);
   const state = text(content["state"]);
@@ -50,12 +58,17 @@ function toTask(raw: unknown, host: string): Task | null {
   if (typeof number !== "number" || title === null || state === null) return null;
   if (url === null || updatedAt === null || repo === null) return null;
   const assignees = isRecord(content["assignees"]) ? content["assignees"]["nodes"] : undefined;
+  // プルリクエストは日付を使わず、状態はリポジトリの取得元と同じ値に写す(FR-004、FR-005)
+  const { status, closed } = isPull
+    ? normalizePullStatus({ state, merged: false, draft: content["isDraft"] === true })
+    : { status: state.toLowerCase(), closed: state === "CLOSED" };
   return normalizeTask({
     id: `github:${host}/${repo}#${String(number)}`,
+    kind: isPull ? "pull_request" : "issue",
     service: "github",
     title,
-    status: state.toLowerCase(),
-    closed: state === "CLOSED",
+    status,
+    closed,
     assignee: Array.isArray(assignees) ? textAt(assignees[0], "login") : null,
     start: textAt(raw, "startV", "date"),
     due: textAt(raw, "dueV", "date"),

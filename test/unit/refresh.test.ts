@@ -25,6 +25,7 @@ const C = source("gitlab", "gitlab:h.example/g/c", "g/c");
 function task(id: string, service: Service, over: Partial<Task> = {}): Task {
   return {
     id,
+    kind: "issue",
     service,
     title: `題名 ${id}`,
     status: "open",
@@ -43,7 +44,7 @@ const OLD = "2026-12-01T00:00:00.000Z";
 
 function cacheOf(): CacheFile {
   return {
-    version: 1,
+    version: 2,
     sources: {
       [A.key]: { fetchedAt: OLD, complete: true, tasks: [task("a1", "backlog")], refetch: null },
       [B.key]: {
@@ -121,7 +122,7 @@ describe("refreshSources(FR-004、FR-005)", () => {
 
   it("一度も取っていない取得元は since なしで全件を取り、項目を作る", async () => {
     const { deps, calls } = depsOf(() => done([task("a1", "backlog")]));
-    const { cache } = await refreshSources([A], { version: 1, sources: {} }, deps);
+    const { cache } = await refreshSources([A], { version: 2, sources: {} }, deps);
     expect(calls[0]?.since).toBeNull();
     expect(cache.sources[A.key]).toMatchObject({ fetchedAt: NOW.toISOString(), complete: true });
   });
@@ -207,9 +208,9 @@ describe("取りきれなかった更新(FR-016、R-03)", () => {
   it("全部取り直しの続きを変えない", async () => {
     const entry = cacheOf().sources[B.key];
     if (entry === undefined) throw new Error("fixture");
-    const progress = { startedAt: OLD, next: "3", seenIds: ["b1"] };
+    const progress = { startedAt: OLD, stream: "issues" as const, next: "3", seenIds: ["b1"] };
     const withRefetch: CacheFile = {
-      version: 1,
+      version: 2,
       sources: { [B.key]: { ...entry, refetch: progress } },
     };
     const { deps } = depsOf(() => done([task("b1", "github")]));
@@ -219,7 +220,7 @@ describe("取りきれなかった更新(FR-016、R-03)", () => {
 
   it("一度も取っていない取得元が取りきれなくても、取れた分が入り、時刻は未取得のまま", async () => {
     const { deps } = depsOf(() => ({ tasks: [task("a1", "backlog")], complete: false, next: "1" }));
-    const { cache } = await refreshSources([A], { version: 1, sources: {} }, deps);
+    const { cache } = await refreshSources([A], { version: 2, sources: {} }, deps);
     expect(cache.sources[A.key]?.tasks).toHaveLength(1);
     expect(cache.sources[A.key]?.complete).toBe(false);
     const { deps: again, calls } = depsOf(() => done([]));

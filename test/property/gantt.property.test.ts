@@ -1,6 +1,6 @@
 import { test } from "@fast-check/vitest";
 import { expect } from "vitest";
-import { ganttLayout } from "../../src/core/gantt";
+import { ganttLayout, ganttTasks, requestCount } from "../../src/core/gantt";
 import { uniqueTasksArb } from "../helpers/arbitraries";
 
 test.prop([uniqueTasksArb])("棒の左端と幅は、0〜100% の中に収まる", (tasks) => {
@@ -30,3 +30,14 @@ test.prop([uniqueTasksArb])("始まる日が期限より後なら、期限の1�
   );
   expect(ganttLayout(tasks).rows).toEqual(ganttLayout(flipped).rows);
 });
+
+test.prop([uniqueTasksArb])(
+  "ガントに出るのは課題だけで、案内の数は PR と MR の数に一致する",
+  (tasks) => {
+    const issues = ganttTasks(tasks);
+    expect(issues.every((t) => t.kind === "issue")).toBe(true);
+    expect(issues).toHaveLength(tasks.filter((t) => t.kind === "issue").length);
+    expect(requestCount(tasks)).toBe(tasks.filter((t) => t.kind !== "issue").length);
+    expect(issues.length + requestCount(tasks)).toBe(tasks.length);
+  },
+);

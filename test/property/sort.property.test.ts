@@ -41,3 +41,26 @@ test.prop([uniqueTasksArb])("並べ替えで、タスクは増えも減りもし
   expect(sortTasks(tasks)).toHaveLength(tasks.length);
   expect(new Set(sortTasks(tasks).map((t) => t.id))).toEqual(new Set(tasks.map((t) => t.id)));
 });
+
+const mixedArb = uniqueTasksArb.chain((tasks) =>
+  fc
+    .array(fc.constantFrom("open", "draft", "opened", "closed", "merged", "不明"), {
+      minLength: tasks.length,
+      maxLength: tasks.length,
+    })
+    .map((statuses) =>
+      tasks.map((t, i) => ({ ...t, status: statuses[i] ?? "open", closed: false })),
+    ),
+);
+
+test.prop([mixedArb])(
+  "3種類を混ぜても、完了、閉じた、マージ済みは、期限の有無にかかわらず未完了より後ろ(FR-009)",
+  (tasks) => {
+    const done = (t: { status: string }) => t.status === "closed" || t.status === "merged";
+    const sorted = sortTasks(tasks);
+    const firstDone = sorted.findIndex(done);
+    if (firstDone >= 0) {
+      expect(sorted.slice(firstDone).every(done)).toBe(true);
+    }
+  },
+);

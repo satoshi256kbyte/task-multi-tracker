@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { startFakeApi } from "../../fake-api/server";
+import {
+  githubIssue,
+  githubPullRequest,
+  gitlabIssue,
+  gitlabMergeRequest,
+  startFakeApi,
+} from "../../fake-api/server";
 import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
 import { PROJECT_A_TITLES, projectATaskCount, readCache } from "../support/fixture";
@@ -37,5 +43,54 @@ describe("switch-task-view/hide-a-service", () => {
 
     assert.equal(projectATaskCount(await readCache()), saved);
     assert.equal(api.requests.length, 0);
+  });
+});
+
+describe("switch-task-view/hide-a-service(ガントの案内)", () => {
+  let api: FakeApi;
+  before(async () => {
+    api = await startFakeApi(Object.values(FAKE_API_PORTS), (request) => {
+      if (request.url.startsWith("/api/v3/repos/org/l-repo/issues")) {
+        return {
+          status: 200,
+          body: [
+            githubIssue("org/l-repo", 1, "L 課題"),
+            githubPullRequest("org/l-repo", 2, "L PR 下書き", { draft: true }),
+            githubPullRequest("org/l-repo", 3, "L PR 閉じた", { state: "closed" }),
+          ],
+        };
+      }
+      if (request.url.startsWith("/api/v4/projects/group%2Fl-lab/issues")) {
+        return { status: 200, body: [gitlabIssue("group/l-lab", 1, "L GitLab 課題")] };
+      }
+      if (request.url.startsWith("/api/v4/projects/group%2Fl-lab/merge_requests")) {
+        return { status: 200, body: [gitlabMergeRequest("group/l-lab", 2, "L MR")] };
+      }
+      return undefined;
+    });
+  });
+  after(async () => {
+    await api.close();
+  });
+
+  it("ガントに PR と MR は出ず、案内の数は見せているサービスの数。印を外すと数が減る(FR-010)", async () => {
+    await selectRow("案件L");
+    const board = await enterBoard("案件L");
+    await board.click("button.refresh");
+    await board.waitUntil(
+      async () => (await board.titles()).length === 5,
+      "更新の結果が画面に出ませんでした",
+    );
+    await board.click("button.view-gantt");
+    assert.deepEqual((await board.text(".gantt-row .gantt-title")).split("\n").sort(), [
+      "L GitLab 課題",
+      "L 課題",
+    ]);
+    assert.equal(await board.text(".gantt-requests"), "PR と MR は一覧に出ています(3件)");
+
+    // 印は GitHub、GitLab の順。GitHub を外すと、残る MR の1件
+    await board.click(".service-marks input[type=checkbox]", 0);
+    assert.equal(await board.text(".gantt-requests"), "PR と MR は一覧に出ています(1件)");
+    await board.close();
   });
 });

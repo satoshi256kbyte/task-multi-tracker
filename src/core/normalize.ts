@@ -1,9 +1,10 @@
 // 3サービスの課題を、共通の Task にそろえる(docs/データ構造.md「共通のタスク」)。
-import type { Service, Task } from "./types";
+import type { Service, Task, TaskKind } from "./types";
 
 /** アダプターが元の API の値から取り出した、そろえる前の課題 */
 export interface RawTask {
   id: string;
+  kind: TaskKind;
   service: Service;
   title: string;
   status: string;
@@ -36,14 +37,38 @@ export function normalizeTask(raw: RawTask): Task | null {
   if (!raw.url.startsWith("https://")) return null;
   return {
     id: raw.id,
+    kind: raw.kind,
     service: raw.service,
     title: raw.title,
     status: raw.status,
     closed: raw.closed,
     assignee: raw.assignee,
-    start: toDate(raw.start),
-    due: toDate(raw.due),
+    // プルリクエストとマージリクエストの開始日と期限は、いつも空(FR-007)
+    start: raw.kind === "issue" ? toDate(raw.start) : null,
+    due: raw.kind === "issue" ? toDate(raw.due) : null,
     url: raw.url,
     updatedAt: raw.updatedAt,
   };
+}
+
+/** 元のサービスの、プルリクエストかマージリクエストの状態 */
+export interface PullState {
+  /** `open`、`OPEN`、`opened`、`closed`、`CLOSED`、`locked`、`merged`、`MERGED` など */
+  state: string;
+  /** GitHub の `merged_at` がある */
+  merged: boolean;
+  draft: boolean;
+}
+
+/** FR-005 の表。GitHub と GitLab で同じ規則。既知でない値は固定の「不明」にして、完了にしない */
+export function normalizePullStatus(input: PullState): { status: string; closed: boolean } {
+  const state = input.state.toLowerCase();
+  if (input.merged || state === "merged") return { status: "merged", closed: true };
+  if (state === "closed") return { status: "closed", closed: true };
+  if (state === "locked") return { status: "locked", closed: false };
+  if (state === "open" || state === "opened") {
+    if (input.draft) return { status: "draft", closed: false };
+    return { status: state, closed: false };
+  }
+  return { status: "不明", closed: false };
 }

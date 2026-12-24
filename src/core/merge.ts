@@ -46,3 +46,20 @@ export function mergeFull(
   if (!finished) return { tasks: merged, seenIds: [...seen] };
   return { tasks: merged.filter((task) => seen.has(task.id)), seenIds: [] };
 }
+
+/**
+ * 案件の中で、同じ id のタスクが複数の取得元から来たときの統合(FR-004、FR-013)。
+ * 1つにまとめ、取得元は updatedAt が新しい方。同じなら後に来た方。順番は最初に出た位置のまま
+ */
+export function mergeAcrossSources<T extends Pick<Task, "id" | "updatedAt">>(
+  items: readonly T[],
+): T[] {
+  const latest = new Map<string, T>();
+  for (const item of items) {
+    const current = latest.get(item.id);
+    if (current === undefined || Date.parse(item.updatedAt) >= Date.parse(current.updatedAt)) {
+      latest.set(item.id, item);
+    }
+  }
+  return [...latest.values()];
+}

@@ -63,3 +63,13 @@ export function ganttLayout(tasks: readonly Pick<Task, "start" | "due">[]): Gant
     ),
   };
 }
+
+/** ガントに棒を出すのは課題だけ。PR と MR は一覧にだけ出す(FR-010) */
+export function ganttTasks<T extends Pick<Task, "kind">>(tasks: readonly T[]): T[] {
+  return tasks.filter((t) => t.kind === "issue");
+}
+
+/** ガントに出さない PR と MR の数。マージ済みと閉じたものも含む(FR-010) */
+export function requestCount(tasks: readonly Pick<Task, "kind">[]): number {
+  return tasks.length - ganttTasks(tasks).length;
+}

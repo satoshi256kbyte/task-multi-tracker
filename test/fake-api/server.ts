@@ -100,3 +100,95 @@ export function githubIssue(repo: string, number: number, title: string) {
     updated_at: "2026-12-20T00:00:00Z",
   };
 }
+
+const FAKE_UPDATED = "2026-12-20T00:00:00Z";
+
+/** GitHub の課題 API が返す、プルリクエストの1件(`pull_request` 付きの課題)。`mergedAt` があればマージ済み */
+export function githubPullRequest(
+  repo: string,
+  number: number,
+  title: string,
+  options: { state?: "open" | "closed"; draft?: boolean; mergedAt?: string | null } = {},
+) {
+  return {
+    ...githubIssue(repo, number, title),
+    state: options.state ?? "open",
+    draft: options.draft ?? false,
+    pull_request: { merged_at: options.mergedAt ?? null },
+    updated_at: FAKE_UPDATED,
+  };
+}
+
+/** 期限つきのマイルストーンがある GitHub の課題 */
+export function githubIssueWithMilestone(
+  repo: string,
+  number: number,
+  title: string,
+  dueOn: string,
+) {
+  return { ...githubIssue(repo, number, title), milestone: { due_on: dueOn } };
+}
+
+/** GitLab の課題 API の返事の1件 */
+export function gitlabIssue(
+  path: string,
+  iid: number,
+  title: string,
+  dueDate: string | null = null,
+) {
+  return {
+    iid,
+    title,
+    state: "opened",
+    assignee: null,
+    due_date: dueDate,
+    web_url: `https://gitlab.example/${path}/-/issues/${String(iid)}`,
+    updated_at: FAKE_UPDATED,
+  };
+}
+
+/** GitLab のマージリクエスト API の返事の1件。`state` は `opened`、`closed`、`locked`、`merged` */
+export function gitlabMergeRequest(
+  path: string,
+  iid: number,
+  title: string,
+  options: { state?: "opened" | "closed" | "locked" | "merged"; draft?: boolean } = {},
+) {
+  return {
+    iid,
+    title,
+    state: options.state ?? "opened",
+    draft: options.draft ?? false,
+    assignee: null,
+    web_url: `https://gitlab.example/${path}/-/merge_requests/${String(iid)}`,
+    updated_at: FAKE_UPDATED,
+  };
+}
+
+/** GitHub Projects(GraphQL)の項目の1件。`PullRequest`、`DraftIssue`、`Issue` を作れる */
+export function githubProjectsItem(
+  repo: string,
+  number: number,
+  title: string,
+  content:
+    | { type: "PullRequest"; state: "OPEN" | "CLOSED" | "MERGED"; isDraft?: boolean }
+    | { type: "DraftIssue" }
+    | { type: "Issue"; state: "OPEN" | "CLOSED" },
+) {
+  if (content.type === "DraftIssue") {
+    return { content: { __typename: "DraftIssue", title, updatedAt: FAKE_UPDATED } };
+  }
+  const segment = content.type === "PullRequest" ? "pull" : "issues";
+  return {
+    content: {
+      __typename: content.type,
+      number,
+      title,
+      state: content.state,
+      ...(content.type === "PullRequest" ? { isDraft: content.isDraft ?? false } : {}),
+      url: `https://github.com/${repo}/${segment}/${String(number)}`,
+      updatedAt: FAKE_UPDATED,
+      repository: { nameWithOwner: repo },
+    },
+  };
+}

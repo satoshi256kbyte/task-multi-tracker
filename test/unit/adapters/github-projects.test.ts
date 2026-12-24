@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { fetchGithubProjects } from "../../../src/adapters/github-projects";
+import type { Task } from "../../../src/core/types";
 import { failureOf, makeSource, useMsw } from "../../helpers/msw";
 
 const server = useMsw();
@@ -88,7 +89,7 @@ describe("GitHub Projects の呼び方(docs/外部API.md)", () => {
     });
   });
 
-  it("課題だけをタスクにする。プルリクエストと下書きは除き、日付は Projects の値", async () => {
+  it("課題をタスクにする。下書きは除き、日付は Projects の値", async () => {
     const closed = {
       content: {
         __typename: "Issue",
@@ -107,13 +108,7 @@ describe("GitHub Projects の呼び方(docs/外部API.md)", () => {
       http.post(GRAPHQL, () =>
         reply(
           "organization",
-          [
-            node(1),
-            node(2, { content: { __typename: "PullRequest", number: 2 } }),
-            node(3, { content: { __typename: "DraftIssue", title: "d" } }),
-            closed,
-            "x",
-          ],
+          [node(1), node(3, { content: { __typename: "DraftIssue", title: "d" } }), closed, "x"],
           null,
         ),
       ),
@@ -122,6 +117,7 @@ describe("GitHub Projects の呼び方(docs/外部API.md)", () => {
     expect(tasks).toHaveLength(2);
     expect(tasks[0]).toEqual({
       id: "github:github.com/acme/app#1",
+      kind: "issue",
       service: "github",
       title: "課題 1",
       status: "open",
@@ -207,5 +203,103 @@ describe("GitHub Projects の全部取り直し(docs/外部API.md)", () => {
     expect(cursors[0]).toBe("saved");
     expect(result.complete).toBe(false);
     expect(result.next).toBe("c20");
+  });
+});
+
+function pull(n: number, state: string, isDraft: boolean, repo = "acme/app") {
+  return {
+    content: {
+      __typename: "PullRequest",
+      number: n,
+      title: `PR ${String(n)}`,
+      state,
+      isDraft,
+      url: `https://github.com/${repo}/pull/${String(n)}`,
+      updatedAt: "2026-12-10T05:00:00Z",
+      assignees: { nodes: [{ login: "taro" }] },
+      repository: { nameWithOwner: repo },
+    },
+    startV: { date: "2026-12-01" },
+    dueV: { date: "2026-12-20" },
+  };
+}
+
+describe("GitHub Projects のプルリクエスト(FR-004、FR-005)", () => {
+  it("PullRequest を出し、DraftIssue を除く。日付は使わない", async () => {
+    server.use(
+      http.post(GRAPHQL, () =>
+        reply(
+          "organization",
+          [pull(2, "OPEN", false), node(3, { content: { __typename: "DraftIssue", title: "d" } })],
+          null,
+        ),
+      ),
+    );
+    const { tasks } = await fetchGithubProjects(org, TOKEN, { since: null });
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({
+      id: "github:github.com/acme/app#2",
+      kind: "pull_request",
+      service: "github",
+      title: "PR 2",
+      status: "open",
+      closed: false,
+      start: null,
+      due: null,
+      url: "https://github.com/acme/app/pull/2",
+    });
+  });
+
+  it.each([
+    ["OPEN", false, "open", false],
+    ["OPEN", true, "draft", false],
+    ["CLOSED", false, "closed", true],
+    ["CLOSED", true, "closed", true],
+    ["MERGED", false, "merged", true],
+    ["MERGED", true, "merged", true],
+    ["WEIRD", false, "不明", false],
+  ] as const)("%s(isDraft=%s)は %s、closed=%s", async (state, isDraft, status, closed) => {
+    server.use(http.post(GRAPHQL, () => reply("organization", [pull(5, state, isDraft)], null)));
+    const { tasks } = await fetchGithubProjects(org, TOKEN, { since: null });
+    expect(tasks[0]).toMatchObject({ kind: "pull_request", status, closed });
+  });
+
+  it("リポジトリの取得元と同じ id と状態になる", async () => {
+    server.use(http.post(GRAPHQL, () => reply("organization", [pull(9, "MERGED", false)], null)));
+    const { tasks } = await fetchGithubProjects(org, TOKEN, { since: null });
+    server.use(
+      http.get("https://api.github.com/repos/acme/app/issues", () =>
+        HttpResponse.json([
+          {
+            number: 9,
+            title: "PR 9",
+            state: "closed",
+            pull_request: { merged_at: "2026-12-09T00:00:00Z" },
+            html_url: "https://github.com/acme/app/pull/9",
+            updated_at: "2026-12-10T05:00:00Z",
+          },
+        ]),
+      ),
+    );
+    const { fetchGithub } = await import("../../../src/adapters/github");
+    const repo = await fetchGithub(makeSource("github", "https://github.com/acme/app"), TOKEN, {
+      since: null,
+    });
+    const pick = (t?: Task) =>
+      t && { id: t.id, kind: t.kind, status: t.status, closed: t.closed, url: t.url };
+    expect(pick(tasks[0])).toEqual(pick(repo.tasks[0]));
+  });
+
+  it("query に PullRequest の項目を含み、mutation を含まない", async () => {
+    const bodies: Body[] = [];
+    server.use(
+      http.post(GRAPHQL, async ({ request }) => {
+        bodies.push((await request.json()) as Body);
+        return reply("organization", [], null);
+      }),
+    );
+    await fetchGithubProjects(org, TOKEN, { since: null });
+    expect(bodies[0]?.query).toContain("... on PullRequest");
+    expect(bodies[0]?.query).not.toMatch(/mutation/i);
   });
 });

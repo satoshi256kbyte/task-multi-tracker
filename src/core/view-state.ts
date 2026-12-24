@@ -1,7 +1,7 @@
 // 課題の画面に見せる内容を決める。保存した内容(控え)だけから作り、通信はしない(FR-003)。
 import type { SourceErrorKind } from "./errors";
 import type { SourceStatus, StateMessage, TaskView, ViewScope } from "./messages";
-import { fetchedAtOf } from "./merge";
+import { fetchedAtOf, mergeAcrossSources } from "./merge";
 import { sortTasks } from "./sort";
 import type { CacheFile, Service, Task } from "./types";
 
@@ -46,6 +46,7 @@ const SERVICE_ORDER: readonly Service[] = ["backlog", "github", "gitlab"];
 function toView(task: Task, source: SourceInfo): TaskView {
   return {
     id: task.id,
+    kind: task.kind,
     service: task.service,
     title: task.title,
     status: task.status,
@@ -93,7 +94,7 @@ export function buildState(
     type: "state",
     projectName,
     scope,
-    tasks: sortTasks(views),
+    tasks: sortTasks(mergeAcrossSources(views)),
     sources: statuses,
     refreshing,
   };

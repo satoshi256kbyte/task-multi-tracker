@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
-import { githubIssue, startFakeApi } from "../../fake-api/server";
+import { githubIssue, gitlabIssue, gitlabMergeRequest, startFakeApi } from "../../fake-api/server";
 import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
 import { enterBoard, runRefetchAll, selectRow } from "../support/ui";
 
 const J_ISSUES = "/api/v3/repos/org/j-repo/issues";
 const LAST_PAGE = 21;
+const N_ISSUES = "/api/v4/projects/group%2Fn-lab/issues";
+const N_MRS = "/api/v4/projects/group%2Fn-lab/merge_requests";
+// 課題はちょうど20ページで終わる(1ページ100件。最後のページだけ少ない)。上限は合計で数えるので、マージリクエストは2回目に取る
+const N_ISSUE_PAGES = 20;
 
 describe("refetch-all-tasks/refetch-in-several-rounds", () => {
   let api: FakeApi;
@@ -24,6 +28,19 @@ describe("refetch-all-tasks/refetch-in-several-rounds", () => {
                 }
               : {},
         };
+      }
+      if (request.url.startsWith(N_ISSUES)) {
+        const page = Number(new URL(`http://x${request.url}`).searchParams.get("page") ?? "1");
+        const count = page < N_ISSUE_PAGES ? 100 : 3;
+        return {
+          status: 200,
+          body: Array.from({ length: count }, (_, i) =>
+            gitlabIssue("group/n-lab", page * 1000 + i, `N 課題 ${String(page)}-${String(i)}`),
+          ),
+        };
+      }
+      if (request.url.startsWith(N_MRS)) {
+        return { status: 200, body: [gitlabMergeRequest("group/n-lab", 1, "N 新しい MR")] };
       }
       return undefined;
     });
@@ -67,6 +84,43 @@ describe("refetch-all-tasks/refetch-in-several-rounds", () => {
     assert.ok(!(await again.titles()).includes("J 元で消えた課題"));
     assert.equal((await again.titles()).length, 21);
     assert.deepEqual(pagesOf().slice(20), [20, 21]);
+    await again.close();
+  });
+
+  const pagesIn = (path: string): number[] =>
+    api.requests
+      .filter((r) => r.url.startsWith(path))
+      .map((r) => Number(new URL(`http://x${r.url}`).searchParams.get("page")));
+
+  it("GitLab は課題を取り終えたところで止まり、2回目はマージリクエストの途中から続く(FR-006)", async () => {
+    await selectRow("案件N");
+    const first = await enterBoard("案件N");
+    await first.close();
+
+    await runRefetchAll();
+    const board = await enterBoard("案件N");
+    await board.waitUntil(
+      async () => board.has(".incomplete"),
+      "1回目の結果が画面に出ませんでした",
+    );
+    // 課題で20ページに届いたので、マージリクエストはまだ取らず、前回の分が残る
+    assert.ok((await board.text(".incomplete")).includes("全部取り直す"));
+    assert.equal(pagesIn(N_ISSUES).length, N_ISSUE_PAGES);
+    assert.equal(pagesIn(N_MRS).length, 0);
+    assert.ok((await board.titles()).includes("N 元で消えた MR"));
+    await board.close();
+
+    // 2回目は課題を取り直さず、マージリクエストの最初のページから取る
+    await runRefetchAll();
+    const again = await enterBoard("案件N");
+    await again.waitUntil(
+      async () => (await again.titles()).includes("N 新しい MR"),
+      "2回目の結果が画面に出ませんでした",
+    );
+    assert.equal(pagesIn(N_ISSUES).length, N_ISSUE_PAGES);
+    assert.deepEqual(pagesIn(N_MRS), [1]);
+    assert.ok(!(await again.titles()).includes("N 元で消えた MR"));
+    assert.equal(await again.has(".incomplete"), false);
     await again.close();
   });
 });

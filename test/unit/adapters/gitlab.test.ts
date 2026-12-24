@@ -1,9 +1,13 @@
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { fetchGitlab } from "../../../src/adapters/gitlab";
 import { failureOf, makeSource, useMsw } from "../../helpers/msw";
 
 const server = useMsw();
+const MR_URL = "https://gitlab.com/api/v4/projects/group%2Fsub%2Fproject/merge_requests";
+beforeEach(() => {
+  server.use(http.get(MR_URL, () => HttpResponse.json([])));
+});
 const source = makeSource("gitlab", "https://gitlab.com/group/sub/project");
 const TOKEN = "gitlab-test-token";
 const BASE = "https://gitlab.com/api/v4/projects/group%2Fsub%2Fproject/issues";
@@ -52,6 +56,7 @@ describe("GitLab の呼び方(docs/外部API.md)", () => {
     const { tasks } = await fetchGitlab(source, TOKEN, { since: null });
     expect(tasks[0]).toEqual({
       id: "gitlab:gitlab.com/group/sub/project#1",
+      kind: "issue",
       service: "gitlab",
       title: "課題 1",
       status: "opened",
@@ -165,5 +170,200 @@ describe("GitLab の全部取り直し(docs/外部API.md「全部取り直すと
     const rest = await fetchGitlab(source, TOKEN, { since: null, refetch: { resume: "20" } });
     expect(pages).toEqual(["20"]);
     expect(rest.complete).toBe(true);
+  });
+});
+
+const MRS = "https://gitlab.com/api/v4/projects/group%2Fsub%2Fproject/merge_requests";
+
+function mr(iid: number, over: Record<string, unknown> = {}) {
+  return {
+    iid,
+    title: `MR ${String(iid)}`,
+    state: "opened",
+    draft: false,
+    assignee: { username: "hanako" },
+    due_date: "2026-12-20",
+    web_url: `https://gitlab.com/group/sub/project/-/merge_requests/${String(iid)}`,
+    updated_at: "2026-12-10T05:00:00Z",
+    ...over,
+  };
+}
+
+describe("GitLab のマージリクエスト(FR-002、FR-003、FR-005、FR-006、FR-014)", () => {
+  it("課題を取り終えてから、state=all でマージリクエストを取る", async () => {
+    const order: string[] = [];
+    let mrQuery: URL | undefined;
+    server.use(
+      http.get(BASE, () => {
+        order.push("issues");
+        return HttpResponse.json([issue(1)]);
+      }),
+      http.get(MRS, ({ request }) => {
+        order.push("mrs");
+        mrQuery = new URL(request.url);
+        return HttpResponse.json([mr(2)]);
+      }),
+    );
+    const result = await fetchGitlab(source, TOKEN, { since: "2026-12-05T00:00:00Z" });
+    expect(order).toEqual(["issues", "mrs"]);
+    expect(mrQuery?.searchParams.get("state")).toBe("all");
+    expect(mrQuery?.searchParams.get("per_page")).toBe("100");
+    expect(mrQuery?.searchParams.get("updated_after")).toBe("2026-12-05T00:00:00Z");
+    expect(result.tasks.map((t) => t.kind)).toEqual(["issue", "merge_request"]);
+    expect(result.complete).toBe(true);
+  });
+
+  it("マージリクエストの id は ! で見分け、start と due は null", async () => {
+    server.use(
+      http.get(BASE, () => HttpResponse.json([])),
+      http.get(MRS, () => HttpResponse.json([mr(2)])),
+    );
+    const { tasks } = await fetchGitlab(source, TOKEN, { since: null });
+    expect(tasks[0]).toEqual({
+      id: "gitlab:gitlab.com/group/sub/project!2",
+      kind: "merge_request",
+      service: "gitlab",
+      title: "MR 2",
+      status: "opened",
+      closed: false,
+      assignee: "hanako",
+      start: null,
+      due: null,
+      url: "https://gitlab.com/group/sub/project/-/merge_requests/2",
+      updatedAt: "2026-12-10T05:00:00Z",
+    });
+  });
+
+  it.each([
+    ["opened", false, "opened", false],
+    ["opened", true, "draft", false],
+    ["closed", true, "closed", true],
+    ["merged", false, "merged", true],
+    ["locked", false, "locked", false],
+    ["weird", false, "不明", false],
+  ] as const)("state=%s draft=%s は %s、closed=%s", async (state, draft, status, closed) => {
+    server.use(
+      http.get(BASE, () => HttpResponse.json([])),
+      http.get(MRS, () => HttpResponse.json([mr(3, { state, draft })])),
+    );
+    const { tasks } = await fetchGitlab(source, TOKEN, { since: null });
+    expect(tasks[0]).toMatchObject({ status, closed });
+  });
+
+  it("下書きは API の項目だけで判定し、題名の Draft: は見ない", async () => {
+    server.use(
+      http.get(BASE, () => HttpResponse.json([])),
+      http.get(MRS, () =>
+        HttpResponse.json([
+          mr(4, { title: "Draft: 題名だけ", draft: false }),
+          mr(5, { title: "普通の題名", draft: true }),
+        ]),
+      ),
+    );
+    const { tasks } = await fetchGitlab(source, TOKEN, { since: null });
+    expect(tasks.map((t) => t.status)).toEqual(["opened", "draft"]);
+  });
+
+  it("ページの上限は課題とマージリクエストを合わせて20ページ", async () => {
+    let issueCalls = 0;
+    let mrCalls = 0;
+    server.use(
+      http.get(BASE, ({ request }) => {
+        issueCalls += 1;
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        return HttpResponse.json(
+          page < 3 ? Array.from({ length: 100 }, (_, i) => issue(page * 1000 + i)) : [issue(1)],
+        );
+      }),
+      http.get(MRS, ({ request }) => {
+        mrCalls += 1;
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        return HttpResponse.json(Array.from({ length: 100 }, (_, i) => mr(page * 1000 + i)));
+      }),
+    );
+    const result = await fetchGitlab(source, TOKEN, { since: null });
+    expect(issueCalls).toBe(3);
+    expect(mrCalls).toBe(17);
+    expect(result.complete).toBe(false);
+  });
+
+  it("マージリクエストの取得が失敗したら、取得元の失敗にする", async () => {
+    server.use(
+      http.get(BASE, () => HttpResponse.json([issue(1)])),
+      http.get(MRS, () => HttpResponse.json({}, { status: 500 })),
+    );
+    const failure = await failureOf(fetchGitlab(source, TOKEN, { since: null }));
+    expect(failure.error).toEqual({ kind: "http", sourceLabel: "project", status: 500 });
+  });
+
+  it("マージリクエストの返事が配列でなければ invalidResponse", async () => {
+    server.use(
+      http.get(BASE, () => HttpResponse.json([])),
+      http.get(MRS, () => HttpResponse.json({})),
+    );
+    expect((await failureOf(fetchGitlab(source, TOKEN, { since: null }))).error.kind).toBe(
+      "invalidResponse",
+    );
+  });
+});
+
+describe("GitLab の全部取り直しの続き(stream、FR-006)", () => {
+  it("課題をちょうど20ページで取り終えたら、続きはマージリクエストのページ1になる", async () => {
+    let mrCalls = 0;
+    server.use(
+      http.get(BASE, ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        const length = page < 20 ? 100 : 5;
+        return HttpResponse.json(Array.from({ length }, (_, i) => issue(page * 1000 + i)));
+      }),
+      http.get(MRS, () => {
+        mrCalls += 1;
+        return HttpResponse.json([]);
+      }),
+    );
+    const result = await fetchGitlab(source, TOKEN, { since: null, refetch: { resume: null } });
+    expect(mrCalls).toBe(0);
+    expect(result.complete).toBe(false);
+    expect(result.stream).toBe("merge_requests");
+    expect(result.next).toBe("1");
+  });
+
+  it("stream が merge_requests なら、課題を取らず、その位置からマージリクエストを取る", async () => {
+    let issueCalls = 0;
+    const pages: string[] = [];
+    server.use(
+      http.get(BASE, () => {
+        issueCalls += 1;
+        return HttpResponse.json([]);
+      }),
+      http.get(MRS, ({ request }) => {
+        pages.push(new URL(request.url).searchParams.get("page") ?? "");
+        return HttpResponse.json([mr(9)]);
+      }),
+    );
+    const result = await fetchGitlab(source, TOKEN, {
+      since: null,
+      refetch: { resume: "1", stream: "merge_requests" },
+    });
+    expect(issueCalls).toBe(0);
+    expect(pages).toEqual(["1"]);
+    expect(result.complete).toBe(true);
+    expect(result.tasks.map((t) => t.id)).toEqual(["gitlab:gitlab.com/group/sub/project!9"]);
+  });
+
+  it("マージリクエストの途中で20ページに届いたら、stream を merge_requests にして最後のページから続ける", async () => {
+    server.use(
+      http.get(MRS, ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        return HttpResponse.json(Array.from({ length: 100 }, (_, i) => mr(page * 1000 + i)));
+      }),
+    );
+    const result = await fetchGitlab(source, TOKEN, {
+      since: null,
+      refetch: { resume: "1", stream: "merge_requests" },
+    });
+    expect(result.complete).toBe(false);
+    expect(result.stream).toBe("merge_requests");
+    expect(result.next).toBe("20");
   });
 });

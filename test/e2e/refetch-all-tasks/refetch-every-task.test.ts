@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { githubIssue, startFakeApi } from "../../fake-api/server";
+import { githubIssue, gitlabIssue, gitlabMergeRequest, startFakeApi } from "../../fake-api/server";
 import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
 import { enterBoard, runRefetchAll, selectRow } from "../support/ui";
 
 const H_ISSUES = "/api/v3/repos/org/h-repo/issues";
+const M_ISSUES = "/api/v4/projects/group%2Fm-lab/issues";
+const M_MRS = "/api/v4/projects/group%2Fm-lab/merge_requests";
 
 describe("refetch-all-tasks/refetch-every-task", () => {
   let api: FakeApi;
@@ -19,6 +21,13 @@ describe("refetch-all-tasks/refetch-every-task", () => {
             githubIssue("org/h-repo", 2, "H 新しい題名 2"),
           ],
         };
+      }
+      if (request.url.startsWith(M_ISSUES)) {
+        return { status: 200, body: [gitlabIssue("group/m-lab", 1, "M 新しい課題")] };
+      }
+      if (request.url.startsWith(M_MRS)) {
+        // 元のサービスでは、3つ目のマージリクエストが消えている
+        return { status: 200, body: [gitlabMergeRequest("group/m-lab", 2, "M 新しい MR")] };
       }
       return undefined;
     });
@@ -49,6 +58,29 @@ describe("refetch-all-tasks/refetch-every-task", () => {
     assert.equal(query.get("direction"), "asc");
     assert.equal(query.has("since"), false);
     assert.ok(api.requests.every((r) => r.method === "GET"));
+    await board.close();
+  });
+
+  it("元で消えたマージリクエストが画面から消え、課題とマージリクエストの両方を古い順に頼む(FR-006)", async () => {
+    await selectRow("案件M");
+    const before = await enterBoard("案件M");
+    assert.equal((await before.titles()).length, 3);
+    await before.close();
+
+    await runRefetchAll();
+    const board = await enterBoard("案件M");
+    await board.waitUntil(
+      async () => (await board.titles()).includes("M 新しい MR"),
+      "全部取り直しの結果が画面に出ませんでした",
+    );
+    assert.deepEqual((await board.titles()).sort(), ["M 新しい MR", "M 新しい課題"]);
+    for (const path of [M_ISSUES, M_MRS]) {
+      const calls = api.requests.filter((r) => r.url.startsWith(path));
+      assert.equal(calls.length, 1);
+      const query = new URL(`http://x${calls[0]?.url ?? ""}`).searchParams;
+      assert.equal(query.get("sort"), "asc");
+      assert.equal(query.has("updated_after"), false);
+    }
     await board.close();
   });
 });

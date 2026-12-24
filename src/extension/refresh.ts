@@ -72,7 +72,7 @@ export async function refreshSources(
   cache: CacheFile,
   deps: RefreshDeps,
 ): Promise<RefreshResult> {
-  const next: CacheFile = { version: 1, sources: { ...cache.sources } };
+  const next: CacheFile = { version: 2, sources: { ...cache.sources } };
   const outcomes: SourceOutcome[] = [];
   for (const source of sources) {
     const lookup = deps.lookupToken(source);
