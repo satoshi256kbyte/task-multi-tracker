@@ -3,6 +3,7 @@ import {
   ActivityBar,
   By,
   EditorView,
+  InputBox,
   Key,
   VSBrowser,
   WebView,
@@ -80,6 +81,8 @@ export interface Board {
   titles(): Promise<string[]>;
   text(selector: string): Promise<string>;
   has(selector: string): Promise<boolean>;
+  /** 一致した要素の属性。なければ null */
+  attribute(selector: string, name: string, index?: number): Promise<string | null>;
   /** 画面の中のボタンやチェックボックスを押す */
   click(selector: string, index?: number): Promise<void>;
   /** 条件が満たされるまで待つ(更新の終わりを待つ)。満たされなければ失敗にする */
@@ -111,6 +114,12 @@ export async function enterBoard(projectName: string): Promise<Board> {
     },
     async has(selector) {
       return (await driver.findElements(By.css(selector))).length > 0;
+    },
+    async attribute(selector, name, index = 0) {
+      const found = await driver.findElements(By.css(selector));
+      const target = found[index];
+      if (target === undefined) throw new Error(`見つかりません: ${selector}`);
+      return target.getAttribute(name);
     },
     async click(selector, index = 0) {
       const found = await driver.findElements(By.css(selector));
@@ -151,4 +160,24 @@ async function waitUntilIdle(): Promise<void> {
   const busy = async (): Promise<boolean> => (await driver.findElements(By.xpath(BUSY))).length > 0;
   await driver.wait(busy, 5000).catch(() => undefined);
   await driver.wait(async () => !(await busy()), 120000, "全部取り直しが終わりませんでした");
+}
+
+/** コマンドパレットから、担当者の名寄せを見るを選び、QuickPick の行(ラベルと説明と詳細)を読んで閉じる */
+export async function showAssignees(): Promise<
+  { label: string; description: string; detail: string }[]
+> {
+  await backToWorkbench();
+  const workbench = new Workbench();
+  await workbench.executeCommand("Task Multi Tracker: 担当者の名寄せを見る");
+  const input = await InputBox.create();
+  const picks = await input.getQuickPicks();
+  const rows = await Promise.all(
+    picks.map(async (pick) => ({
+      label: await pick.getLabel(),
+      description: (await pick.getDescription()) ?? "",
+      detail: (await pick.getDetail()) ?? "",
+    })),
+  );
+  await input.cancel();
+  return rows;
 }
