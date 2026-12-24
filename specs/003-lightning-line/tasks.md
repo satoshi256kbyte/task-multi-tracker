@@ -44,15 +44,16 @@
 
 - [ ] T005 [P] [US1] `test/unit/lightning.test.ts` に例のテストを書く: 完了と期限が今日以降は `on-time`、
       今日より前の未完了は `late` で `lateDays` が期限から今日までのカレンダー日数、期限なしと不正な日付は `none`、今日と同じ日は遅れなし、
-      今日が期間の前後なら `todayPercent` が 0 か 100 で `lateDays` は実際の今日から数える(US1-3)、期限が期間の始まりより前は `percent` 0(Q5)、
+      今日が期間の前後なら `todayPercent` が 0 か 100 で `lateDays` は実際の今日から数える(US1-3)、期限が期間の始まりより前は `percent` 0(Q5。通常の入力では起きないので、期間の `from` を直接渡して確かめる)、
       期間なし(`from` が null)は `points` が空、`kind` ごとの `percent` は日の中心で測る(research R-01)
 - [ ] T006 [P] [US1] `test/property/lightning.property.test.ts` に3つの性質を書く: 各点が 0〜100% に収まる、
       完了したタスクの点は `todayPercent` と同じ、タスクの順番を入れ替えてもタスクごとの点が変わらない。
       入力は `test/helpers/arbitraries.ts` を使う(必要なら今日と不正な日付を作る生成器をここに足す)
 - [ ] T007 [P] [US1] `test/unit/webview-render.test.ts` に jsdom の描画テストを足す: ガントに `gantt-today` と
       `lightning-line`(`polyline` の座標が数値だけ、`NaN` なし)が出る、遅れの行に `lightning-late` が `遅れ n 日` の文字で出る、完了と期限が今日以降だけなら文字が出ない、
-      n が 9999 を超えるときの文字、値が HTML として解釈されない(`innerHTML` を使わない)、サービスの印で隠した行は線に含まれない(Q4)、ガントに出るタスクが0件なら線を描かない
+      n が 9999 を超えるときの文字、値が HTML として解釈されない(`innerHTML` を使わない)、サービスの印で隠した行は線に含まれない(Q4)、ガントに出るタスクが0件なら線を描かない、期限なし(`none`)の行は線の座標に入らない(前後の点をそのまま結ぶ)
 - [ ] T008 [US1] `test/e2e/switch-task-view/see-delays-with-lightning-line.test.ts` に、US1-1、US1-2、US1-4 の E2E を書く。
+      ファイルは1つ、テストの名前はシナリオ id にし、中で複数の確認をする(docs/品質.md の「1シナリオに1テスト」)。
       期限は実行日からの相対で作る(research R-02)。遅れのタスクで線が曲がり「遅れ n 日」が出ること、完了と期限が今日以降だけなら曲がらず文字が出ないこと、遅れが大きいほど深く曲がることを確かめる。
       `test/e2e/support/fixture.ts` のやり方に従い、偽の API だけに接続する
 
