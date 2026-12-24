@@ -67,9 +67,35 @@ describe("4つのアダプターは取得だけを行う", () => {
     });
     expect(seen.some((r) => r.path.includes("/issues"))).toBe(true);
     expect(seen.some((r) => r.path.includes("merge_requests"))).toBe(true);
-    for (const request of seen) {
+    // 状態の取得(GraphQL の query)は別のテストで確かめる
+    for (const request of seen.filter((r) => !r.path.endsWith("/graphql"))) {
       expect(request.method).toBe("GET");
       expect(request.body).toBe("");
+    }
+  });
+
+  it("PR と MR の状態の取得は、GraphQL の query だけで、トークンを本文に入れない(FR-014)", async () => {
+    const seen: Seen[] = [];
+    server.use(
+      http.all(/.*/, async ({ request }) => {
+        const url = new URL(request.url);
+        seen.push({ method: request.method, path: url.pathname, body: await request.text() });
+        if (url.pathname.endsWith("/graphql")) return HttpResponse.json({ data: null });
+        return HttpResponse.json([]);
+      }),
+    );
+    const token = "secret-token-value";
+    await fetchSource(makeSource("github", "https://github.com/org/repo"), token, { since: null });
+    await fetchSource(makeSource("gitlab", "https://gitlab.com/group/project"), token, {
+      since: null,
+    });
+    const graphql = seen.filter((r) => r.path.endsWith("/graphql"));
+    expect(graphql).toHaveLength(2);
+    for (const request of graphql) {
+      expect(request.method).toBe("POST");
+      expect(request.body).toMatch(/^\{"query":"query/);
+      expect(request.body).not.toMatch(/mutation/i);
+      expect(request.body).not.toContain(token);
     }
   });
 

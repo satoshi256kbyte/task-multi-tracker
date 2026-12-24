@@ -3,13 +3,21 @@ import type { SourceErrorKind } from "./errors";
 import type { Link } from "./links";
 import type { Service, Task } from "./types";
 
+/** 版が違う控えを捨てたときの通知(FR-015、docs/全体構成.md) */
+export const CACHE_SHAPE_CHANGED = "保存した内容の形が変わりました。全部取り直してください";
+
+/** PR と MR の状態を読めなかった取得元の、エラー行の文。取得元の表示名だけで作る(FR-012) */
+export function reviewFailedNote(sourceLabel: string): string {
+  return `${sourceLabel}: 一部の PR と MR の状態を読めていません(「不明」と出ています)。もう一度更新を押してください`;
+}
+
 export type ViewScope =
   | { kind: "project" }
   | { kind: "service"; service: Service }
   | { kind: "source"; sourceKey: string };
 
-/** Webview へ送るタスク。url、元の担当の表記、参照(refs、commentRefs)、review は含めない(review は 005 で足す)(FR-009、research R-05) */
-export type TaskView = Omit<Task, "url" | "assignee" | "refs" | "commentRefs" | "review"> & {
+/** Webview へ送るタスク。url、元の担当の表記、参照(refs、commentRefs)は含めない。review は札のために含める(FR-009、research R-05) */
+export type TaskView = Omit<Task, "url" | "assignee" | "refs" | "commentRefs"> & {
   sourceKey: string;
   sourceLabel: string;
   /** 名寄せ後の担当者名。担当なしは null */
@@ -33,6 +41,8 @@ export interface SourceStatus {
   incomplete?: boolean;
   /** コメントを取りきれていない(FR-006、FR-007)。未設定は取りきれている */
   comments?: CommentStatus;
+  /** PR と MR の状態を読めなかった取得元がある。Webview へ送るだけで、控えには入れない(設計 PR #41)。未設定は false */
+  reviewFailed?: boolean;
 }
 
 export interface StateMessage {

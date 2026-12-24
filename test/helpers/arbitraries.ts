@@ -1,5 +1,5 @@
 import * as fc from "fast-check";
-import type { Task } from "../../src/core/types";
+import type { PullRequestState, Task } from "../../src/core/types";
 
 const msArb = (from: string, to: string) =>
   fc.integer({ min: Date.parse(from), max: Date.parse(to) });
@@ -14,6 +14,13 @@ export const refArb: fc.Arbitrary<string> = fc.oneof(
   fc.nat(99).map((n) => `gitlab:gitlab.com/g/p!${String(n)}`),
   fc.nat(99).map((n) => `backlog-key:PROJ-${String(n)}`),
 );
+
+/** 開いている PR/MR の状態 */
+export const reviewArb: fc.Arbitrary<PullRequestState> = fc.record({
+  approval: fc.constantFrom("approved", "changes_requested", "none"),
+  ci: fc.constantFrom("success", "failure", "running", null),
+  conflict: fc.constantFrom(true, false, null),
+});
 
 /** 取得したばかりのタスク。`commentRefs` は空で、`review` は null(取得では読まない) */
 export const taskArb: fc.Arbitrary<Task> = fc.record({

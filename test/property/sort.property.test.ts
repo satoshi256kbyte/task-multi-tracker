@@ -1,7 +1,9 @@
 import { fc, test } from "@fast-check/vitest";
 import { expect } from "vitest";
-import { sortTasks } from "../../src/core/sort";
-import { uniqueTasksArb } from "../helpers/arbitraries";
+import type { TaskView } from "../../src/core/messages";
+import { sortTasks, sortTasksByTags } from "../../src/core/sort";
+import { deriveTags, tagRank, topRank } from "../../src/core/tags";
+import { reviewArb, uniqueTasksArb } from "../helpers/arbitraries";
 
 test.prop([uniqueTasksArb, fc.array(fc.integer(), { minLength: 1, maxLength: 30 })])(
   "入力の順番を入れ替えても、結果の順番は同じ",
@@ -62,5 +64,45 @@ test.prop([mixedArb])(
     if (firstDone >= 0) {
       expect(sorted.slice(firstDone).every(done)).toBe(true);
     }
+  },
+);
+
+const viewsArb = uniqueTasksArb.chain((tasks) =>
+  fc
+    .array(fc.option(reviewArb, { nil: null }), {
+      minLength: tasks.length,
+      maxLength: tasks.length,
+    })
+    .map((reviews) =>
+      tasks.map((t, i): TaskView => ({
+        ...t,
+        sourceKey: "s",
+        sourceLabel: "s",
+        assigneeName: null,
+        assigneeTip: null,
+        review: reviews[i] ?? null,
+      })),
+    ),
+);
+
+test.prop([viewsArb])("札の順の結果は、一番上の札の順位の昇順で、札なしは最後", (views) => {
+  const sorted = sortTasksByTags(views);
+  expect(sorted).toHaveLength(views.length);
+  const ranks = sorted.map((t) => topRank(t));
+  expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+  for (const task of sorted) {
+    const tags = deriveTags(task);
+    expect(topRank(task)).toBe(tags.length === 0 ? Infinity : Math.min(...tags.map(tagRank)));
+  }
+});
+
+test.prop([viewsArb, fc.array(fc.integer(), { minLength: 1, maxLength: 30 })])(
+  "札の順は、入力の順番に左右されない(同じ順位と期限は id で決まる)",
+  (views, keys) => {
+    const shuffled = views
+      .map((task, i) => ({ task, key: keys[i % keys.length] ?? 0 }))
+      .sort((a, b) => a.key - b.key)
+      .map((x) => x.task);
+    expect(sortTasksByTags(shuffled)).toEqual(sortTasksByTags(views));
   },
 );

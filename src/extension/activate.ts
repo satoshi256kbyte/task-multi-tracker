@@ -6,7 +6,7 @@ import type { LoadedSettings } from "../config/settings";
 import type { Member } from "../core/assignee";
 import type { CommentStatus, ViewScope } from "../core/messages";
 import { buildState } from "../core/view-state";
-import { emptyCache, loadCache } from "../storage/cache";
+import { emptyCache, loadCacheWithNotice } from "../storage/cache";
 import type { CacheFile } from "../core/types";
 import { REFRESH_COMMAND, registerRefetchAllCommand, registerRefreshCommand } from "./commands";
 import type { RefreshContext, SourceErrorEntry } from "./commands";
@@ -45,6 +45,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const lock = new RunLock();
   const errors = new Map<string, SourceErrorEntry>();
   const comments = new Map<string, CommentStatus>();
+  const reviewFailed = new Set<string>();
   const status = new RefreshStatus();
   const log = vscode.window.createOutputChannel("Task Multi Tracker");
   const tree = new ProjectTree();
@@ -63,6 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             errors,
             members,
             comments,
+            reviewFailed,
           );
     },
     onRefresh(projectName, scope) {
@@ -93,7 +95,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
   }
 
-  cache = await loadCache(cacheFile);
+  const loaded = await loadCacheWithNotice(cacheFile);
+  cache = loaded.cache;
+  if (loaded.notice !== null) void vscode.window.showWarningMessage(loaded.notice);
   loadSettings();
 
   const refreshContext: RefreshContext = {
@@ -105,6 +109,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     },
     errors,
     comments,
+    reviewFailed,
     lock,
     status,
     log,

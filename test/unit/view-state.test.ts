@@ -228,6 +228,46 @@ describe("更新の範囲と失敗の表示(FR-004、FR-005、FR-016)", () => {
   });
 });
 
+describe("buildState: PR/MR の状態(FR-012)", () => {
+  it("TaskView に review を含め、状態の取得の失敗は取得元ごとの reviewFailed に入れる", () => {
+    const review = { approval: "approved", ci: "success", conflict: false } as const;
+    const cache: CacheFile = {
+      version: 4,
+      sources: {
+        "github:github.com/org/front": {
+          fetchedAt: "2026-12-01T00:00:00Z",
+          complete: true,
+          tasks: [
+            task("github:github.com/org/front#9", "github", { kind: "pull_request", review }),
+          ],
+          commentsSince: null,
+          refetch: null,
+        },
+      },
+    };
+    const state = buildState(
+      "案件",
+      { kind: "project" },
+      sources,
+      cache,
+      false,
+      new Map(),
+      [],
+      new Map(),
+      new Set(["github:github.com/org/front"]),
+    );
+    expect(state.tasks[0]?.review).toEqual(review);
+    const flags = state.sources.map((s) => [s.sourceLabel, s.reviewFailed ?? false]);
+    expect(flags).toEqual(
+      expect.arrayContaining([
+        ["org/front", true],
+        ["g/p", false],
+      ]),
+    );
+    expect(state.sources.find((s) => s.sourceLabel === "g/p")).not.toHaveProperty("reviewFailed");
+  });
+});
+
 describe("buildState: 同じ PR が2つの取得元から来たとき(FR-004、FR-013)", () => {
   it("1つにまとめ、取得元は updatedAt が新しい方になる", () => {
     const pull = (over: Partial<Task>) =>

@@ -2,7 +2,14 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { emptyCache, loadCache, saveCache, type CacheIo } from "../../src/storage/cache";
+import {
+  emptyCache,
+  loadCache,
+  loadCacheWithNotice,
+  saveCache,
+  type CacheIo,
+} from "../../src/storage/cache";
+import { CACHE_SHAPE_CHANGED } from "../../src/core/messages";
 import type { CacheFile, SourceCache, Task } from "../../src/core/types";
 
 const task: Task = {
@@ -40,6 +47,27 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(dir, { recursive: true });
+});
+
+describe("loadCacheWithNotice(FR-015)", () => {
+  it("版が違う控えを捨てたときだけ、通知の文を返す", async () => {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify({ version: 3, sources: { a: entry() } }));
+    const result = await loadCacheWithNotice(file);
+    expect(result.cache).toEqual(emptyCache());
+    expect(result.notice).toBe(CACHE_SHAPE_CHANGED);
+  });
+
+  it("ファイルがない、壊れている、版が同じときは通知しない", async () => {
+    expect((await loadCacheWithNotice(file)).notice).toBeNull();
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, "{ broken");
+    expect((await loadCacheWithNotice(file)).notice).toBeNull();
+    await writeFile(file, JSON.stringify({ version: 4, sources: { a: entry() } }));
+    const ok = await loadCacheWithNotice(file);
+    expect(ok.notice).toBeNull();
+    expect(Object.keys(ok.cache.sources)).toEqual(["a"]);
+  });
 });
 
 describe("loadCache(FR-021)", () => {

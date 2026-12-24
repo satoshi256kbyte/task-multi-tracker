@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseWebviewMessage } from "../../src/core/messages";
+import { parseWebviewMessage, reviewFailedNote } from "../../src/core/messages";
 import type { CacheFile, Task } from "../../src/core/types";
 import { buildState } from "../../src/core/view-state";
 
@@ -78,5 +78,13 @@ describe("buildState の links", () => {
     const json = JSON.stringify(state);
     expect(json).not.toContain('"refs"');
     expect(json).not.toContain('"commentRefs"');
+  });
+});
+
+describe("reviewFailedNote(FR-012)", () => {
+  it("取得元の表示名だけで、状態を読めていない文を作る", () => {
+    expect(reviewFailedNote("org/app")).toBe(
+      "org/app: 一部の PR と MR の状態を読めていません(「不明」と出ています)。もう一度更新を押してください",
+    );
   });
 });

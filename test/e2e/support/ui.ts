@@ -81,6 +81,10 @@ export interface Board {
   titles(): Promise<string[]>;
   text(selector: string): Promise<string>;
   has(selector: string): Promise<boolean>;
+  /** 一致した要素の文字を1つずつ(行ごとに読みたいとき) */
+  texts(selector: string): Promise<string[]>;
+  /** `select` を選び直して、`change` を起こす */
+  select(selector: string, value: string): Promise<void>;
   /** 一致した要素の属性。なければ null */
   attribute(selector: string, name: string, index?: number): Promise<string | null>;
   /** 画面の中のボタンやチェックボックスを押す */
@@ -113,7 +117,15 @@ export async function enterBoard(projectName: string): Promise<Board> {
     );
 
   return {
-    titles: () => texts("tbody tr td.title"),
+    titles: () => texts("tbody tr .task-link"),
+    texts,
+    async select(selector, value) {
+      await driver.executeScript(
+        "const e = document.querySelector(arguments[0]); e.value = arguments[1]; e.dispatchEvent(new Event('change'));",
+        selector,
+        value,
+      );
+    },
     async text(selector) {
       return (await texts(selector)).join("\n");
     },

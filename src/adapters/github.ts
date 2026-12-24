@@ -17,6 +17,14 @@ export function githubRestBase(source: Pick<ResolvedSource, "host" | "url">): st
     : `${protocol}//${source.host}/api/v3`;
 }
 
+/** GraphQL の呼び先。github.com は api.github.com、それ以外は /api/graphql */
+export function githubGraphqlEndpoint(source: Pick<ResolvedSource, "host" | "url">): string {
+  const { protocol } = new URL(source.url);
+  return source.host === "github.com"
+    ? "https://api.github.com/graphql"
+    : `${protocol}//${source.host}/api/graphql`;
+}
+
 export function githubHeaders(token: string): Record<string, string> {
   return {
     Authorization: `Bearer ${token}`,

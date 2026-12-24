@@ -1,6 +1,6 @@
 // 控えの統合(docs/データ構造.md「控えの統合の決まり」)。
 import { MAX_REFS } from "./refs";
-import type { SourceCache, Task } from "./types";
+import type { PullRequestState, SourceCache, Task } from "./types";
 
 /** 一度も取っていない取得元の `fetchedAt`。型が文字列なので、空の文字列で表す */
 export const NEVER_FETCHED = "";
@@ -67,6 +67,26 @@ export function mergeDiff(old: readonly Task[], fetched: readonly Task[]): Task[
     );
   }
   return [...merged.values()];
+}
+
+/**
+ * 状態の読み取りの結果を `review` に反映する(FR-016)。課題と完了したものは null。
+ * 開いているものは、読めた値に置き換え、読めなかったものは null にする。
+ * `states` が null(取得の失敗)なら、開いているものは全部 null。
+ * `keepMissing` が true のときは、今回読んでいない開いているものは前の値のまま(Projects の全部取り直しの途中)
+ */
+export function applyReviews(
+  tasks: readonly Task[],
+  states: ReadonlyMap<string, PullRequestState> | null,
+  keepMissing: boolean,
+): Task[] {
+  return tasks.map((task) => {
+    if (task.kind === "issue" || task.closed)
+      return task.review === null ? task : { ...task, review: null };
+    const read = states?.get(task.id);
+    if (read !== undefined) return { ...task, review: read };
+    return keepMissing && states !== null ? task : { ...task, review: null };
+  });
 }
 
 export interface FullMergeResult {

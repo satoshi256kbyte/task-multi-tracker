@@ -8,6 +8,8 @@ export interface FakeRequest {
   /** パスとクエリ */
   url: string;
   headers: http.IncomingHttpHeaders;
+  /** 要求の本文。GraphQL の query を見分けるために使う */
+  body: string;
 }
 
 export interface FakeResponse {
@@ -51,21 +53,26 @@ export async function startFakeApi(
   const servers = await Promise.all(
     ports.map(async (wanted) => {
       const server = http.createServer((req, res) => {
-        const request: FakeRequest = {
-          port: wanted,
-          method: req.method ?? "",
-          url: req.url ?? "",
-          headers: req.headers,
-        };
-        requests.push(request);
-        const response = handler(request);
-        if (response?.delayMs !== undefined) {
-          setTimeout(() => {
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          const request: FakeRequest = {
+            port: wanted,
+            method: req.method ?? "",
+            url: req.url ?? "",
+            headers: req.headers,
+            body: Buffer.concat(chunks).toString("utf8"),
+          };
+          requests.push(request);
+          const response = handler(request);
+          if (response?.delayMs !== undefined) {
+            setTimeout(() => {
+              send(res, response);
+            }, response.delayMs);
+          } else {
             send(res, response);
-          }, response.delayMs);
-        } else {
-          send(res, response);
-        }
+          }
+        });
       });
       await listen(server, wanted);
       return server;
@@ -191,4 +198,91 @@ export function githubProjectsItem(
       repository: { nameWithOwner: repo },
     },
   };
+}
+
+/** 状態の GraphQL の項目の作り方。CI は `statusCheckRollup.state`(null なら CI なし)、`mergeable` は `MERGEABLE`、`CONFLICTING`、`UNKNOWN` */
+export interface FakeGithubReview {
+  /** `latestOpinionatedReviews` の `state`。例: `APPROVED`、`CHANGES_REQUESTED` */
+  reviews?: string[];
+  rollup?: "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED" | null;
+  mergeable?: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+}
+
+/** GitHub の `pullRequests` の1件(状態の query が読む項目だけ) */
+export function githubReviewNode(number: number, options: FakeGithubReview = {}) {
+  const rollup = options.rollup ?? null;
+  return {
+    number,
+    latestOpinionatedReviews: { nodes: (options.reviews ?? []).map((state) => ({ state })) },
+    commits: {
+      nodes: [{ commit: { statusCheckRollup: rollup === null ? null : { state: rollup } } }],
+    },
+    mergeable: options.mergeable ?? "MERGEABLE",
+  };
+}
+
+/** GitHub の状態の GraphQL への返事(1ページだけ) */
+export function githubReviewsReply(nodes: unknown[]): FakeResponse {
+  return {
+    status: 200,
+    body: {
+      data: {
+        repository: {
+          pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes },
+        },
+      },
+    },
+  };
+}
+
+export interface FakeGitlabReview {
+  /** `reviewers` の `reviewState`。例: `REQUESTED_CHANGES` */
+  reviewStates?: string[];
+  approvedBy?: number;
+  /** `headPipeline.status`。null なら CI なし */
+  pipeline?: string | null;
+  conflicts?: boolean;
+}
+
+/** GitLab の `mergeRequests` の1件(状態の query が読む項目だけ) */
+export function gitlabReviewNode(iid: number, options: FakeGitlabReview = {}) {
+  const pipeline = options.pipeline ?? null;
+  return {
+    iid: String(iid),
+    reviewers: {
+      nodes: (options.reviewStates ?? []).map((reviewState) => ({
+        mergeRequestInteraction: { reviewState },
+      })),
+    },
+    approvedBy: { nodes: Array.from({ length: options.approvedBy ?? 0 }, () => ({ id: "1" })) },
+    headPipeline: pipeline === null ? null : { status: pipeline },
+    conflicts: options.conflicts ?? false,
+  };
+}
+
+/** GitLab の状態の GraphQL への返事(1ページだけ) */
+export function gitlabReviewsReply(nodes: unknown[]): FakeResponse {
+  return {
+    status: 200,
+    body: {
+      data: {
+        project: { mergeRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } },
+      },
+    },
+  };
+}
+
+/** HTTP 200 でも本文の `errors` に失敗を入れる返事(GraphQL の失敗) */
+export const GRAPHQL_ERRORS: FakeResponse = {
+  status: 200,
+  body: { data: null, errors: [{ message: "e2e-secret-graphql-message" }] },
+};
+
+/** 状態の GraphQL か(GitLab のコメントの GraphQL と見分ける) */
+export function isReviewQuery(request: FakeRequest): boolean {
+  if (request.method !== "POST" || request.url !== "/api/graphql") return false;
+  return (
+    request.body.includes("pullRequests(states: OPEN") ||
+    request.body.includes("mergeRequests(state: opened")
+  );
 }

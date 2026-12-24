@@ -1,6 +1,6 @@
 // 更新の流れ(docs/全体構成.md「更新」)。VS Code に依存しないので、ユニットテストで確かめる。
 // 取得元を1つずつ順に呼び、結果を控えに反映する。失敗の文は種類から作り、URL と例外の文は持たない。
-import type { CommentResult, FetchOptions, FetchResult } from "../adapters/types";
+import type { CommentResult, FetchOptions, FetchResult, ReviewResult } from "../adapters/types";
 import type { TokenLookup } from "../config/env";
 import type { ResolvedSource } from "../config/settings";
 import {
@@ -9,9 +9,9 @@ import {
   SourceFailure,
   type SourceError,
 } from "../core/errors";
-import { addCommentRefs, fetchedAtOf, mergeDiff, NEVER_FETCHED } from "../core/merge";
+import { addCommentRefs, applyReviews, fetchedAtOf, mergeDiff, NEVER_FETCHED } from "../core/merge";
 import type { CommentStatus } from "../core/messages";
-import type { CacheFile, SourceCache } from "../core/types";
+import type { CacheFile, SourceCache, Task } from "../core/types";
 
 export interface RefreshDeps {
   fetchSource(source: ResolvedSource, token: string, options: FetchOptions): Promise<FetchResult>;
@@ -32,6 +32,13 @@ export interface SourceOutcome {
   error?: SourceError;
   /** コメントを取りきれなかったとき。課題の結果とは別に持つ(FR-006、FR-007) */
   comments?: CommentStatus;
+  /** PR と MR の状態を読めなかった(または上限で読めないものがある)とき。課題の結果とは別に持つ(FR-012) */
+  reviewFailed?: boolean;
+}
+
+/** 状態の読み取りの結果を、控えのタスクの `review` に反映する。結果がなければ(Backlog)、開いている PR/MR はない(FR-016) */
+export function withReviews(tasks: Task[], reviews: ReviewResult | undefined): Task[] {
+  return applyReviews(tasks, reviews?.states ?? null, reviews?.keepMissing === true);
 }
 
 /** 課題の取得が成功した取得元のコメントを読み、控えの項目に反映する。失敗しても課題は残し、位置は進めない */
@@ -90,7 +97,7 @@ function applyResult(
   result: FetchResult,
   startedAt: string,
 ): SourceCache {
-  const tasks = mergeDiff(previous?.tasks ?? [], result.tasks);
+  const tasks = withReviews(mergeDiff(previous?.tasks ?? [], result.tasks), result.reviews);
   const refetch = previous?.refetch ?? null;
   const commentsSince = previous?.commentsSince ?? null;
   if (result.complete) {
@@ -138,6 +145,7 @@ export async function refreshSources(
         sourceLabel: source.label,
         result: result.complete ? "updated" : "incomplete",
         ...(withComments.comments === undefined ? {} : { comments: withComments.comments }),
+        ...(result.reviews?.failed === true ? { reviewFailed: true } : {}),
       });
     } catch (thrown) {
       outcomes.push(failed(source, errorOf(source, thrown)));

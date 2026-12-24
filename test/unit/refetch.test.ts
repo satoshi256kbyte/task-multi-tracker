@@ -488,3 +488,57 @@ describe("notificationsForRefetch(FR-014、FR-017)", () => {
     expect(notificationsForRefetch(outcomes)).toEqual([]);
   });
 });
+
+describe("全部取り直しでの PR/MR の状態の読み直し(FR-009、FR-012、FR-016)", () => {
+  const before = { approval: "none", ci: "running", conflict: false } as const;
+  const after = { approval: "approved", ci: "success", conflict: false } as const;
+  const pr = (id: string): Task => ({
+    ...task(id, "github"),
+    kind: "pull_request",
+    review: before,
+  });
+  const cacheWithPr = (): CacheFile => ({
+    version: 4,
+    sources: {
+      [B.key]: {
+        fetchedAt: OLD,
+        complete: true,
+        tasks: [pr("b1"), pr("b2")],
+        commentsSince: null,
+        refetch: null,
+      },
+    },
+  });
+
+  it("取り直しでも読み直し、前回の札が残らない", async () => {
+    const { deps } = depsOf(() => ({
+      ...done([pr("b1"), pr("b2")]),
+      reviews: { states: new Map([["b1", after]]), failed: false },
+    }));
+    const { cache, outcomes } = await refetchSources([B_ONLY], cacheWithPr(), deps);
+    expect(entryOf(cache, B.key).tasks.map((t) => t.review)).toEqual([after, null]);
+    expect(outcomes[0]?.reviewFailed).toBeUndefined();
+  });
+
+  it("状態の取得だけが失敗しても、課題は成功のまま残り、reviewFailed が立つ", async () => {
+    const { deps } = depsOf(() => ({
+      ...done([pr("b1"), pr("b2")]),
+      reviews: { states: null, failed: true },
+    }));
+    const { cache, outcomes } = await refetchSources([B_ONLY], cacheWithPr(), deps);
+    const entry = entryOf(cache, B.key);
+    expect(entry.complete).toBe(true);
+    expect(entry.refetch).toBeNull();
+    expect(entry.tasks.map((t) => t.review)).toEqual([null, null]);
+    expect(outcomes[0]).toMatchObject({ result: "updated", reviewFailed: true });
+  });
+
+  it("途中で止まる回でも、keepMissing なら、今回読んでいない PR の前の値を残す", async () => {
+    const { deps } = depsOf(() => ({
+      ...stopped([pr("b1")], "3"),
+      reviews: { states: new Map([["b1", after]]), failed: true, keepMissing: true },
+    }));
+    const { cache } = await refetchSources([B_ONLY], cacheWithPr(), deps);
+    expect(entryOf(cache, B.key).tasks.map((t) => t.review)).toEqual([after, before]);
+  });
+});

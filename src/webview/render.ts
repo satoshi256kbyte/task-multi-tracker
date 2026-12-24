@@ -4,7 +4,11 @@ import { ganttEntries } from "../core/branches";
 import type { GanttEntry } from "../core/branches";
 import { ganttLayout } from "../core/gantt";
 import { lightning } from "../core/lightning";
+import { reviewFailedNote } from "../core/messages";
 import type { SourceStatus, StateMessage, TaskView } from "../core/messages";
+import { sortTasksByTags } from "../core/sort";
+import { ALL_TAGS, countTags, deriveTags, matchesTags, TAG_LABELS } from "../core/tags";
+import type { Tag } from "../core/tags";
 import type { Service, TaskKind } from "../core/types";
 import { applyFilter, initialFilter, lastRefreshed, visibleSources } from "../core/view-state";
 import type { ViewFilter } from "../core/view-state";
@@ -13,12 +17,6 @@ const SERVICE_NAMES: Record<Service, string> = {
   backlog: "Backlog",
   github: "GitHub",
   gitlab: "GitLab",
-};
-
-const KIND_NAMES: Record<TaskKind, string> = {
-  issue: "課題",
-  pull_request: "PR",
-  merge_request: "MR",
 };
 
 /** PR と MR の状態で、そのまま出してよい語(FR-005)。これ以外は「不明」で出す */
@@ -30,11 +28,6 @@ const KNOWN_PULL_STATUSES: ReadonlySet<string> = new Set([
   "draft",
 ]);
 
-/** 種類の文字は、色だけに頼らず文字で出す(FR-008)。未知の値は「不明」 */
-function kindLabel(kind: TaskKind): string {
-  return Object.hasOwn(KIND_NAMES, kind) ? KIND_NAMES[kind] : "不明";
-}
-
 /** 課題は元のサービスの言葉のまま。PR と MR は、`merged` を「マージ済み」、未知の値を「不明」にする */
 function statusLabel(task: Pick<TaskView, "kind" | "status">): string {
   if (task.kind === "issue") return task.status;
@@ -42,7 +35,7 @@ function statusLabel(task: Pick<TaskView, "kind" | "status">): string {
   return KNOWN_PULL_STATUSES.has(task.status) ? task.status : "不明";
 }
 
-const COLUMNS = ["タスク", "種類", "取得元", "サービス", "状態", "担当", "開始日", "期限"] as const;
+const COLUMNS = ["タスク", "取得元", "状態", "担当", "開始日", "期限"] as const;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -68,17 +61,40 @@ function titleButton(task: TaskView, onOpen: (id: string) => void): HTMLElement 
   return button;
 }
 
+/** 札の見た目の分類(docs/画面構成.md の表)。塗り、枠だけ、点線の枠だけ。問題のある札は強い色 */
+const TAG_STYLE: Record<Tag, string> = {
+  draft: "tag-outline",
+  approved: "tag-fill",
+  changes_requested: "tag-fill tag-problem",
+  unapproved: "tag-outline",
+  unknown: "tag-dashed",
+  ci_success: "tag-fill",
+  ci_failure: "tag-fill tag-problem",
+  ci_running: "tag-fill",
+  conflict: "tag-fill tag-problem",
+};
+
+/** 札を作る。文字とクラスは固定の表から選び、外から来た値は使わない(FR-017) */
+function tagNodes(task: TaskView): HTMLElement[] {
+  return deriveTags(task).map((tag) =>
+    el("span", `tag tag-${tag} ${TAG_STYLE[tag]}`, TAG_LABELS[tag]),
+  );
+}
+
 function taskRow(task: TaskView, onOpen: (id: string) => void): HTMLElement {
   const row = el("tr", task.closed ? "closed" : undefined);
   const title = el("td", "title");
-  title.append(titleButton(task, onOpen));
+  const main = el("span", "title-main");
+  main.append(...icons(task), titleButton(task, onOpen));
+  title.append(main);
+  const tags = tagNodes(task);
+  if (tags.length > 0) {
+    const box = el("span", "tags");
+    box.append(...tags);
+    title.append(box);
+  }
   row.append(title);
-  cell(row, kindLabel(task.kind), "kind");
   cell(row, task.sourceLabel);
-  const service = el("td");
-  const mark = el("span", `service-mark ${task.service}`, SERVICE_NAMES[task.service]);
-  service.append(mark);
-  row.append(service);
   cell(row, statusLabel(task));
   const assignee = el("td", undefined, task.assigneeName ?? "");
   if (task.assigneeTip !== null) assignee.title = task.assigneeTip;
@@ -144,11 +160,20 @@ const KIND_FULL_NAMES: Record<TaskKind, string> = {
   merge_request: "マージリクエスト",
 };
 
-/** サービスと種類の2つのアイコン。画像は同梱したファイルだけで、名前を title と aria-label に持つ(FR-012) */
+/**
+ * サービスと種類の2つのアイコン。画像は同梱したファイルだけで、名前を title と aria-label に持つ(FR-001、FR-002)。
+ * 固定の表にない値は「不明」にし、値をクラスや属性に使わない(FR-017)
+ */
 function icons(task: Pick<TaskView, "service" | "kind">): HTMLElement[] {
-  const name = `${SERVICE_NAMES[task.service]} の${KIND_FULL_NAMES[task.kind]}`;
-  const kind = task.kind === "issue" ? "issues" : "git-pull-request";
-  return [`icon-service ${task.service}`, `icon-kind ${kind}`].map((className) => {
+  const serviceKnown = Object.hasOwn(SERVICE_NAMES, task.service);
+  const kindKnown = Object.hasOwn(KIND_FULL_NAMES, task.kind);
+  const name = `${serviceKnown ? SERVICE_NAMES[task.service] : "不明なサービス"} の${kindKnown ? KIND_FULL_NAMES[task.kind] : "不明な種類"}`;
+  const kindClass = !kindKnown ? "unknown" : task.kind === "issue" ? "issues" : "git-pull-request";
+  const classes = [
+    `icon-service ${serviceKnown ? task.service : "unknown"}`,
+    `icon-kind ${kindClass}`,
+  ];
+  return classes.map((className) => {
     const icon = el("span", className);
     icon.setAttribute("role", "img");
     icon.title = name;
@@ -169,8 +194,9 @@ function branchRow(
   title.append(...icons(task), titleButton(task, onOpen));
   if (entry.strength === "comment")
     title.append(el("span", "branch-comment-note", "コメントで言及"));
-  // 状態の札は 005 が足す。ここでは置き場所だけ
-  title.append(el("span", "branch-badges"));
+  const badges = el("span", "branch-badges");
+  badges.append(...tagNodes(task));
+  title.append(badges);
   row.append(title, el("span", "gantt-source", task.sourceLabel), el("span"));
   return row;
 }
@@ -207,7 +233,7 @@ function ganttChart(
     const task = entry.task;
     const row = el("div", task.closed ? "gantt-row closed" : "gantt-row");
     const title = el("span", "gantt-title");
-    title.append(titleButton(task, onOpen));
+    title.append(...icons(task), titleButton(task, onOpen));
     row.append(title);
     row.append(el("span", "gantt-source", task.sourceLabel));
     const track = el("span", "gantt-track");
@@ -276,6 +302,15 @@ function commentStatusLines(sources: readonly SourceStatus[]): HTMLElement[] {
   );
 }
 
+/** PR と MR の状態を読めなかった取得元ごとに1行。課題のエラーとコメントの行とは別(FR-012) */
+function reviewStatusLines(sources: readonly SourceStatus[]): HTMLElement[] {
+  return sources.flatMap((source) =>
+    source.reviewFailed === true
+      ? [el("p", "review-status-note", reviewFailedNote(source.sourceLabel))]
+      : [],
+  );
+}
+
 /** 失敗した取得元ごとに1行。文は種類から作り、URL は持たない(FR-014、FR-015) */
 function problemLines(sources: readonly SourceStatus[]): HTMLElement[] {
   const lines: HTMLElement[] = [];
@@ -295,7 +330,7 @@ function problemLines(sources: readonly SourceStatus[]): HTMLElement[] {
       );
     }
   }
-  return [...lines, ...commentStatusLines(sources)];
+  return [...lines, ...commentStatusLines(sources), ...reviewStatusLines(sources)];
 }
 
 /** 画面を root に描く。サービスの印と「案件の全部を見る」は、この中だけで動かし、通信しない(FR-007、FR-019) */
@@ -306,10 +341,17 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
   let mode: "list" | "gantt" = "list";
   // 保存しない。パネルを開き直すと true に戻る(FR-011)
   let showLine = true;
+  // 札の絞り込みと並び。保存しない。パネルを開き直すと、絞り込みなし、期限の順に戻る(FR-021)
+  const selectedTags = new Set<Tag>();
+  let sortMode: "due" | "tags" = "due";
 
   function render(state: StateMessage): void {
     const sources = visibleSources(state.sources, filter);
-    const tasks = applyFilter(state.tasks, filter);
+    const visible = applyFilter(state.tasks, filter);
+    // 札の絞り込みと並びは、一覧のときだけ(FR-021)。件数は、サービスの印で見えているタスクから数える
+    const listed = visible.filter((task) => matchesTags(task, selectedTags));
+    let tasks = visible;
+    if (mode === "list") tasks = sortMode === "tags" ? sortTasksByTags(listed) : listed;
     const refreshed = lastRefreshed(sources);
 
     const header = el("header");
@@ -325,6 +367,7 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
       header.append(button);
     }
     header.append(modeButtons(state));
+    if (mode === "list") header.append(tagControls(state, countTags(visible)));
     if (mode === "gantt") {
       const toggle = el(
         "button",
@@ -365,6 +408,38 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
       children.push(el("p", "empty", text));
     }
     root.replaceChildren(...children);
+  }
+
+  function tagControls(state: StateMessage, counts: Record<Tag, number>): HTMLElement {
+    const box = el("div", "tag-controls");
+    const filterBox = el("div", "tag-filter");
+    for (const tag of ALL_TAGS) {
+      const button = el("button", `tag-filter-button tag-${tag}`, TAG_LABELS[tag]);
+      button.setAttribute("aria-pressed", String(selectedTags.has(tag)));
+      button.append(el("span", "tag-count", String(counts[tag])));
+      button.addEventListener("click", () => {
+        if (selectedTags.has(tag)) selectedTags.delete(tag);
+        else selectedTags.add(tag);
+        render(state);
+      });
+      filterBox.append(button);
+    }
+    const select = el("select", "sort-select");
+    for (const [value, label] of [
+      ["due", "期限の順"],
+      ["tags", "札の順"],
+    ] as const) {
+      const option = el("option", undefined, label);
+      option.value = value;
+      select.append(option);
+    }
+    select.value = sortMode;
+    select.addEventListener("change", () => {
+      sortMode = select.value === "tags" ? "tags" : "due";
+      render(state);
+    });
+    box.append(filterBox, select);
+    return box;
   }
 
   function modeButtons(state: StateMessage): HTMLElement {
@@ -413,6 +488,8 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
       if (key !== currentKey) {
         currentKey = key;
         filter = initialFilter(state.scope, state.sources);
+        selectedTags.clear();
+        sortMode = "due";
       }
       current = state;
       render(current);

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { appendCommentRefs, mergeDiff, mergeAcrossSources } from "../../src/core/merge";
-import type { Task } from "../../src/core/types";
+import {
+  appendCommentRefs,
+  applyReviews,
+  mergeDiff,
+  mergeAcrossSources,
+} from "../../src/core/merge";
+import type { PullRequestState, Task } from "../../src/core/types";
 
 function pull(over: Partial<Task> = {}): Task {
   return {
@@ -123,5 +128,43 @@ describe("コメントの参照を足す(FR-003)", () => {
 
   it("足す参照がなければ、そのまま", () => {
     expect(appendCommentRefs(["a:1"], [])).toEqual(["a:1"]);
+  });
+});
+
+describe("applyReviews(FR-016)", () => {
+  const ok: PullRequestState = { approval: "approved", ci: "success", conflict: false };
+  const old: PullRequestState = { approval: "none", ci: null, conflict: null };
+
+  it("読めたものだけ置き換える。読めなかった開いているものは null", () => {
+    const a = pull({ id: "a", review: old });
+    const b = pull({ id: "b", review: old });
+    const result = applyReviews([a, b], new Map([["a", ok]]), false);
+    expect(result.map((t) => t.review)).toEqual([ok, null]);
+  });
+
+  it("完了したものと課題は、いつも null", () => {
+    const merged = pull({ id: "m", closed: true, status: "merged", review: old });
+    const issue = pull({ id: "i", kind: "issue", review: old });
+    const states = new Map([
+      ["m", ok],
+      ["i", ok],
+    ]);
+    expect(applyReviews([merged, issue], states, false).map((t) => t.review)).toEqual([null, null]);
+  });
+
+  it("取得に失敗したとき(states が null)は、開いているものを null にする", () => {
+    const a = pull({ id: "a", review: ok });
+    expect(applyReviews([a], null, false)[0]?.review).toBeNull();
+  });
+
+  it("keepMissing なら、今回読んでいない開いているものは前の値のまま", () => {
+    const a = pull({ id: "a", review: old });
+    expect(applyReviews([a], new Map(), true)[0]?.review).toEqual(old);
+  });
+
+  it("元のタスクは書き換えない", () => {
+    const a = pull({ id: "a", review: old });
+    applyReviews([a], new Map([["a", ok]]), false);
+    expect(a.review).toEqual(old);
   });
 });

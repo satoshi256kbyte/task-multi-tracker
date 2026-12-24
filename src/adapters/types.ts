@@ -1,6 +1,6 @@
 // 4つのアダプターが共有する入口と出口。失敗は SourceFailure で投げる(src/core/errors.ts)。
 import type { ResolvedSource } from "../config/settings";
-import type { Task } from "../core/types";
+import type { PullRequestState, Task } from "../core/types";
 
 /** GitLab で、課題とマージリクエストのどちらを取っているか */
 export type FetchStream = "issues" | "merge_requests";
@@ -12,6 +12,16 @@ export interface FetchOptions {
   refetch?: { resume: string | null; stream?: FetchStream };
 }
 
+/** 開いている PR/MR の状態の読み取りの結果(docs/外部API.md)。課題の取得とは別に失敗できる */
+export interface ReviewResult {
+  /** タスクの id ごとの状態。取得に失敗したら null。読めなかったものは入れない */
+  states: ReadonlyMap<string, PullRequestState> | null;
+  /** 取得の失敗、または上限で読めないものがある。画面のエラー行になる(reviewFailed) */
+  failed: boolean;
+  /** 今回読んでいない開いているものの前の値を残す(Projects の全部取り直しの途中)。未設定は false */
+  keepMissing?: boolean;
+}
+
 export interface FetchResult {
   tasks: Task[];
   /** ページの上限に届かずに取りきれたか */
@@ -20,6 +30,8 @@ export interface FetchResult {
   next: string | null;
   /** 全部取り直しで止まったとき、続きがどちらの途中か。GitLab 以外は付けない(課題として扱う) */
   stream?: FetchStream;
+  /** 開いている PR/MR の状態。Backlog は付けない */
+  reviews?: ReviewResult;
 }
 
 export type SourceFetcher = (

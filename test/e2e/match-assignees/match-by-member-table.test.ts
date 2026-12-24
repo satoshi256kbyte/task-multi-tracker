@@ -6,7 +6,7 @@ import { readCache } from "../support/fixture";
 import { enterBoard, selectRow } from "../support/ui";
 
 // 担当の列は左から6番目(種類の列のあと)
-const ASSIGNEE_CELLS = "tbody tr td:nth-child(6)";
+const ASSIGNEE_CELLS = "tbody tr td:nth-child(4)";
 
 describe("match-assignees/match-by-member-table", () => {
   let api: FakeApi;
