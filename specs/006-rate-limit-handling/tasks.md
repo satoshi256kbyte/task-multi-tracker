@@ -8,8 +8,8 @@
 
 **Organization**: ユーザーストーリーごとに分ける。型と決まりの正本は [docs/](../../docs/README.md)。ここでは繰り返さない。
 
-**Gate**: 設計 PR #44 はマージ済み。#46(spec.md の Design Feedback 5行)は未マージだが、tasks の関門には足りる。
-機能の PR は #46 のマージ後にマージする。実装中に `product-model/`、`docs/`、constitution は書き換えない。
+**Gate**: 設計 PR #44 と #46 はマージ済み。#46(spec.md の Design Feedback 5行)もマージ済み。
+実装中に `product-model/`、`docs/`、constitution は書き換えない。
 食い違いを見つけたら止めて人に聞く。製品のコードに、テストのための分岐は入れない。
 
 ## Format: `[ID] [P?] [Story] Description`
@@ -100,12 +100,18 @@
 - [ ] T017 [US2] 各アダプターのページ送り、コメント、状態の読み取りで、`CallMeter.exhausted` を見て次の呼び出しをやめる。
   呼び出しの種類を `requestJson` に渡す(T016 を通す。contracts の「アダプターの約束」、research R-03、R-04)。
   GitHub の Projects は課題と状態が同じ呼び出しなので課題に数える。GraphQL 本文の `errors` は上限と見分けない(research R-06)
-- [ ] T018 [P] [US2] ユニットテスト `test/unit/refresh.test.ts` と `test/unit/merge.test.ts` に、spec.md User Story 2 の表の5行を足す
+- [ ] T018 [P] [US2] ユニットテスト `test/unit/refresh.test.ts` と `test/unit/merge.test.ts` に、spec.md User Story 2 の表の7行(課題の途中のページで 429・上限の 403 は、取れた分を捨て、最初の断りと同じ扱い)
+  (コメントの429・上限の 403 で `commentsSince` を進めないことと、最初の断りで `review` が `null` になることを含む)を足す
   (`fetchedAt`、`commentsSince`、`review` の扱いと、取りきれていない・コメントを取りきれていない・状態を読めていない表示)。
   課題があとに呼ぶページを残して止まったときは取れた PR と MR の `review` を前回のままにし(表の1行目)、課題の最後の呼び出しで残り 0 のときだけ取れた PR と MR を `null` にする(表の2行目)。
   `CommentStatus` の `"rateLimited"`。赤を確認する
-- [ ] T019 [US2] `src/extension/refresh.ts` の `applyResult` と `applyComments`、`src/core/merge.ts` に、表の5行を実装する
-  (T018 を通す。FR-003、FR-004、SC-002。コメントの `rateLimit` は `failed` と区別して `rateLimited` にする。`ReviewResult.failed` は今の決めのまま)。
+- [ ] T019 [US2] `src/extension/refresh.ts` の `applyResult` と `applyComments`、`src/core/merge.ts` に、表の7行(途中のページの 429・上限の 403 は失敗として前回のまま)
+  (コメントは残り 0 と、429・上限の 403 で分ける)を実装する
+  (T018 を通す。
+  コメントが 429 か上限の 403 のときは `commentsSince` と `commentRefs` を前回のままにし、
+  最初の呼び出しから断られたときは `forgetSourceReviews` で `review` を `null` にする。
+  FR-003、FR-004、SC-002。
+  コメントの `rateLimit` は `failed` と区別して `rateLimited` にする。`ReviewResult.failed` は今の決めのまま)。
   画面の文(取りきれていないこと、全部取り直すで続きを取れること、コメントと状態の未取得)を `src/webview/render.ts` に足し、
   `test/unit/webview-render.test.ts` を先に書いて赤を確認する(FR-006)
 - [ ] T020 [P] [US2] ユニットテスト `test/unit/refetch.test.ts` に、全部取り直しの途中で残り 0 で止まったとき、取れた分を上書きし、
@@ -157,8 +163,8 @@
 - [ ] T031 `markdownlint-cli2` を `specs/006-rate-limit-handling/` に通す(`product-model/` を変えていないので `pdd-kit lint` は不要)
 - [ ] T032 手動の確認([quickstart.md](quickstart.md) の2項目)。本物の GitHub、GitLab、Backlog で、出力チャネルに1行ずつ出て、
   ヘッダーが読めるときは「残り」が付くこと、行に URL、`apiKey`、トークンが入っていないこと。確かめられないときは、未確認と報告する
-- [ ] T033 機能の PR を出す前に、plan.md の Design Feedback の設計 PR(#46)が main にマージされているか `gh pr view` で確かめる。
-  main が進んでいれば取り込む。未マージなら、機能の PR はマージせず、人に知らせる
+- [ ] T033 機能の PR を出す前に、plan.md の Design Feedback の設計 PR(#44 と #46)が main にマージされているか `gh pr view` で確かめる。
+  main が進んでいれば取り込む。マージされていなければ、機能の PR はマージせず、人に知らせる
 - [ ] T034 PR を出す前に `pdd-verify` で製品モデルと実装を突き合わせる(AGENTS.md)。食い違いは止めて人に聞く
 
 ---

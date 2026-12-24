@@ -49,8 +49,10 @@ interface CallUsage {
 | --- | --- | --- | --- | --- |
 | 課題が残り 0 で止まった(ページが残る) | 進めない | 進めない | 取れたものは読み直さず前回のまま(`keepMissing`) | `applyResult` の `complete: false` の枝。コメントと状態は読まない |
 | 課題の最後の呼び出しで残り 0 | 進める | 進めない | 取れた PR と MR は `null` | `complete: true` の枝。`applyComments` の前に `exhausted` を見て、読まずに `rateLimited` |
-| コメントで 429、上限の 403、残り 0 | 進める | 読めたところまで | 状態は読まず `null` | `applyComments` が、投げられた `rateLimit` を `failed` と区別して `rateLimited` にする |
+| コメントで残り 0 | 進める | 読めたところまで | 状態は読まず `null` | `applyComments` が、残り 0 の `rateLimit` を `failed` と区別して `rateLimited` にする |
+| コメントで 429、上限の 403 | 進める | 進めない(`commentRefs` も前回のまま) | 状態は読まず `null` | 同上。読めた分は残さず、前回のコメントを使う |
 | 状態で 429、上限の 403、残り 0 | 進める | 進める | 読めたものは値、ほかは `null` | `ReviewResult.failed: true`(今の決めのまま) |
+| 課題の2ページ目以降で 429 か上限の 403 | 進めない | 進めない | `forgetSourceReviews` で `null`。取れた分は捨てる | 失敗として `SourceOutcome.error`(全部取り直しも同じ) |
 | 最初の呼び出しから 429 か上限の 403 | 進めない | 進めない | `forgetSourceReviews` で `null`(今の決めのまま) | 失敗として `SourceOutcome.error` |
 
 ## `RateLimitGate`(`src/extension/refresh.ts`)
