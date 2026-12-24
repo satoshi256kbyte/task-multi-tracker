@@ -249,9 +249,9 @@
 
 | 変える先 | 節 | 中身 | 設計の PR | 状態 |
 | --- | --- | --- | --- | --- |
-| product-model/ | entities/task.md の Status、capabilities/switch-task-view | 下書き(draft)の状態と、閉じたものの並びのシナリオがない(FR-005、FR-009)。docs/ だけが根拠で、人の承認までは暫定。ガントの案内の件数をサービスの印で絞る振る舞い(`hide-a-service`、US2 シナリオ3)も足す | #17 | PR open |
-| docs/ | 外部API.md の GitHub の Task 表(`status`) | `draft` を、開いているときだけにする(GitLab と同じ規則。FR-005) | #17 | PR open |
-| docs/ | 外部API.md の GitHub Projects | `OPEN`、`CLOSED`、`MERGED`、`isDraft` から状態への写し方を、FR-005 の表で足す | #17 | PR open |
-| docs/ | データ構造.md の控え | 続きの種類は2つの語だけ、ページ番号は 1 から 20 の整数だけ。外れたら使わない(FR-006) | #17 | PR open |
-| docs/ | セキュリティ.md の表示の決まり | 題名だけでなく、状態、種類、取得元の名前も textContent で入れる。未知の状態は「不明」(FR-005、FR-012) | #17 | PR open |
-| docs/ | データ構造.md の控え | 種類(`kind`)は3つの値だけ。外れたら控えを使わない(FR-001、FR-011) | #17 | PR open |
+| product-model/ | entities/task.md の Status、capabilities/switch-task-view | 下書き(draft)の状態と、閉じたものの並びのシナリオがない(FR-005、FR-009)。docs/ だけが根拠で、人の承認までは暫定。ガントの案内の件数をサービスの印で絞る振る舞い(`hide-a-service`、US2 シナリオ3)も足す | #17 | pr-open |
+| docs/ | 外部API.md の GitHub の Task 表(`status`) | `draft` を、開いているときだけにする(GitLab と同じ規則。FR-005) | #17 | pr-open |
+| docs/ | 外部API.md の GitHub Projects | `OPEN`、`CLOSED`、`MERGED`、`isDraft` から状態への写し方を、FR-005 の表で足す | #17 | pr-open |
+| docs/ | データ構造.md の控え | 続きの種類は2つの語だけ、ページ番号は 1 から 20 の整数だけ。外れたら使わない(FR-006) | #17 | pr-open |
+| docs/ | セキュリティ.md の表示の決まり | 題名だけでなく、状態、種類、取得元の名前も textContent で入れる。未知の状態は「不明」(FR-005、FR-012) | #17 | pr-open |
+| docs/ | データ構造.md の控え | 種類(`kind`)は3つの値だけ。外れたら控えを使わない(FR-001、FR-011) | #17 | pr-open |

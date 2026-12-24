@@ -37,5 +37,5 @@ NEEDS CLARIFICATION はなし。docs/ がすでに決めていない隙間だけ
 
 ## R-07 product-model/ のシナリオ
 
-- Decision: `list-pull-requests-only` は設計の PR #17 のマージまで、product-model/ にない。実装では PR のマージ後に使う。
+- Decision: `list-pull-requests-only` は PR #15 で product-model/ に入っている。#17 は、下書きの状態、閉じたものの並び、ガントの件数を足す。機能の PR は #17 のマージ後に出す。
 - Rationale: 実装中に product-model/ を書き換えない(AGENTS.md)。
