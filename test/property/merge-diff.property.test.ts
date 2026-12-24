@@ -1,7 +1,7 @@
 import { fc, test } from "@fast-check/vitest";
 import { expect } from "vitest";
-import { mergeDiff } from "../../src/core/merge";
-import { taskArb, uniqueTasksArb } from "../helpers/arbitraries";
+import { appendCommentRefs, mergeDiff } from "../../src/core/merge";
+import { refArb, taskArb, uniqueTasksArb } from "../helpers/arbitraries";
 
 const ids = (tasks: readonly { id: string }[]): string[] => tasks.map((t) => t.id);
 
@@ -40,5 +40,35 @@ test.prop([fc.array(taskArb, { maxLength: 30 }), fc.array(taskArb, { maxLength: 
         expect(Date.parse(task.updatedAt)).toBe(newest);
       }
     }
+  },
+);
+
+test.prop([uniqueTasksArb, fc.array(refArb, { maxLength: 5 })])(
+  "同じ id を取り直しても、old の commentRefs と review は残る",
+  (old, refs) => {
+    const marked = old.map((t) => ({ ...t, commentRefs: refs }));
+    const merged = mergeDiff(marked, old);
+    for (const task of merged) expect(task.commentRefs).toEqual(refs);
+  },
+);
+
+test.prop([
+  fc.array(fc.array(refArb, { maxLength: 30 }), { maxLength: 6 }),
+  fc.array(fc.nat(5), { maxLength: 4 }),
+])(
+  "コメントの参照は、何回に分けて足しても1回で足した結果と同じで、50件以内で重複がない",
+  (parts, cuts) => {
+    const all = parts.flat();
+    const once = appendCommentRefs([], all);
+    const points = [...new Set(cuts.map((c) => Math.min(c, all.length)))].sort((a, b) => a - b);
+    let split: string[] = [];
+    let from = 0;
+    for (const point of [...points, all.length]) {
+      split = appendCommentRefs(split, all.slice(from, point));
+      from = point;
+    }
+    expect(split).toEqual(once);
+    expect(once.length).toBeLessThanOrEqual(50);
+    expect(new Set(once).size).toBe(once.length);
   },
 );

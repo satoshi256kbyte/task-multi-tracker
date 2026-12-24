@@ -1,5 +1,6 @@
 // 外部の返事は信用しない。知っている形だけを取り出す小さな道具。
 import { createSourceError, SourceFailure } from "../core/errors";
+import { appendCommentRefs } from "../core/merge";
 
 export type Json = Record<string, unknown>;
 
@@ -44,4 +45,10 @@ export function lastSegment(pathname: string): string {
 export function restResume(resume: string | null | undefined): string | null {
   if (resume === null || resume === undefined) return null;
   return /^\d{1,9}$/.test(resume) ? resume : null;
+}
+
+/** タスクごとの参照の表に、コメントから取り出した参照を足す。参照がなければ何もしない */
+export function addRefs(refs: Map<string, string[]>, id: string, found: readonly string[]): void {
+  if (found.length === 0) return;
+  refs.set(id, appendCommentRefs(refs.get(id) ?? [], found));
 }

@@ -60,6 +60,7 @@ describe("toDate と normalizeTask の例", () => {
     url: "https://example.com/1",
     updatedAt: "2026-12-01T00:00:00Z",
   };
+  const withEmpty = { refs: [], commentRefs: [], review: null };
 
   it.each([
     ["2026-12-20", "2026-12-20"],
@@ -84,6 +85,6 @@ describe("toDate と normalizeTask の例", () => {
   it("日付を YYYY-MM-DD にそろえ、ほかの値はそのまま返す", () => {
     expect(
       normalizeTask({ ...base, start: "2026-12-01T00:00:00Z", due: "2026-12-20T09:00:00+09:00" }),
-    ).toEqual({ ...base, start: "2026-12-01", due: "2026-12-20" });
+    ).toEqual({ ...base, ...withEmpty, start: "2026-12-01", due: "2026-12-20" });
   });
 });

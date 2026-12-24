@@ -2,7 +2,15 @@
 // 保存先のパスを受け取るだけで、VS Code には依存しない。
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { CacheFile, RefetchProgress, SourceCache, Task, TaskKind } from "../core/types";
+import { isRef, MAX_REFS } from "../core/refs";
+import type {
+  CacheFile,
+  PullRequestState,
+  RefetchProgress,
+  SourceCache,
+  Task,
+  TaskKind,
+} from "../core/types";
 
 export interface CacheIo {
   mkdir(dir: string, options: { recursive: true }): Promise<unknown>;
@@ -15,7 +23,7 @@ export interface CacheIo {
 const defaultIo: CacheIo = { mkdir, writeFile, readFile, rename, rm };
 
 export function emptyCache(): CacheFile {
-  return { version: 2, sources: {} };
+  return { version: 4, sources: {} };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -49,6 +57,26 @@ function isValidNext(sourceKey: string, next: string): boolean {
 const nullableString = (value: unknown): value is string | null =>
   value === null || typeof value === "string";
 
+/** 参照の配列。50件までで、各要素が参照の形でなければ控え全体を使わない(FR-009) */
+function pickRefs(value: unknown): string[] {
+  if (!isStringArray(value) || value.length > MAX_REFS || !value.every(isRef)) {
+    throw new CacheShapeError();
+  }
+  return value;
+}
+
+/** `review` は `null` か欠けていれば `null`。外れた値も `null` にする(控え全体は捨てない) */
+function pickReview(value: unknown): PullRequestState | null {
+  if (!isRecord(value)) return null;
+  const { approval, ci, conflict } = value;
+  if (approval !== "approved" && approval !== "changes_requested" && approval !== "none") {
+    return null;
+  }
+  if (ci !== null && ci !== "success" && ci !== "failure" && ci !== "running") return null;
+  if (conflict !== null && typeof conflict !== "boolean") return null;
+  return { approval, ci, conflict };
+}
+
 /** 知っている項目だけを取り出す。形が違えば null。トークンなどの知らない項目は持ち越さない */
 function pickTask(value: unknown): Task | null {
   if (!isRecord(value)) return null;
@@ -70,7 +98,25 @@ function pickTask(value: unknown): Task | null {
   ) {
     return null;
   }
-  return { id, kind, service, title, status, closed, assignee, start, due, url, updatedAt };
+  const refs = pickRefs(value["refs"]);
+  const commentRefs = pickRefs(value["commentRefs"]);
+  const review = pickReview(value["review"]);
+  return {
+    id,
+    kind,
+    service,
+    title,
+    status,
+    closed,
+    assignee,
+    start,
+    due,
+    url,
+    updatedAt,
+    refs,
+    commentRefs,
+    review,
+  };
 }
 
 function pickRefetch(sourceKey: string, value: unknown): RefetchProgress | null | undefined {
@@ -87,7 +133,7 @@ function pickRefetch(sourceKey: string, value: unknown): RefetchProgress | null 
 
 function pickSourceCache(sourceKey: string, value: unknown): SourceCache | null {
   if (!isRecord(value)) return null;
-  const { fetchedAt, complete, tasks } = value;
+  const { fetchedAt, complete, tasks, commentsSince } = value;
   const refetch = pickRefetch(sourceKey, value["refetch"]);
   if (
     typeof fetchedAt !== "string" ||
@@ -97,17 +143,18 @@ function pickSourceCache(sourceKey: string, value: unknown): SourceCache | null 
   ) {
     return null;
   }
+  if (!nullableString(commentsSince)) throw new CacheShapeError();
   const picked: Task[] = [];
   for (const raw of tasks as unknown[]) {
     const task = pickTask(raw);
     if (task !== null) picked.push(task);
   }
-  return { fetchedAt, complete, tasks: picked, refetch };
+  return { fetchedAt, complete, tasks: picked, commentsSince, refetch };
 }
 
 /** 読んだ値を控えにそろえる。形が違えば null */
 function pickCache(value: unknown): CacheFile | null {
-  if (!isRecord(value) || value["version"] !== 2) return null;
+  if (!isRecord(value) || value["version"] !== 4) return null;
   const sources = value["sources"];
   if (!isRecord(sources)) return null;
   const entries: [string, SourceCache][] = [];
@@ -116,7 +163,7 @@ function pickCache(value: unknown): CacheFile | null {
     if (entry !== null) entries.push([key, entry]);
   }
   // "__proto__" という名前の取得元でも、プロトタイプを書き換えないよう fromEntries で作る
-  return { version: 2, sources: Object.fromEntries(entries) };
+  return { version: 4, sources: Object.fromEntries(entries) };
 }
 
 /** ファイルがない、壊れている、version が違う場合は、空の控えを返す(FR-021) */

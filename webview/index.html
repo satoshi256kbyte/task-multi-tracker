@@ -49,7 +49,8 @@
       .gitlab {
         border-color: #ff9800;
       }
-      .gantt-row {
+      .gantt-row,
+      .gantt-branch {
         display: grid;
         grid-template-columns: 24ch 16ch 1fr;
         gap: 8px;
@@ -59,6 +60,72 @@
         height: 28px;
         box-sizing: border-box;
         overflow: hidden;
+      }
+      .gantt-branch {
+        border-bottom: 1px solid var(--vscode-panel-border);
+        height: 28px;
+        box-sizing: border-box;
+        overflow: hidden;
+      }
+      .gantt-branch .gantt-title {
+        padding-left: 2ch;
+      }
+      .gantt-title {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+      }
+      .branch-comment-note {
+        color: var(--vscode-descriptionForeground);
+        font-size: 0.85em;
+        white-space: nowrap;
+      }
+      .branch-badges {
+        display: inline-flex;
+        gap: 4px;
+      }
+      .branch-unlinked-note {
+        color: var(--vscode-descriptionForeground);
+        margin: 4px 0;
+      }
+      /* 同梱したアイコンだけを使う。外から読み込まない(CSP の img-src は webview.cspSource) */
+      .icon-service,
+      .icon-kind {
+        display: inline-block;
+        flex: none;
+        width: 16px;
+        height: 16px;
+      }
+      .icon-service {
+        background-repeat: no-repeat;
+        background-size: contain;
+        background-position: center;
+      }
+      .icon-service.backlog {
+        background-image: url("{{media}}/icons/backlog.svg");
+      }
+      .icon-service.github {
+        background-image: url("{{media}}/icons/github-light.svg");
+      }
+      body.vscode-dark .icon-service.github,
+      body.vscode-high-contrast:not(.vscode-high-contrast-light) .icon-service.github {
+        background-image: url("{{media}}/icons/github-dark.svg");
+      }
+      .icon-service.gitlab {
+        background-image: url("{{media}}/icons/gitlab.svg");
+      }
+      .icon-kind {
+        background-color: var(--vscode-foreground);
+        mask-repeat: no-repeat;
+        mask-size: contain;
+        mask-position: center;
+      }
+      .icon-kind.issues {
+        mask-image: url("{{media}}/icons/issues.svg");
+      }
+      .icon-kind.git-pull-request {
+        mask-image: url("{{media}}/icons/git-pull-request.svg");
       }
       .gantt-row.closed {
         opacity: 0.6;
@@ -138,7 +205,8 @@
         color: var(--vscode-errorForeground);
         margin: 4px 0;
       }
-      .incomplete {
+      .incomplete,
+      .comment-status-note {
         color: var(--vscode-editorWarning-foreground);
         margin: 4px 0;
       }

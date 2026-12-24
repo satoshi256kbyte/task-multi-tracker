@@ -71,6 +71,14 @@
     {
       "name": "案件P",
       "sources": ["http://127.0.0.1:18082/group/p-lab"]
+    },
+    {
+      "name": "案件Q",
+      "sources": ["http://127.0.0.1:18081/org/q-repo", "http://127.0.0.1:18082/group/q-lab"]
+    },
+    {
+      "name": "案件R",
+      "sources": ["http://127.0.0.1:18081/org/r-repo"]
     }
   ],
   "taskMultiTracker.members": [

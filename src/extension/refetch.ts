@@ -1,7 +1,7 @@
 // 全部取り直しの流れ(docs/全体構成.md「全部取り直す」)。VS Code に依存しないので、ユニットテストで確かめる。
 // 更新と同じ流れで、前回の時刻を使わずに古い順に取る。取りきれなかった取得元は、続きの位置を控えに覚える。
 import type { RefreshDeps, SourceOutcome } from "./refresh";
-import { errorOf, failed, tokenFailure } from "./refresh";
+import { applyComments, errorOf, failed, tokenFailure } from "./refresh";
 import type { ResolvedSource } from "../config/settings";
 import { describeSourceError } from "../core/errors";
 import { mergeFull, NEVER_FETCHED } from "../core/merge";
@@ -32,7 +32,7 @@ export async function refetchSources(
   cache: CacheFile,
   deps: RefetchDeps,
 ): Promise<RefetchResult> {
-  const next: CacheFile = { version: 2, sources: { ...cache.sources } };
+  const next: CacheFile = { version: 4, sources: { ...cache.sources } };
   const outcomes: RefetchOutcome[] = [];
   const done = new Set<string>();
   for (const { projectName, source } of targets) {
@@ -59,11 +59,13 @@ export async function refetchSources(
         progress?.seenIds ?? [],
         result.complete,
       );
+      let entry: SourceCache;
       if (result.complete || result.next === null) {
-        next.sources[source.key] = {
+        entry = {
           fetchedAt: startedAt,
           complete: true,
           tasks: merged.tasks,
+          commentsSince: previous?.commentsSince ?? null,
           refetch: null,
         };
       } else {
@@ -73,19 +75,28 @@ export async function refetchSources(
           stream: result.stream ?? "issues",
           seenIds: merged.seenIds,
         };
-        const entry: SourceCache = {
+        entry = {
           fetchedAt: previous?.fetchedAt ?? NEVER_FETCHED,
           complete: false,
           tasks: merged.tasks,
+          commentsSince: previous?.commentsSince ?? null,
           refetch,
         };
-        next.sources[source.key] = entry;
       }
+      // 1回目は、コメントを最初から読み、成功したときだけ空に戻して置き換える。2回目以降は続きから足す(FR-005)
+      const first = progress === null;
+      const withComments = await applyComments(
+        entry,
+        () => deps.fetchComments(source, lookup.token, first ? null : entry.commentsSince),
+        first,
+      );
+      next.sources[source.key] = withComments.entry;
       outcomes.push({
         sourceKey: source.key,
         sourceLabel: source.label,
         result: result.complete ? "updated" : "incomplete",
         projectName,
+        ...(withComments.comments === undefined ? {} : { comments: withComments.comments }),
       });
     } catch (thrown) {
       outcomes.push({ ...failed(source, errorOf(source, thrown)), projectName });

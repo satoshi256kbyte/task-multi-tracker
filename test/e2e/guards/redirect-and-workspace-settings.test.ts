@@ -16,7 +16,7 @@ describe("guards/redirect-and-workspace-settings", () => {
   let api: FakeApi;
   before(async () => {
     api = await startFakeApi(Object.values(FAKE_API_PORTS), (request) => {
-      if (request.url.startsWith(G_ISSUES)) {
+      if (request.url.startsWith(`${G_ISSUES}?`)) {
         // 別のホスト(別のポート)へのリダイレクト
         return { status: 302, headers: { Location: `http://127.0.0.1:${String(EVIL_PORT)}/evil` } };
       }
@@ -33,7 +33,7 @@ describe("guards/redirect-and-workspace-settings", () => {
     await board.click("button.refresh");
     await board.waitUntil(async () => await board.has(".error"), "失敗の表示が出ませんでした");
 
-    assert.ok(api.requests.some((r) => r.url.startsWith(G_ISSUES)));
+    assert.ok(api.requests.some((r) => r.url.startsWith(`${G_ISSUES}?`)));
     const toEvil = api.requests.filter((r) => r.port === EVIL_PORT);
     assert.equal(toEvil.length, 0);
     assert.deepEqual((await board.titles()).sort(), ["G 前回の課題"]);

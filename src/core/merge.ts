@@ -1,4 +1,5 @@
 // 控えの統合(docs/データ構造.md「控えの統合の決まり」)。
+import { MAX_REFS } from "./refs";
 import type { SourceCache, Task } from "./types";
 
 /** 一度も取っていない取得元の `fetchedAt`。型が文字列なので、空の文字列で表す */
@@ -15,13 +16,56 @@ function newer(current: Task | undefined, candidate: Task): Task {
   return Date.parse(candidate.updatedAt) >= Date.parse(current.updatedAt) ? candidate : current;
 }
 
-/** 差分の統合。old に fetched を id で上書きする。fetched にないタスクは残す */
+/**
+ * コメントの参照を足す(FR-003)。新しい参照を後ろに足し、重複は先に出た方に残し、先頭の50件で切る。
+ * 読む文の順が同じなら、何回に分けて足しても同じ結果になる
+ */
+export function appendCommentRefs(existing: readonly string[], added: readonly string[]): string[] {
+  const refs: string[] = [];
+  const seen = new Set<string>();
+  for (const ref of [...existing, ...added]) {
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    refs.push(ref);
+    if (refs.length === MAX_REFS) break;
+  }
+  return refs;
+}
+
+/**
+ * コメントから取り出した参照(タスクの id ごと)を、控えのタスクの `commentRefs` に足す。
+ * 控えにないタスクへの参照は足さない(R-06)。元のタスクは書き換えない
+ */
+export function addCommentRefs(
+  tasks: readonly Task[],
+  refs: ReadonlyMap<string, readonly string[]>,
+): Task[] {
+  return tasks.map((task) => {
+    const added = refs.get(task.id);
+    return added === undefined
+      ? task
+      : { ...task, commentRefs: appendCommentRefs(task.commentRefs, added) };
+  });
+}
+
+/**
+ * 差分の統合。old に fetched を id で上書きする。fetched にないタスクは残す。
+ * 取得では読まない `commentRefs` と `review` は、old の値を引き継ぐ(docs/データ構造.md「控えの統合」)
+ */
 export function mergeDiff(old: readonly Task[], fetched: readonly Task[]): Task[] {
   const latest = new Map<string, Task>();
   for (const task of fetched) latest.set(task.id, newer(latest.get(task.id), task));
   const merged = new Map<string, Task>();
   for (const task of old) merged.set(task.id, task);
-  for (const [id, task] of latest) merged.set(id, task);
+  for (const [id, task] of latest) {
+    const before = merged.get(id);
+    merged.set(
+      id,
+      before === undefined
+        ? task
+        : { ...task, commentRefs: before.commentRefs, review: before.review },
+    );
+  }
   return [...merged.values()];
 }
 

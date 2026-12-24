@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { FetchOptions, FetchResult } from "../../src/adapters/types";
+import type { CommentResult, FetchOptions, FetchResult } from "../../src/adapters/types";
 import type { ResolvedSource } from "../../src/config/settings";
 import type { TokenLookup } from "../../src/config/env";
 import { createSourceError, SourceFailure } from "../../src/core/errors";
 import { sourcesInScope } from "../../src/core/view-state";
-import type { CacheFile, Service, Task } from "../../src/core/types";
+import type { CacheFile, SourceCache, Service, Task } from "../../src/core/types";
 import {
   notificationsFor,
   RunLock,
@@ -35,6 +35,9 @@ function task(id: string, service: Service, over: Partial<Task> = {}): Task {
     due: null,
     url: "https://example.com/x",
     updatedAt: "2026-12-01T00:00:00Z",
+    refs: [],
+    commentRefs: [],
+    review: null,
     ...over,
   };
 }
@@ -42,18 +45,37 @@ function task(id: string, service: Service, over: Partial<Task> = {}): Task {
 const NOW = new Date("2026-12-22T10:00:00.000Z");
 const OLD = "2026-12-01T00:00:00.000Z";
 
+function entryOf(cache: CacheFile, key: string): SourceCache {
+  const entry = cache.sources[key];
+  if (entry === undefined) throw new Error(`控えに ${key} がありません`);
+  return entry;
+}
+
 function cacheOf(): CacheFile {
   return {
-    version: 2,
+    version: 4,
     sources: {
-      [A.key]: { fetchedAt: OLD, complete: true, tasks: [task("a1", "backlog")], refetch: null },
+      [A.key]: {
+        fetchedAt: OLD,
+        complete: true,
+        tasks: [task("a1", "backlog")],
+        commentsSince: null,
+        refetch: null,
+      },
       [B.key]: {
         fetchedAt: OLD,
         complete: true,
         tasks: [task("b1", "github"), task("b2", "github")],
+        commentsSince: null,
         refetch: null,
       },
-      [C.key]: { fetchedAt: OLD, complete: true, tasks: [task("c1", "gitlab")], refetch: null },
+      [C.key]: {
+        fetchedAt: OLD,
+        complete: true,
+        tasks: [task("c1", "gitlab")],
+        commentsSince: null,
+        refetch: null,
+      },
     },
   };
 }
@@ -63,16 +85,38 @@ type Handler = (
   options: FetchOptions,
 ) => FetchResult | Promise<FetchResult>;
 
+type CommentHandler = (
+  source: ResolvedSource,
+  since: string | null,
+) => CommentResult | Promise<CommentResult>;
+
+const noComments: CommentHandler = (_s, since) => ({
+  refs: new Map(),
+  next: since,
+  status: "done",
+});
+
 function depsOf(
   handler: Handler,
   lookup: (s: ResolvedSource) => TokenLookup = () => ({ kind: "token", token: TOKEN }),
-): { deps: RefreshDeps; calls: { key: string; since: string | null }[] } {
+  comments: CommentHandler = noComments,
+): {
+  deps: RefreshDeps;
+  calls: { key: string; since: string | null }[];
+  commentCalls: { key: string; since: string | null }[];
+} {
   const calls: { key: string; since: string | null }[] = [];
+  const commentCalls: { key: string; since: string | null }[] = [];
   return {
     calls,
+    commentCalls,
     deps: {
       lookupToken: lookup,
       now: () => NOW,
+      fetchComments: async (s, _token, since) => {
+        commentCalls.push({ key: s.key, since });
+        return comments(s, since);
+      },
       fetchSource: async (s, _token, options) => {
         calls.push({ key: s.key, since: options.since });
         return handler(s, options);
@@ -122,7 +166,7 @@ describe("refreshSources(FR-004、FR-005)", () => {
 
   it("一度も取っていない取得元は since なしで全件を取り、項目を作る", async () => {
     const { deps, calls } = depsOf(() => done([task("a1", "backlog")]));
-    const { cache } = await refreshSources([A], { version: 2, sources: {} }, deps);
+    const { cache } = await refreshSources([A], { version: 4, sources: {} }, deps);
     expect(calls[0]?.since).toBeNull();
     expect(cache.sources[A.key]).toMatchObject({ fetchedAt: NOW.toISOString(), complete: true });
   });
@@ -210,7 +254,7 @@ describe("取りきれなかった更新(FR-016、R-03)", () => {
     if (entry === undefined) throw new Error("fixture");
     const progress = { startedAt: OLD, stream: "issues" as const, next: "3", seenIds: ["b1"] };
     const withRefetch: CacheFile = {
-      version: 2,
+      version: 4,
       sources: { [B.key]: { ...entry, refetch: progress } },
     };
     const { deps } = depsOf(() => done([task("b1", "github")]));
@@ -220,7 +264,7 @@ describe("取りきれなかった更新(FR-016、R-03)", () => {
 
   it("一度も取っていない取得元が取りきれなくても、取れた分が入り、時刻は未取得のまま", async () => {
     const { deps } = depsOf(() => ({ tasks: [task("a1", "backlog")], complete: false, next: "1" }));
-    const { cache } = await refreshSources([A], { version: 2, sources: {} }, deps);
+    const { cache } = await refreshSources([A], { version: 4, sources: {} }, deps);
     expect(cache.sources[A.key]?.tasks).toHaveLength(1);
     expect(cache.sources[A.key]?.complete).toBe(false);
     const { deps: again, calls } = depsOf(() => done([]));
@@ -267,6 +311,121 @@ describe("失敗の通知にトークンと URL を入れない(FR-014、SC-006)
     expect(notes[0]).toContain("503");
     const ok = await refreshSources([B], cacheOf(), depsOf(() => done([])).deps);
     expect(notificationsFor("案件A", ok.outcomes)).toEqual([]);
+  });
+});
+
+describe("refreshSources のコメント(FR-003、FR-006、FR-007、SC-006)", () => {
+  const commentsOf =
+    (refs: [string, string[]][], next: string, status: "done" | "partial") =>
+    (): CommentResult => ({ refs: new Map(refs), next, status });
+
+  it("課題が成功した取得元だけ、commentsSince から読み、commentRefs に足して位置を進める", async () => {
+    const { deps, commentCalls } = depsOf(
+      () => done([]),
+      undefined,
+      commentsOf([["b1", ["github:h.example/org/b#9"]]], "2026-12-20T00:00:00Z", "done"),
+    );
+    const before = cacheOf();
+    before.sources[B.key] = { ...entryOf(before, B.key), commentsSince: "2026-12-10T00:00:00Z" };
+    const { cache, outcomes } = await refreshSources([B], before, deps);
+    expect(commentCalls).toEqual([{ key: B.key, since: "2026-12-10T00:00:00Z" }]);
+    const entry = cache.sources[B.key];
+    expect(entry?.tasks.find((t) => t.id === "b1")?.commentRefs).toEqual([
+      "github:h.example/org/b#9",
+    ]);
+    expect(entry?.tasks.find((t) => t.id === "b2")?.commentRefs).toEqual([]);
+    expect(entry?.commentsSince).toBe("2026-12-20T00:00:00Z");
+    expect(outcomes[0]?.comments).toBeUndefined();
+  });
+
+  it("2回目は、前の参照に足し、重複は先に出た方に残す", async () => {
+    const before = cacheOf();
+    before.sources[B.key] = {
+      ...entryOf(before, B.key),
+      tasks: [task("b1", "github", { commentRefs: ["x:1", "x:2"] }), task("b2", "github")],
+    };
+    const { deps } = depsOf(
+      () => done([]),
+      undefined,
+      commentsOf([["b1", ["x:2", "x:3"]]], "p2", "done"),
+    );
+    const { cache } = await refreshSources([B], before, deps);
+    expect(cache.sources[B.key]?.tasks.find((t) => t.id === "b1")?.commentRefs).toEqual([
+      "x:1",
+      "x:2",
+      "x:3",
+    ]);
+  });
+
+  it("コメントが失敗しても、課題は新しくなり、commentsSince と commentRefs は前のまま。comments は failed", async () => {
+    const { deps } = depsOf(
+      () => done([task("b1", "github", { title: "新しい題名" })]),
+      undefined,
+      () => {
+        throw new SourceFailure(createSourceError("rateLimit", "org/b", 429));
+      },
+    );
+    const before = cacheOf();
+    before.sources[B.key] = {
+      ...entryOf(before, B.key),
+      commentsSince: "p1",
+      tasks: [task("b1", "github", { commentRefs: ["x:1"] }), task("b2", "github")],
+    };
+    const { cache, outcomes } = await refreshSources([B], before, deps);
+    const entry = cache.sources[B.key];
+    expect(entry?.tasks.find((t) => t.id === "b1")?.title).toBe("新しい題名");
+    expect(entry?.tasks.find((t) => t.id === "b1")?.commentRefs).toEqual(["x:1"]);
+    expect(entry?.commentsSince).toBe("p1");
+    expect(entry?.fetchedAt).toBe(NOW.toISOString());
+    expect(outcomes).toEqual([
+      { sourceKey: B.key, sourceLabel: "org/b", result: "updated", comments: "failed" },
+    ]);
+  });
+
+  it("上限(partial)では、そこまでを使って位置を進め、comments は partial", async () => {
+    const { deps } = depsOf(
+      () => done([]),
+      undefined,
+      commentsOf([["b2", ["x:5"]]], "p9", "partial"),
+    );
+    const { cache, outcomes } = await refreshSources([B], cacheOf(), deps);
+    expect(cache.sources[B.key]?.commentsSince).toBe("p9");
+    expect(cache.sources[B.key]?.tasks.find((t) => t.id === "b2")?.commentRefs).toEqual(["x:5"]);
+    expect(outcomes[0]?.comments).toBe("partial");
+    expect(outcomes[0]?.result).toBe("updated");
+  });
+
+  it("課題が失敗した取得元では、コメントを読まない", async () => {
+    const { deps, commentCalls } = depsOf(() => {
+      throw new SourceFailure(createSourceError("auth", "org/b", 401));
+    });
+    const { outcomes } = await refreshSources([B], cacheOf(), deps);
+    expect(commentCalls).toEqual([]);
+    expect(outcomes[0]?.result).toBe("failed");
+    expect(outcomes[0]?.comments).toBeUndefined();
+  });
+
+  it("控えにないタスクへのコメントは足さない", async () => {
+    const { deps } = depsOf(
+      () => done([]),
+      undefined,
+      commentsOf([["nothing", ["x:1"]]], "p1", "done"),
+    );
+    const { cache } = await refreshSources([B], cacheOf(), deps);
+    expect(cache.sources[B.key]?.tasks.map((t) => t.id)).toEqual(["b1", "b2"]);
+  });
+
+  it("通信の失敗は種類だけが残り、例外の文は残らない", async () => {
+    const { deps } = depsOf(
+      () => done([]),
+      undefined,
+      () => {
+        throw new Error(SECRET_URL);
+      },
+    );
+    const { cache, outcomes } = await refreshSources([B], cacheOf(), deps);
+    expect(outcomes[0]?.comments).toBe("failed");
+    expect(JSON.stringify({ cache, outcomes })).not.toContain(TOKEN);
   });
 });
 

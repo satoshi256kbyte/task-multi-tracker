@@ -10,7 +10,7 @@ describe("refresh-project-tasks/stop-before-all-changes-arrive", () => {
   let api: FakeApi;
   before(async () => {
     api = await startFakeApi(Object.values(FAKE_API_PORTS), (request) => {
-      if (request.url.startsWith(F_ISSUES)) {
+      if (request.url.startsWith(`${F_ISSUES}?`)) {
         // 1ページに1件。どのページにも次がある(ページの上限の20に届く)
         const page = Number(new URL(`http://x${request.url}`).searchParams.get("page") ?? "1");
         return {
@@ -44,7 +44,7 @@ describe("refresh-project-tasks/stop-before-all-changes-arrive", () => {
     assert.ok(titles.includes("F 課題 1"));
     assert.ok(titles.includes("F 課題 20"));
     assert.ok(titles.includes("F GitLab 前回の課題"));
-    assert.equal(api.requests.filter((r) => r.url.startsWith(F_ISSUES)).length, 20);
+    assert.equal(api.requests.filter((r) => r.url.startsWith(`${F_ISSUES}?`)).length, 20);
 
     assert.ok((await board.text(".incomplete")).includes("取りきれていません"));
     assert.ok((await board.text(".error")).includes("時間をおいて"));

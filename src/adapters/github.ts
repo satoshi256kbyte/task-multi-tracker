@@ -1,10 +1,11 @@
 // GitHub のリポジトリの課題(docs/外部API.md「GitHub」)。
 import type { ResolvedSource } from "../config/settings";
 import { normalizePullStatus, normalizeTask } from "../core/normalize";
+import { extractRefs, withRefs } from "../core/refs";
 import type { Task } from "../core/types";
 import { collectPages, requestJson, type HttpContext } from "./http";
-import { expectArray, isRecord, restResume, text, textAt } from "./json";
-import type { FetchOptions, FetchResult } from "./types";
+import { addRefs, expectArray, isRecord, restResume, text, textAt } from "./json";
+import type { CommentResult, FetchOptions, FetchResult } from "./types";
 
 const PER_PAGE = 100;
 
@@ -52,7 +53,7 @@ function toTask(raw: unknown, source: ResolvedSource): Task | null {
         draft: raw["draft"] === true,
       })
     : { status: state, closed: state === "closed" };
-  return normalizeTask({
+  const task = normalizeTask({
     id,
     kind: isRecord(pull) ? "pull_request" : "issue",
     service: "github",
@@ -65,6 +66,7 @@ function toTask(raw: unknown, source: ResolvedSource): Task | null {
     url,
     updatedAt,
   });
+  return withRefs(task, `${title}\n${text(raw["body"]) ?? ""}`);
 }
 
 export async function fetchGithub(
@@ -113,4 +115,48 @@ export async function fetchGithub(
     return { items, next: nextLink(headers.get("link")) };
   }, null);
   return { tasks: pages.items, complete: pages.complete, next: pages.next };
+}
+
+/**
+ * リポジトリの課題と PR のコメントを、まとめて読む(docs/外部API.md「本文とコメント」)。
+ * どのタスクのコメントかは `issue_url` の番号で決める。続きの位置は最後に読んだコメントの `updated_at`
+ */
+export async function fetchGithubComments(
+  source: ResolvedSource,
+  token: string,
+  since: string | null,
+): Promise<CommentResult> {
+  const base = githubRestBase(source);
+  const ctx: HttpContext = {
+    allowedHost: new URL(base).host,
+    sourceLabel: source.label,
+    headers: githubHeaders(token),
+  };
+  const query = new URLSearchParams({
+    sort: "updated",
+    direction: "asc",
+    per_page: String(PER_PAGE),
+  });
+  if (since !== null) query.set("since", since);
+  const first = `${base}/repos${new URL(source.url).pathname}/issues/comments?${query.toString()}`;
+  const idBase = `github:${source.host}${new URL(source.url).pathname}`;
+  const refs = new Map<string, string[]>();
+  let last = since;
+
+  const pages = await collectPages<never>(async (position) => {
+    const { json, headers } = await requestJson(ctx, position ?? first);
+    for (const item of expectArray(json, source.label)) {
+      if (!isRecord(item)) continue;
+      const updatedAt = text(item["updated_at"]);
+      if (updatedAt !== null) last = updatedAt;
+      const number = /\/(\d+)$/.exec(text(item["issue_url"]) ?? "")?.[1];
+      const body = text(item["body"]);
+      if (number === undefined || body === null) continue;
+      const id = `${idBase}#${number}`;
+      // 文はここで参照に変えて捨てる(R-04)
+      addRefs(refs, id, extractRefs(body, id));
+    }
+    return { items: [], next: nextLink(headers.get("link")) };
+  }, null);
+  return { refs, next: last, status: pages.complete ? "done" : "partial" };
 }

@@ -24,8 +24,8 @@ interface Entry {
 }
 
 /** docs/セキュリティ.md の CSP。外部の読み込みをせず、nonce 付きのスクリプトとスタイルだけ */
-export function contentSecurityPolicy(nonce: string): string {
-  return `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';`;
+export function contentSecurityPolicy(nonce: string, cspSource: string): string {
+  return `default-src 'none'; img-src ${cspSource}; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';`;
 }
 
 export class BoardPanels {
@@ -98,8 +98,12 @@ export class BoardPanels {
       vscode.Uri.joinPath(this.deps.extensionUri, "webview", "index.html").fsPath,
       "utf8",
     );
+    const media = webview
+      .asWebviewUri(vscode.Uri.joinPath(this.deps.extensionUri, "media"))
+      .toString();
     return template
-      .replaceAll("{{csp}}", contentSecurityPolicy(nonce))
+      .replaceAll("{{csp}}", contentSecurityPolicy(nonce, webview.cspSource))
+      .replaceAll("{{media}}", media)
       .replaceAll("{{nonce}}", nonce)
       .replaceAll("{{script}}", script);
   }

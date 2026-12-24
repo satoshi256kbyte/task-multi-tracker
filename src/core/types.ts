@@ -24,6 +24,18 @@ export interface Task {
   url: string;
   /** ISO 8601。差分の統合に使う */
   updatedAt: string;
+  /** 題名、本文(GitLab のマージリクエストはブランチ名も)にある参照。50件まで(docs/データ構造.md) */
+  refs: string[];
+  /** コメントにある参照。50件まで */
+  commentRefs: string[];
+  /** 開いているプルリクエストとマージリクエストの状態。この機能(004)ではいつも null */
+  review: PullRequestState | null;
+}
+
+export interface PullRequestState {
+  approval: "approved" | "changes_requested" | "none";
+  ci: "success" | "failure" | "running" | null;
+  conflict: boolean | null;
 }
 
 export interface RefetchProgress {
@@ -43,12 +55,14 @@ export interface SourceCache {
   /** ページの上限に届かずに取りきれたか */
   complete: boolean;
   tasks: Task[];
+  /** コメントを読んだところまで。まだ読んでいなければ null */
+  commentsSince: string | null;
   /** 全部取り直しの途中ならその続き。途中でなければ null */
   refetch: RefetchProgress | null;
 }
 
 export interface CacheFile {
-  version: 2;
+  version: 4;
   /** キーは "backlog:example.backlog.com/PROJ_A" など、取得元ごとに一意 */
   sources: Record<string, SourceCache>;
 }

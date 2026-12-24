@@ -2,11 +2,9 @@
 import type { ResolvedSource } from "../config/settings";
 import { fetchBacklog } from "./backlog";
 import { fetchGithub } from "./github";
-import { fetchGithubProjects } from "./github-projects";
+import { fetchGithubProjects, isGithubProjects } from "./github-projects";
 import { fetchGitlab } from "./gitlab";
 import type { FetchOptions, FetchResult } from "./types";
-
-const PROJECTS_PATH = /^\/(orgs|users)\/[^/]+\/projects\/\d+$/;
 
 export async function fetchSource(
   source: ResolvedSource,
@@ -17,7 +15,7 @@ export async function fetchSource(
     case "backlog":
       return fetchBacklog(source, token, options);
     case "github":
-      return PROJECTS_PATH.test(new URL(source.url).pathname)
+      return isGithubProjects(source)
         ? fetchGithubProjects(source, token, options)
         : fetchGithub(source, token, options);
     case "gitlab":
@@ -25,4 +23,5 @@ export async function fetchSource(
   }
 }
 
-export type { FetchOptions, FetchResult } from "./types";
+export { fetchComments } from "./comments";
+export type { CommentResult, FetchOptions, FetchResult } from "./types";

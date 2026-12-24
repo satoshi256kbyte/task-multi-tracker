@@ -1,6 +1,8 @@
 // 課題の画面の描画。文字は textContent で入れ、innerHTML は使わない(FR-013、docs/セキュリティ.md)。
 import { describeSourceError } from "../core/errors";
-import { ganttLayout, ganttTasks, requestCount } from "../core/gantt";
+import { ganttEntries } from "../core/branches";
+import type { GanttEntry } from "../core/branches";
+import { ganttLayout } from "../core/gantt";
 import { lightning } from "../core/lightning";
 import type { SourceStatus, StateMessage, TaskView } from "../core/messages";
 import type { Service, TaskKind } from "../core/types";
@@ -136,25 +138,71 @@ function lightningSvg(coords: readonly { x: number; row: number }[], rows: numbe
   return svg;
 }
 
+const KIND_FULL_NAMES: Record<TaskKind, string> = {
+  issue: "課題",
+  pull_request: "プルリクエスト",
+  merge_request: "マージリクエスト",
+};
+
+/** サービスと種類の2つのアイコン。画像は同梱したファイルだけで、名前を title と aria-label に持つ(FR-012) */
+function icons(task: Pick<TaskView, "service" | "kind">): HTMLElement[] {
+  const name = `${SERVICE_NAMES[task.service]} の${KIND_FULL_NAMES[task.kind]}`;
+  const kind = task.kind === "issue" ? "issues" : "git-pull-request";
+  return [`icon-service ${task.service}`, `icon-kind ${kind}`].map((className) => {
+    const icon = el("span", className);
+    icon.setAttribute("role", "img");
+    icon.title = name;
+    icon.setAttribute("aria-label", name);
+    return icon;
+  });
+}
+
+function branchRow(
+  entry: Extract<GanttEntry, { kind: "branch" }>,
+  onOpen: (id: string) => void,
+): HTMLElement {
+  const task = entry.task;
+  const row = el("div", "gantt-branch");
+  const title = el("span", "gantt-title");
+  title.append(...icons(task), titleButton(task, onOpen));
+  if (entry.strength === "comment")
+    title.append(el("span", "branch-comment-note", "コメントで言及"));
+  // 状態の札は 005 が足す。ここでは置き場所だけ
+  title.append(el("span", "branch-badges"));
+  row.append(title, el("span", "gantt-source", task.sourceLabel), el("span"));
+  return row;
+}
+
 function ganttChart(
-  all: readonly TaskView[],
+  state: StateMessage,
+  filter: ViewFilter,
   onOpen: (id: string) => void,
   showLine: boolean,
 ): HTMLElement {
-  // PR と MR は期限がないので、ガントには課題だけを並べ、件数を案内する(FR-010)
-  const tasks = ganttTasks(all);
+  // PR と MR は期限がないので棒は出さず、つながった課題の下に枝の行で出す(FR-010)
+  const { entries, unlinked } = ganttEntries(state.tasks, state.links, filter);
+  const tasks = entries.flatMap((e) => (e.kind === "issue" ? [e.task] : []));
   const layout = ganttLayout(tasks);
   const line = lightning(todayText(), tasks, layout);
   const chart = el("div", "gantt");
-  const requests = requestCount(all);
-  if (requests > 0) {
-    chart.append(el("p", "gantt-requests", `PR と MR は一覧に出ています(${String(requests)}件)`));
+  if (unlinked > 0) {
+    chart.append(
+      el("p", "branch-unlinked-note", `ほかの PR と MR は一覧に出ています(${String(unlinked)}件)`),
+    );
   }
   if (layout.from !== null && layout.to !== null) {
     chart.append(el("div", "gantt-range", `${layout.from} 〜 ${layout.to}`));
   }
   const body = el("div", "gantt-body");
-  tasks.forEach((task, index) => {
+  // イナズマ線の縦の位置は、枝の行も数えた行の番号で測る
+  const lineRows: { x: number; row: number }[] = [];
+  let index = 0;
+  entries.forEach((entry, rowNumber) => {
+    if (entry.kind === "branch") {
+      body.append(branchRow(entry, onOpen));
+      return;
+    }
+    const task = entry.task;
     const row = el("div", task.closed ? "gantt-row closed" : "gantt-row");
     const title = el("span", "gantt-title");
     title.append(titleButton(task, onOpen));
@@ -162,6 +210,10 @@ function ganttChart(
     row.append(el("span", "gantt-source", task.sourceLabel));
     const track = el("span", "gantt-track");
     const place = layout.rows[index];
+    const point = line.points[index];
+    if (point !== undefined && point.kind !== "none") {
+      lineRows.push({ x: point.percent, row: rowNumber });
+    }
     if (place !== undefined && place.kind !== "none") {
       const bar = el(
         "span",
@@ -171,7 +223,6 @@ function ganttChart(
       bar.style.width = `${String(place.width)}%`;
       bar.title = `${task.start ?? ""} 〜 ${task.due ?? ""}`;
       track.append(bar);
-      const point = line.points[index];
       if (showLine && point?.kind === "late") {
         const late = el("span", "lightning-late", lateText(point.lateDays));
         const end = place.left + place.width;
@@ -183,16 +234,14 @@ function ganttChart(
     }
     row.append(track);
     body.append(row);
+    index += 1;
   });
   const overlay = el("div", "gantt-overlay");
   if (layout.from !== null) {
     const today = el("div", "gantt-today");
     today.style.left = `${percentText(line.todayPercent)}%`;
     overlay.append(today);
-    const coords = line.points.flatMap((point, row) =>
-      point.kind === "none" ? [] : [{ x: point.percent, row }],
-    );
-    if (showLine && coords.length > 0) overlay.append(lightningSvg(coords, tasks.length));
+    if (showLine && lineRows.length > 0) overlay.append(lightningSvg(lineRows, entries.length));
   }
   body.append(overlay);
   chart.append(body);
@@ -208,6 +257,21 @@ export interface BoardHandlers {
   onRefresh?: () => void;
   /** 題名が押された。拡張機能へ openTask を id だけで送る */
   onOpenTask?: (id: string) => void;
+}
+
+/** コメントを取りきれていない取得元ごとの案内。partial も failed も同じ文(docs/画面構成.md) */
+function commentStatusLines(sources: readonly SourceStatus[]): HTMLElement[] {
+  return sources.flatMap((source) =>
+    source.comments === undefined
+      ? []
+      : [
+          el(
+            "p",
+            "comment-status-note",
+            `${source.sourceLabel}: コメントを取りきれていません。もう一度更新を押すと、続きから読みます`,
+          ),
+        ],
+  );
 }
 
 /** 失敗した取得元ごとに1行。文は種類から作り、URL は持たない(FR-014、FR-015) */
@@ -229,7 +293,7 @@ function problemLines(sources: readonly SourceStatus[]): HTMLElement[] {
       );
     }
   }
-  return lines;
+  return [...lines, ...commentStatusLines(sources)];
 }
 
 /** 画面を root に描く。サービスの印と「案件の全部を見る」は、この中だけで動かし、通信しない(FR-007、FR-019) */
@@ -289,7 +353,7 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
         handlers.onOpenTask?.(id);
       };
       children.push(
-        mode === "gantt" ? ganttChart(tasks, onOpen, showLine) : taskTable(tasks, onOpen),
+        mode === "gantt" ? ganttChart(state, filter, onOpen, showLine) : taskTable(tasks, onOpen),
       );
     } else {
       const text =

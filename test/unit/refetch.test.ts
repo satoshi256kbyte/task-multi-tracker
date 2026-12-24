@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { FetchOptions, FetchResult } from "../../src/adapters/types";
+import type { CommentResult, FetchOptions, FetchResult } from "../../src/adapters/types";
 import type { TokenLookup } from "../../src/config/env";
 import type { ResolvedSource } from "../../src/config/settings";
 import { createSourceError, SourceFailure } from "../../src/core/errors";
-import type { CacheFile, RefetchProgress, Service, Task } from "../../src/core/types";
+import type { CacheFile, SourceCache, RefetchProgress, Service, Task } from "../../src/core/types";
 import {
   notificationsForRefetch,
   refetchSources,
@@ -46,38 +46,80 @@ function task(id: string, service: Service): Task {
     due: null,
     url: "https://example.com/x",
     updatedAt: "2026-12-01T00:00:00Z",
+    refs: [],
+    commentRefs: [],
+    review: null,
   };
+}
+
+function entryOf(cache: CacheFile, key: string): SourceCache {
+  const entry = cache.sources[key];
+  if (entry === undefined) throw new Error(`控えに ${key} がありません`);
+  return entry;
 }
 
 function cacheOf(): CacheFile {
   return {
-    version: 2,
+    version: 4,
     sources: {
-      [A.key]: { fetchedAt: OLD, complete: true, tasks: [task("a1", "backlog")], refetch: null },
+      [A.key]: {
+        fetchedAt: OLD,
+        complete: true,
+        tasks: [task("a1", "backlog")],
+        commentsSince: null,
+        refetch: null,
+      },
       [B.key]: {
         fetchedAt: OLD,
         complete: true,
         tasks: [task("b1", "github"), task("b2", "github")],
+        commentsSince: null,
         refetch: null,
       },
-      [C.key]: { fetchedAt: OLD, complete: true, tasks: [task("c1", "gitlab")], refetch: null },
+      [C.key]: {
+        fetchedAt: OLD,
+        complete: true,
+        tasks: [task("c1", "gitlab")],
+        commentsSince: null,
+        refetch: null,
+      },
     },
   };
 }
 
 type Handler = (s: ResolvedSource, options: FetchOptions) => FetchResult;
 
-function depsOf(handler: Handler, lookup?: (s: ResolvedSource) => TokenLookup) {
+type CommentHandler = (
+  source: ResolvedSource,
+  since: string | null,
+) => CommentResult | Promise<CommentResult>;
+
+const noComments: CommentHandler = (_s, since) => ({
+  refs: new Map(),
+  next: since,
+  status: "done",
+});
+
+function depsOf(
+  handler: Handler,
+  lookup?: (s: ResolvedSource) => TokenLookup,
+  comments: CommentHandler = noComments,
+) {
   const calls: { key: string; options: FetchOptions }[] = [];
+  const commentCalls: { key: string; since: string | null }[] = [];
   const deps: RefetchDeps = {
     lookupToken: lookup ?? (() => ({ kind: "token", token: SECRET })),
     now: () => NOW,
+    fetchComments: async (s, _token, since) => {
+      commentCalls.push({ key: s.key, since });
+      return comments(s, since);
+    },
     fetchSource: (s, _token, options) => {
       calls.push({ key: s.key, options });
       return Promise.resolve(handler(s, options));
     },
   };
-  return { deps, calls };
+  return { deps, calls, commentCalls };
 }
 
 const done = (tasks: Task[]): FetchResult => ({ tasks, complete: true, next: null });
@@ -106,6 +148,7 @@ describe("refetchSources(FR-006、FR-017)", () => {
       fetchedAt: NOW.toISOString(),
       complete: true,
       tasks: [task("b1", "github")],
+      commentsSince: null,
       refetch: null,
     });
     expect(cache.sources[A.key]?.tasks).toEqual([]);
@@ -145,6 +188,7 @@ describe("refetchSources(FR-006、FR-017)", () => {
       fetchedAt: OLD,
       complete: false,
       tasks: [task("b1", "github"), task("b2", "github")],
+      commentsSince: null,
       refetch: { startedAt: NOW.toISOString(), stream: "issues", next: "19", seenIds: ["b1"] },
     });
     expect(outcomes[0]?.result).toBe("incomplete");
@@ -156,6 +200,7 @@ describe("refetchSources(FR-006、FR-017)", () => {
       fetchedAt: OLD,
       complete: false,
       tasks: [task("b1", "github"), task("b2", "github"), task("b3", "github")],
+      commentsSince: null,
       refetch: { startedAt: FIRST, stream: "issues", next: "19", seenIds: ["b1"] },
     };
     const { deps, calls } = depsOf(() => done([task("b3", "github")]));
@@ -166,6 +211,7 @@ describe("refetchSources(FR-006、FR-017)", () => {
       fetchedAt: FIRST,
       complete: true,
       tasks: [task("b1", "github"), task("b3", "github")],
+      commentsSince: null,
       refetch: null,
     });
   });
@@ -176,6 +222,7 @@ describe("refetchSources(FR-006、FR-017)", () => {
       fetchedAt: OLD,
       complete: false,
       tasks: [task("b1", "github"), task("b2", "github")],
+      commentsSince: null,
       refetch: { startedAt: FIRST, stream: "issues", next: "19", seenIds: ["b1"] },
     };
     const { deps } = depsOf(() => stopped([task("b2", "github")], "38"));
@@ -196,11 +243,19 @@ describe("refetchSources(FR-006、FR-017)", () => {
       next: "19",
       seenIds: ["b1"],
     };
-    mid.sources[B.key] = { fetchedAt: OLD, complete: false, tasks: [], refetch: progress };
+    mid.sources[B.key] = {
+      fetchedAt: OLD,
+      complete: false,
+      tasks: [],
+      commentsSince: null,
+      refetch: progress,
+    };
     const { cache } = await refreshSources([B], mid, {
       lookupToken: () => ({ kind: "token", token: SECRET }),
       now: () => NOW,
       fetchSource: () => Promise.resolve(done([task("b9", "github")])),
+      fetchComments: (_s, _t, since) =>
+        Promise.resolve({ refs: new Map(), next: since, status: "done" }),
     });
     expect(cache.sources[B.key]?.refetch).toEqual(progress);
   });
@@ -232,6 +287,7 @@ describe("GitLab の続き(stream、FR-006)", () => {
       fetchedAt: OLD,
       complete: false,
       tasks: [task("c1", "gitlab"), mr("c!1"), mr("c!gone")],
+      commentsSince: null,
       refetch: { startedAt: FIRST, stream: "merge_requests", next: "3", seenIds: ["c1", "c!1"] },
     };
     const { deps, calls } = depsOf(() => done([mr("c!2")]));
@@ -245,6 +301,7 @@ describe("GitLab の続き(stream、FR-006)", () => {
       fetchedAt: FIRST,
       complete: true,
       tasks: [task("c1", "gitlab"), mr("c!1"), mr("c!2")],
+      commentsSince: null,
       refetch: null,
     });
   });
@@ -267,6 +324,7 @@ describe("GitLab の続き(stream、FR-006)", () => {
       fetchedAt: OLD,
       complete: false,
       tasks: [task("c1", "gitlab"), mr("c!1")],
+      commentsSince: null,
       refetch: {
         startedAt: FIRST,
         stream: "merge_requests" as const,
@@ -281,6 +339,123 @@ describe("GitLab の続き(stream、FR-006)", () => {
     const { cache, outcomes } = await refetchSources([C_ONLY], mid, deps);
     expect(cache.sources[C.key]).toEqual(entry);
     expect(outcomes[0]?.result).toBe("failed");
+  });
+});
+
+describe("refetchSources のコメント(FR-005)", () => {
+  const reads =
+    (refs: [string, string[]][], next: string, status: "done" | "partial" = "done") =>
+    (): CommentResult => ({ refs: new Map(refs), next, status });
+
+  function withComments(): CacheFile {
+    const cache = cacheOf();
+    cache.sources[B.key] = {
+      ...entryOf(cache, B.key),
+      commentsSince: "old-pos",
+      tasks: [task("b1", "github"), task("b2", "github")].map((t) => ({
+        ...t,
+        commentRefs: ["x:old"],
+      })),
+    };
+    return cache;
+  }
+
+  it("1回目が成功したら、commentsSince を null から読み、commentRefs を空に戻して置き換える", async () => {
+    const { deps, commentCalls } = depsOf(
+      () => done([task("b1", "github"), task("b2", "github")]),
+      undefined,
+      reads([["b1", ["x:new"]]], "new-pos"),
+    );
+    const { cache } = await refetchSources([B_ONLY], withComments(), deps);
+    expect(commentCalls).toEqual([{ key: B.key, since: null }]);
+    const entry = cache.sources[B.key];
+    expect(entry?.commentsSince).toBe("new-pos");
+    expect(entry?.tasks.find((t) => t.id === "b1")?.commentRefs).toEqual(["x:new"]);
+    expect(entry?.tasks.find((t) => t.id === "b2")?.commentRefs).toEqual([]);
+  });
+
+  it("1回目のコメントが失敗したときは、commentsSince も commentRefs も前のまま", async () => {
+    const { deps } = depsOf(
+      () => done([task("b1", "github"), task("b2", "github")]),
+      undefined,
+      () => {
+        throw new SourceFailure(createSourceError("network", "org/b"));
+      },
+    );
+    const { cache, outcomes } = await refetchSources([B_ONLY], withComments(), deps);
+    const entry = cache.sources[B.key];
+    expect(entry?.commentsSince).toBe("old-pos");
+    expect(entry?.tasks.map((t) => t.commentRefs)).toEqual([["x:old"], ["x:old"]]);
+    expect(outcomes[0]?.comments).toBe("failed");
+    expect(outcomes[0]?.result).toBe("updated");
+  });
+
+  it("課題が失敗した取得元では、コメントを読まず、前のまま", async () => {
+    const { deps, commentCalls } = depsOf(() => {
+      throw new SourceFailure(createSourceError("auth", "org/b", 401));
+    });
+    const before = withComments();
+    const { cache } = await refetchSources([B_ONLY], before, deps);
+    expect(commentCalls).toEqual([]);
+    expect(cache.sources[B.key]).toEqual(before.sources[B.key]);
+  });
+
+  it("途中で止まった1回目でも、commentRefs は空のままにならず、読めた分が入る(partial)", async () => {
+    const { deps } = depsOf(
+      () => stopped([task("b1", "github")], "3"),
+      undefined,
+      reads([["b1", ["x:new"]]], "pos-1", "partial"),
+    );
+    const { cache, outcomes } = await refetchSources([B_ONLY], withComments(), deps);
+    const entry = cache.sources[B.key];
+    expect(entry?.refetch?.next).toBe("3");
+    expect(entry?.commentsSince).toBe("pos-1");
+    expect(entry?.tasks.find((t) => t.id === "b1")?.commentRefs).toEqual(["x:new"]);
+    expect(outcomes[0]?.comments).toBe("partial");
+    expect(outcomes[0]?.result).toBe("incomplete");
+  });
+
+  it("2回目以降は、空に戻さず commentsSince から読み、足す", async () => {
+    const first = depsOf(
+      () => stopped([task("b1", "github")], "3"),
+      undefined,
+      reads([["b1", ["x:new"]]], "pos-1"),
+    );
+    const round1 = await refetchSources([B_ONLY], withComments(), first.deps);
+    const second = depsOf(
+      () => done([task("b2", "github")]),
+      undefined,
+      reads([["b1", ["x:more"]]], "pos-2"),
+    );
+    const { cache } = await refetchSources([B_ONLY], round1.cache, second.deps);
+    expect(second.commentCalls).toEqual([{ key: B.key, since: "pos-1" }]);
+    const entry = cache.sources[B.key];
+    expect(entry?.commentsSince).toBe("pos-2");
+    expect(entry?.tasks.find((t) => t.id === "b1")?.commentRefs).toEqual(["x:new", "x:more"]);
+  });
+
+  it("最終回で課題を外しても、残ったタスクの commentRefs は消さない", async () => {
+    const before = withComments();
+    before.sources[B.key] = {
+      ...entryOf(before, B.key),
+      refetch: { startedAt: FIRST, next: "2", stream: "issues", seenIds: [] },
+    };
+    const { deps } = depsOf(() => done([task("b1", "github")]));
+    const { cache } = await refetchSources([B_ONLY], before, deps);
+    const entry = cache.sources[B.key];
+    expect(entry?.tasks.map((t) => t.id)).toEqual(["b1"]);
+    expect(entry?.tasks[0]?.commentRefs).toEqual(["x:old"]);
+  });
+
+  it("コメントが指す課題がまだ控えにないときは、その参照を足さない(R-06)", async () => {
+    const { deps } = depsOf(
+      () => stopped([task("b1", "github")], "3"),
+      undefined,
+      reads([["b9", ["x:new"]]], "pos-1"),
+    );
+    const { cache } = await refetchSources([B_ONLY], cacheOf(), deps);
+    expect(cache.sources[B.key]?.tasks.map((t) => t.id).sort()).toEqual(["b1", "b2"]);
+    expect(cache.sources[B.key]?.tasks.every((t) => t.commentRefs.length === 0)).toBe(true);
   });
 });
 

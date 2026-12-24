@@ -17,12 +17,16 @@ const task: Task = {
   due: "2026-12-31",
   url: "https://github.com/o/r/issues/1",
   updatedAt: "2026-12-01T00:00:00Z",
+  refs: [],
+  commentRefs: [],
+  review: null,
 };
 
 const entry = (tasks: Task[] = [task]): SourceCache => ({
   fetchedAt: "2026-12-01T00:00:00Z",
   complete: true,
   tasks,
+  commentsSince: null,
   refetch: null,
 });
 
@@ -55,9 +59,81 @@ describe("loadCache(FR-021)", () => {
     expect(await loadCache(file)).toEqual(emptyCache());
   });
 
+  it.each([1, 2, 3, 5])(
+    "版が %i の控え(版 3 以前を含む)は使わず、空から始める(FR-009)",
+    async (version) => {
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, JSON.stringify({ version, sources: { a: entry() } }));
+      expect(await loadCache(file)).toEqual(emptyCache());
+    },
+  );
+
+  it("版 4 の控えを、参照とコメントの続きの位置ごと書き出して読み戻せる", async () => {
+    const filled = {
+      ...task,
+      refs: ["github:github.com/o/r#2", "backlog-key:PROJ-1"],
+      commentRefs: ["gitlab:gitlab.com/g/p!3", "backlog:h.example/PROJ-2"],
+    };
+    const cache: CacheFile = {
+      version: 4,
+      sources: { a: { ...entry([filled]), commentsSince: "2026-12-01T00:00:00Z" } },
+    };
+    await saveCache(file, cache, new Set(["a"]));
+    expect(await loadCache(file)).toEqual(cache);
+  });
+
+  it.each([
+    ["refs の要素が参照の形でない", { refs: ["https://example.com/x"] }],
+    ["commentRefs の要素が参照の形でない", { commentRefs: ["PROJ-1"] }],
+    ["refs の要素が文字列でない", { refs: [1] }],
+    ["refs が配列でない", { refs: "github:github.com/o/r#2" }],
+    ["commentRefs がない", { commentRefs: undefined }],
+    [
+      "refs が51件",
+      { refs: Array.from({ length: 51 }, (_, i) => `github:github.com/o/r#${String(i)}`) },
+    ],
+  ])("%s控えは、使わず空から始める(FR-009)", async (_name, over) => {
+    await mkdir(path.dirname(file), { recursive: true });
+    const sources = { s: entry([{ ...task, ...over } as unknown as Task]) };
+    await writeFile(file, JSON.stringify({ version: 4, sources }));
+    expect(await loadCache(file)).toEqual(emptyCache());
+  });
+
+  it.each([
+    ["数", 1],
+    ["配列", []],
+    ["未設定", undefined],
+  ])("commentsSince が%sの控えは、使わず空から始める(FR-009)", async (_name, commentsSince) => {
+    await mkdir(path.dirname(file), { recursive: true });
+    const sources = { s: { ...entry(), commentsSince } };
+    await writeFile(file, JSON.stringify({ version: 4, sources }));
+    expect(await loadCache(file)).toEqual(emptyCache());
+  });
+
+  it("review が null か欠けていれば null、外れた値も null にして、控え全体は捨てない", async () => {
+    await mkdir(path.dirname(file), { recursive: true });
+    const withoutReview: Partial<Task> = { ...task };
+    delete withoutReview.review;
+    const bad = { approval: "maybe", ci: null, conflict: null };
+    const sources = {
+      s: entry([
+        { ...task, id: "a" },
+        { ...withoutReview, id: "b" } as unknown as Task,
+        { ...task, id: "c", review: bad } as unknown as Task,
+      ]),
+    };
+    await writeFile(file, JSON.stringify({ version: 4, sources }));
+    const tasks = (await loadCache(file)).sources["s"]?.tasks ?? [];
+    expect(tasks.map((t) => [t.id, t.review])).toEqual([
+      ["a", null],
+      ["b", null],
+      ["c", null],
+    ]);
+  });
+
   it("形が違うときは、空から始める", async () => {
     await mkdir(path.dirname(file), { recursive: true });
-    for (const body of ["null", "[]", '"x"', '{"version":2}', '{"version":2,"sources":[]}']) {
+    for (const body of ["null", "[]", '"x"', '{"version":4}', '{"version":4,"sources":[]}']) {
       await writeFile(file, body);
       expect(await loadCache(file)).toEqual(emptyCache());
     }
@@ -70,7 +146,7 @@ describe("loadCache(FR-021)", () => {
     await writeFile(
       file,
       JSON.stringify({
-        version: 2,
+        version: 4,
         sources: {
           good: entry([task, bad, broken as unknown as Task]),
           wrong: { fetchedAt: 1 },
@@ -96,7 +172,7 @@ describe("loadCache(FR-021)", () => {
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(
       file,
-      JSON.stringify({ version: 2, sources: { s: { ...entry(), complete: false, refetch } } }),
+      JSON.stringify({ version: 4, sources: { s: { ...entry(), complete: false, refetch } } }),
     );
     expect((await loadCache(file)).sources["s"]?.refetch).toEqual(refetch);
   });
@@ -104,7 +180,7 @@ describe("loadCache(FR-021)", () => {
   it("kind が3つの値以外の控えは、使わず空から始める", async () => {
     await mkdir(path.dirname(file), { recursive: true });
     const sources = { s: entry([{ ...task, kind: "bug" as unknown as Task["kind"] }]) };
-    await writeFile(file, JSON.stringify({ version: 2, sources }));
+    await writeFile(file, JSON.stringify({ version: 4, sources }));
     expect(await loadCache(file)).toEqual(emptyCache());
   });
 
@@ -115,7 +191,7 @@ describe("loadCache(FR-021)", () => {
       id: `t${String(i)}`,
       kind,
     }));
-    await writeFile(file, JSON.stringify({ version: 2, sources: { s: entry(tasks) } }));
+    await writeFile(file, JSON.stringify({ version: 4, sources: { s: entry(tasks) } }));
     expect((await loadCache(file)).sources["s"]?.tasks).toEqual(tasks);
   });
 
@@ -130,7 +206,7 @@ describe("loadCache(FR-021)", () => {
     const refetch = { startedAt: "t", seenIds: [], ...bad };
     await writeFile(
       file,
-      JSON.stringify({ version: 2, sources: { s: { ...entry(), complete: false, refetch } } }),
+      JSON.stringify({ version: 4, sources: { s: { ...entry(), complete: false, refetch } } }),
     );
     expect(await loadCache(file)).toEqual(emptyCache());
   });
@@ -141,7 +217,7 @@ describe("loadCache(FR-021)", () => {
     const refetch = { startedAt: "t", stream: "merge_requests", next, seenIds: [] };
     await writeFile(
       file,
-      JSON.stringify({ version: 2, sources: { s: { ...entry(), complete: false, refetch } } }),
+      JSON.stringify({ version: 4, sources: { s: { ...entry(), complete: false, refetch } } }),
     );
     expect((await loadCache(file)).sources["s"]?.refetch).toEqual(refetch);
   });
@@ -155,7 +231,7 @@ describe("loadCache(FR-021)", () => {
       [projects]: { ...entry(), complete: false, refetch: cursor },
       "backlog:h.example/PROJ": { ...entry(), complete: false, refetch: offset },
     };
-    await writeFile(file, JSON.stringify({ version: 2, sources }));
+    await writeFile(file, JSON.stringify({ version: 4, sources }));
     const loaded = await loadCache(file);
     expect(loaded.sources[projects]?.refetch).toEqual(cursor);
     expect(loaded.sources["backlog:h.example/PROJ"]?.refetch).toEqual(offset);
@@ -163,7 +239,7 @@ describe("loadCache(FR-021)", () => {
 
   it("保存した控えにトークンと URL のクエリを持ち込まない", async () => {
     const dirty = { ...task, token: "secret-token", url: "https://example.com/x" };
-    await saveCache(file, { version: 2, sources: { a: entry([dirty]) } }, new Set(["a"]));
+    await saveCache(file, { version: 4, sources: { a: entry([dirty]) } }, new Set(["a"]));
     const text = await readFile(file, "utf8");
     expect(text).not.toContain("secret-token");
     expect(text).not.toContain("?");
@@ -171,7 +247,7 @@ describe("loadCache(FR-021)", () => {
 
   it("__proto__ という名前の取得元があっても、プロトタイプを書き換えない", async () => {
     await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, `{"version":2,"sources":{"__proto__":${JSON.stringify(entry())}}}`);
+    await writeFile(file, `{"version":4,"sources":{"__proto__":${JSON.stringify(entry())}}}`);
     const loaded = await loadCache(file);
     expect(Object.getPrototypeOf(loaded.sources)).toBe(Object.prototype);
     expect(Object.keys(loaded.sources)).toEqual(["__proto__"]);
@@ -180,24 +256,24 @@ describe("loadCache(FR-021)", () => {
 
 describe("saveCache(Q3、Q5、SC-006)", () => {
   it("保存したものを、読み直せる", async () => {
-    const cache: CacheFile = { version: 2, sources: { "github:github.com/o/r": entry() } };
+    const cache: CacheFile = { version: 4, sources: { "github:github.com/o/r": entry() } };
     await saveCache(file, cache, new Set(["github:github.com/o/r"]));
     expect(await loadCache(file)).toEqual(cache);
   });
 
   it("どの案件も使わない取得元の項目を、保存で消す", async () => {
-    const cache: CacheFile = { version: 2, sources: { used: entry(), unused: entry() } };
+    const cache: CacheFile = { version: 4, sources: { used: entry(), unused: entry() } };
     await saveCache(file, cache, new Set(["used"]));
     expect(Object.keys((await loadCache(file)).sources)).toEqual(["used"]);
   });
 
   it("一時ファイルに書いてから名前を変える。残った一時ファイルはない", async () => {
-    await saveCache(file, { version: 2, sources: { a: entry() } }, new Set(["a"]));
+    await saveCache(file, { version: 4, sources: { a: entry() } }, new Set(["a"]));
     expect(await readdir(path.dirname(file))).toEqual(["cache.json"]);
   });
 
   it("名前の変更に失敗しても、前の控えは壊れず、一時ファイルを残さない", async () => {
-    await saveCache(file, { version: 2, sources: { a: entry() } }, new Set(["a"]));
+    await saveCache(file, { version: 4, sources: { a: entry() } }, new Set(["a"]));
     const before = await readFile(file, "utf8");
     const failing: CacheIo = {
       mkdir,
@@ -207,7 +283,7 @@ describe("saveCache(Q3、Q5、SC-006)", () => {
       rename: () => Promise.reject(new Error("disk error")),
     };
     await expect(
-      saveCache(file, { version: 2, sources: { b: entry([]) } }, new Set(["b"]), failing),
+      saveCache(file, { version: 4, sources: { b: entry([]) } }, new Set(["b"]), failing),
     ).rejects.toThrow("disk error");
     expect(await readFile(file, "utf8")).toBe(before);
     expect(await readdir(path.dirname(file))).toEqual(["cache.json"]);
@@ -215,7 +291,7 @@ describe("saveCache(Q3、Q5、SC-006)", () => {
 
   it("トークン、URL のクエリ、エラーの詳細を持たない。知らない項目は保存しない", async () => {
     const dirty = {
-      version: 2,
+      version: 4,
       token: "SECRET-TOKEN",
       sources: {
         a: {

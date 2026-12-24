@@ -2,6 +2,7 @@
 import type { ResolvedSource } from "../config/settings";
 import { createSourceError, SourceFailure } from "../core/errors";
 import { normalizePullStatus, normalizeTask } from "../core/normalize";
+import { withRefs } from "../core/refs";
 import type { Task } from "../core/types";
 import { githubHeaders } from "./github";
 import { collectPages, requestJson, type HttpContext } from "./http";
@@ -13,6 +14,11 @@ const DEFAULT_START_FIELD = "Start date";
 const DEFAULT_DUE_FIELD = "Target date";
 const PROJECT_PATH = /^\/(orgs|users)\/([^/]+)\/projects\/(\d+)$/;
 
+/** GitHub の取得元が、リポジトリではなく Projects の URL か */
+export function isGithubProjects(source: Pick<ResolvedSource, "url">): boolean {
+  return PROJECT_PATH.test(new URL(source.url).pathname);
+}
+
 function query(root: "organization" | "user"): string {
   return `query($login: String!, $number: Int!, $cursor: String, $start: String!, $due: String!) {
   ${root}(login: $login) {
@@ -23,12 +29,12 @@ function query(root: "organization" | "user"): string {
           content {
             __typename
             ... on Issue {
-              number title state url updatedAt
+              number title body state url updatedAt
               assignees(first: 1) { nodes { login } }
               repository { nameWithOwner }
             }
             ... on PullRequest {
-              number title state isDraft url updatedAt
+              number title body state isDraft url updatedAt
               assignees(first: 1) { nodes { login } }
               repository { nameWithOwner }
             }
@@ -62,7 +68,7 @@ function toTask(raw: unknown, host: string): Task | null {
   const { status, closed } = isPull
     ? normalizePullStatus({ state, merged: false, draft: content["isDraft"] === true })
     : { status: state.toLowerCase(), closed: state === "CLOSED" };
-  return normalizeTask({
+  const task = normalizeTask({
     id: `github:${host}/${repo}#${String(number)}`,
     kind: isPull ? "pull_request" : "issue",
     service: "github",
@@ -75,6 +81,7 @@ function toTask(raw: unknown, host: string): Task | null {
     url,
     updatedAt,
   });
+  return withRefs(task, `${title}\n${text(content["body"]) ?? ""}`);
 }
 
 export async function fetchGithubProjects(

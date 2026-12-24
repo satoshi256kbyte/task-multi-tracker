@@ -23,6 +23,9 @@ function task(id: string, service: Service, over: Partial<Task> = {}): Task {
     due: null,
     url: "https://example.com/x",
     updatedAt: "2026-12-01T00:00:00Z",
+    refs: [],
+    commentRefs: [],
+    review: null,
     ...over,
   };
 }
@@ -35,24 +38,27 @@ const sources: SourceInfo[] = [
 ];
 
 const cache: CacheFile = {
-  version: 2,
+  version: 4,
   sources: {
     "backlog:b.example/PROJ_A": {
       fetchedAt: "2026-12-03T00:00:00Z",
       complete: true,
       tasks: [task("b1", "backlog", { due: "2026-12-20" })],
+      commentsSince: null,
       refetch: null,
     },
     "github:github.com/org/front": {
       fetchedAt: "2026-12-01T00:00:00Z",
       complete: true,
       tasks: [task("g1", "github", { due: "2026-12-10" }), task("g2", "github", { closed: true })],
+      commentsSince: null,
       refetch: null,
     },
     "gitlab:gitlab.com/g/p": {
       fetchedAt: "2026-12-02T00:00:00Z",
       complete: true,
       tasks: [task("l1", "gitlab", { due: "2026-12-15" })],
+      commentsSince: null,
       refetch: null,
     },
   },
@@ -98,7 +104,7 @@ describe("buildState", () => {
 });
 
 function emptyCache(): CacheFile {
-  return { version: 2, sources: {} };
+  return { version: 4, sources: {} };
 }
 
 describe("範囲の絞り込み", () => {
@@ -196,12 +202,13 @@ describe("更新の範囲と失敗の表示(FR-004、FR-005、FR-016)", () => {
 
   it("失敗と、取りきれていない印と、一度も取っていない時刻を状態に入れる", () => {
     const partial: CacheFile = {
-      version: 2,
+      version: 4,
       sources: {
         "github:github.com/org/front": {
           fetchedAt: "",
           complete: false,
           tasks: [task("g1", "github")],
+          commentsSince: null,
           refetch: null,
         },
       },
@@ -226,18 +233,20 @@ describe("buildState: 同じ PR が2つの取得元から来たとき(FR-004、F
     const pull = (over: Partial<Task>) =>
       task("github:github.com/org/front#9", "github", { kind: "pull_request", ...over });
     const both: CacheFile = {
-      version: 2,
+      version: 4,
       sources: {
         "github:github.com/org/front": {
           fetchedAt: "2026-12-01T00:00:00Z",
           complete: true,
           tasks: [pull({ updatedAt: "2026-12-01T00:00:00Z" })],
+          commentsSince: null,
           refetch: null,
         },
         "github:github.com/org/api": {
           fetchedAt: "2026-12-01T00:00:00Z",
           complete: true,
           tasks: [pull({ updatedAt: "2026-12-02T00:00:00Z" })],
+          commentsSince: null,
           refetch: null,
         },
       },
@@ -253,18 +262,20 @@ describe("buildState: 同じ PR が2つの取得元から来たとき(FR-004、F
 
 describe("buildState の担当者の名寄せ", () => {
   const named: CacheFile = {
-    version: 2,
+    version: 4,
     sources: {
       "backlog:b.example/PROJ_A": {
         fetchedAt: "2026-12-03T00:00:00Z",
         complete: true,
         tasks: [task("b1", "backlog", { assignee: "Taro Yamada" }), task("b2", "backlog")],
+        commentsSince: null,
         refetch: null,
       },
       "gitlab:gitlab.com/g/p": {
         fetchedAt: "2026-12-02T00:00:00Z",
         complete: true,
         tasks: [task("l1", "gitlab", { assignee: "tyamada01" })],
+        commentsSince: null,
         refetch: null,
       },
     },
@@ -308,6 +319,7 @@ describe("buildState の担当者の名寄せ", () => {
           fetchedAt: "2026-12-02T00:00:00Z",
           complete: true,
           tasks: [task("l1", "gitlab", { assignee: "taro_yamada" })],
+          commentsSince: null,
           refetch: null,
         },
       },

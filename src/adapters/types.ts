@@ -27,3 +27,19 @@ export type SourceFetcher = (
   token: string,
   options: FetchOptions,
 ) => Promise<FetchResult>;
+
+/** コメントの取得の結果(contracts/comment-fetch.md)。コメントの文は入れず、参照だけを返す(FR-008) */
+export interface CommentResult {
+  /** 参照があったタスクの `id` と、そのコメントにあった参照。読んだ順 */
+  refs: Map<string, string[]>;
+  /** 続きの位置(`commentsSince`)。何も読まなければ入力のまま */
+  next: string | null;
+  /** `partial` はページの上限に届いて止まったこと */
+  status: "done" | "partial";
+}
+
+export type CommentFetcher = (
+  source: ResolvedSource,
+  token: string,
+  since: string | null,
+) => Promise<CommentResult>;

@@ -8,6 +8,14 @@ export const dateArb = msArb("2000-01-01T00:00:00Z", "2040-12-31T00:00:00Z").map
   new Date(ms).toISOString().slice(0, 10),
 );
 
+/** 参照の形の文字列(docs/データ構造.md「タスクのつながり」) */
+export const refArb: fc.Arbitrary<string> = fc.oneof(
+  fc.nat(99).map((n) => `github:github.com/o/r#${String(n)}`),
+  fc.nat(99).map((n) => `gitlab:gitlab.com/g/p!${String(n)}`),
+  fc.nat(99).map((n) => `backlog-key:PROJ-${String(n)}`),
+);
+
+/** 取得したばかりのタスク。`commentRefs` は空で、`review` は null(取得では読まない) */
 export const taskArb: fc.Arbitrary<Task> = fc.record({
   id: fc.string({ minLength: 1, maxLength: 12 }),
   kind: fc.constantFrom("issue", "pull_request", "merge_request"),
@@ -22,6 +30,9 @@ export const taskArb: fc.Arbitrary<Task> = fc.record({
   updatedAt: msArb("2020-01-01T00:00:00Z", "2030-01-01T00:00:00Z").map((ms) =>
     new Date(ms).toISOString(),
   ),
+  refs: fc.array(refArb, { maxLength: 5 }),
+  commentRefs: fc.constant([]),
+  review: fc.constant(null),
 });
 
 /** id が重ならないタスクの配列 */

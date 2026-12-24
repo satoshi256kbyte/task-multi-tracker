@@ -48,6 +48,10 @@ export function normalizeTask(raw: RawTask): Task | null {
     due: raw.kind === "issue" ? toDate(raw.due) : null,
     url: raw.url,
     updatedAt: raw.updatedAt,
+    // 参照は、アダプターが題名と本文から作って持たせる(extractRefs)。コメントと状態は取得では読まない
+    refs: [],
+    commentRefs: [],
+    review: null,
   };
 }
 

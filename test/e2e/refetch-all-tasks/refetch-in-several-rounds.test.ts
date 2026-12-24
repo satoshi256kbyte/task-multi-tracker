@@ -2,15 +2,19 @@ import assert from "node:assert/strict";
 import { githubIssue, gitlabIssue, gitlabMergeRequest, startFakeApi } from "../../fake-api/server";
 import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
+import { readCache } from "../support/fixture";
 import { enterBoard, runRefetchAll, selectRow } from "../support/ui";
 
 const J_ISSUES = "/api/v3/repos/org/j-repo/issues";
+const J_COMMENTS = "/api/v3/repos/org/j-repo/issues/comments";
+const J_COMMENT_AT = "2026-12-20T00:00:00Z";
 const LAST_PAGE = 21;
 const N_ISSUES = "/api/v4/projects/group%2Fn-lab/issues";
 const N_MRS = "/api/v4/projects/group%2Fn-lab/merge_requests";
 // 課題はちょうど20ページで終わる(1ページ100件。最後のページだけ少ない)。上限は合計で数えるので、マージリクエストは2回目に取る
 const N_ISSUE_PAGES = 20;
 
+// 差し替えた偽の API の範囲: GitHub の j-repo の課題とコメント、GitLab の n-lab の課題と MR。GitLab のコメントの取得(GraphQL)は 404 で、何も足さない
 describe("refetch-all-tasks/refetch-in-several-rounds", () => {
   let api: FakeApi;
   // 全部取り直しはすべての案件を取りに行く。1つ目のテストの間は 案件N に答えず(404)、控えを前回のままにする
@@ -18,7 +22,20 @@ describe("refetch-all-tasks/refetch-in-several-rounds", () => {
   let start = 0;
   before(async () => {
     api = await startFakeApi(Object.values(FAKE_API_PORTS), (request) => {
-      if (request.url.startsWith(J_ISSUES)) {
+      if (request.url.startsWith(`${J_COMMENTS}?`)) {
+        // 20番の課題のコメントに、19番への参照がある。文は控えに残らない
+        return {
+          status: 200,
+          body: [
+            {
+              issue_url: `http://127.0.0.1:18081/api/v3/repos/org/j-repo/issues/20`,
+              updated_at: J_COMMENT_AT,
+              body: "ひみつのコメント #19",
+            },
+          ],
+        };
+      }
+      if (request.url.startsWith(`${J_ISSUES}?`)) {
         // 1ページに1件。21ページまであり、20ページの上限で1回目は止まる
         const page = Number(new URL(`http://x${request.url}`).searchParams.get("page") ?? "1");
         return {
@@ -32,7 +49,7 @@ describe("refetch-all-tasks/refetch-in-several-rounds", () => {
               : {},
         };
       }
-      if (serveN && request.url.startsWith(N_ISSUES)) {
+      if (serveN && request.url.startsWith(`${N_ISSUES}?`)) {
         const page = Number(new URL(`http://x${request.url}`).searchParams.get("page") ?? "1");
         const count = page < N_ISSUE_PAGES ? 100 : 3;
         return {
@@ -52,9 +69,12 @@ describe("refetch-all-tasks/refetch-in-several-rounds", () => {
     await api.close();
   });
 
+  const commentCalls = (): string[] =>
+    api.requests.filter((r) => r.url.startsWith(`${J_COMMENTS}?`)).map((r) => r.url);
+
   const pagesOf = (): number[] =>
     api.requests
-      .filter((r) => r.url.startsWith(J_ISSUES))
+      .filter((r) => r.url.startsWith(`${J_ISSUES}?`))
       .map((r) => Number(new URL(`http://x${r.url}`).searchParams.get("page")));
 
   it("1回目は「まだあります」、2回目に続きから取れ、最後に消えた課題が外れる(FR-017)", async () => {
@@ -75,6 +95,17 @@ describe("refetch-all-tasks/refetch-in-several-rounds", () => {
     assert.ok(titles.includes("J 元で消えた課題"));
     assert.ok(!titles.includes("J 課題 21"));
     assert.equal(pagesOf().length, 20);
+    // US2-5: 1回目のコメントは最初から読み(since なし)、20番の課題に参照が付く。コメントの文は控えにない
+    assert.equal(commentCalls().length, 1);
+    assert.ok(!commentCalls()[0]?.includes("since="));
+    const cacheOne = await readCache();
+    const sourceOne = cacheOne.sources["github:127.0.0.1:18081/org/j-repo"];
+    assert.ok(sourceOne);
+    assert.deepEqual(sourceOne.tasks.find((t) => t.id.endsWith("#20"))?.commentRefs, [
+      "github:127.0.0.1:18081/org/j-repo#19",
+    ]);
+    assert.equal(sourceOne.commentsSince, J_COMMENT_AT);
+    assert.ok(!JSON.stringify(cacheOne).includes("ひみつのコメント"));
     await board.close();
 
     // 2回目は、止まったページの1つ前(20ページ目)から続ける
@@ -87,6 +118,9 @@ describe("refetch-all-tasks/refetch-in-several-rounds", () => {
     assert.ok(!(await again.titles()).includes("J 元で消えた課題"));
     assert.equal((await again.titles()).length, 21);
     assert.deepEqual(pagesOf().slice(20), [20, 21]);
+    // US2-5: 2回目のコメントは、覚えた位置から続けて読む
+    assert.equal(commentCalls().length, 2);
+    assert.ok(commentCalls()[1]?.includes(`since=${encodeURIComponent(J_COMMENT_AT)}`));
     await again.close();
   });
 

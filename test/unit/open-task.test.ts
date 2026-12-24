@@ -31,14 +31,23 @@ function task(id: string, url: string): Task {
     due: null,
     url,
     updatedAt: "2026-12-01T00:00:00Z",
+    refs: [],
+    commentRefs: [],
+    review: null,
   };
 }
 
 function cacheOf(source: ResolvedSource, tasks: Task[]): CacheFile {
   return {
-    version: 2,
+    version: 4,
     sources: {
-      [source.key]: { fetchedAt: "2026-12-01T00:00:00Z", complete: true, tasks, refetch: null },
+      [source.key]: {
+        fetchedAt: "2026-12-01T00:00:00Z",
+        complete: true,
+        tasks,
+        commentsSince: null,
+        refetch: null,
+      },
     },
   };
 }

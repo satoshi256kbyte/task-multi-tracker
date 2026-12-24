@@ -66,6 +66,9 @@ describe("GitHub(リポジトリ)の呼び方(docs/外部API.md)", () => {
       due: "2026-12-20",
       url: "https://github.com/org/repo/issues/1",
       updatedAt: "2026-12-10T05:00:00Z",
+      refs: [],
+      commentRefs: [],
+      review: null,
     });
     expect(tasks[1]).toMatchObject({ kind: "pull_request", title: "PR" });
     expect(tasks[2]).toMatchObject({ closed: true, assignee: null, due: null, status: "closed" });
@@ -264,5 +267,29 @@ describe("GitHub(リポジトリ)の全部取り直し(docs/外部API.md「全�
     expect(pages).toEqual(["20", "21"]);
     expect(rest.complete).toBe(true);
     expect(rest.next).toBeNull();
+  });
+});
+
+describe("GitHub の参照(FR-001)", () => {
+  it("題名と本文にある #n と URL を refs に持たせる。本文がなくても取れる", async () => {
+    server.use(
+      http.get(ISSUES, () =>
+        HttpResponse.json([
+          issue(1, {
+            title: "fix #2",
+            body: "closes https://github.com/org/other/issues/5 PROJ-7",
+          }),
+          issue(3, { body: null }),
+        ]),
+      ),
+    );
+    const { tasks } = await fetchGithub(source, TOKEN, { since: null });
+    expect(tasks[0]?.refs).toEqual([
+      "github:github.com/org/other#5",
+      "github:github.com/org/repo#2",
+      "backlog-key:PROJ-7",
+    ]);
+    expect(tasks[0]?.commentRefs).toEqual([]);
+    expect(tasks[1]?.refs).toEqual([]);
   });
 });
