@@ -25,6 +25,9 @@ function task(id: string, service: Service, title: string, over: Partial<Task> =
     due: null,
     url: `https://example.com/${id}`,
     updatedAt: "2026-12-01T00:00:00Z",
+    refs: [],
+    commentRefs: [],
+    review: null,
     ...over,
   };
 }
@@ -41,7 +44,7 @@ export function daysFromToday(n: number): string {
 export const OLD_FETCH = "2026-12-01T12:00:00Z";
 
 function cached(fetchedAt: string, tasks: Task[]): SourceCache {
-  return { fetchedAt, complete: true, tasks, refetch: null };
+  return { fetchedAt, complete: true, tasks, commentsSince: null, refetch: null };
 }
 
 /** 版 1 の控え。`kind` がなく、版が 1。使われずに、案件が「まだ一度も更新していない」状態になる(FR-011) */
@@ -65,13 +68,14 @@ export const LEGACY_CACHE = {
           updatedAt: "2026-12-01T00:00:00Z",
         },
       ],
+      commentsSince: null,
       refetch: null,
     },
   },
 };
 
 export const FIXTURE_CACHE: CacheFile = {
-  version: 2,
+  version: 4,
   sources: {
     "backlog:127.0.0.1:18080/projects/PROJ_A": {
       fetchedAt: "2026-12-03T00:00:00Z",
@@ -82,6 +86,7 @@ export const FIXTURE_CACHE: CacheFile = {
           assignee: "Taro Yamada",
         }),
       ],
+      commentsSince: null,
       refetch: null,
     },
     "github:127.0.0.1:18081/org/front": {
@@ -94,12 +99,14 @@ export const FIXTURE_CACHE: CacheFile = {
         }),
         task("github-front-2", "github", "GitHub front 完了", { closed: true, due: "2026-12-05" }),
       ],
+      commentsSince: null,
       refetch: null,
     },
     "github:127.0.0.1:18081/org/api": {
       fetchedAt: "2026-12-02T00:00:00Z",
       complete: true,
       tasks: [task("github-api-1", "github", "GitHub api 課題", { assignee: "Hanako_S" })],
+      commentsSince: null,
       refetch: null,
     },
     "gitlab:127.0.0.1:18082/group/project": {
@@ -108,6 +115,7 @@ export const FIXTURE_CACHE: CacheFile = {
       tasks: [
         task("gitlab-1", "gitlab", "GitLab 課題", { due: "2026-12-15", assignee: "tyamada01" }),
       ],
+      commentsSince: null,
       refetch: null,
     },
     // 更新の E2E 用。案件D〜G は、それぞれ別の取得元を持ち、案件A・B と控えを共有しない

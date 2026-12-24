@@ -2,7 +2,8 @@
 import { buildAssigneeIndex, resolve } from "./assignee";
 import type { AssigneeEntry, AssigneeIndex, Member } from "./assignee";
 import type { SourceErrorKind } from "./errors";
-import type { SourceStatus, StateMessage, TaskView, ViewScope } from "./messages";
+import { buildLinks } from "./links";
+import type { CommentStatus, SourceStatus, StateMessage, TaskView, ViewScope } from "./messages";
 import { fetchedAtOf, mergeAcrossSources } from "./merge";
 import { sortTasks } from "./sort";
 import type { CacheFile, Service, Task } from "./types";
@@ -90,9 +91,11 @@ export function buildState(
   refreshing: boolean,
   errors: SourceErrors = new Map(),
   members: readonly Member[] = [],
+  comments: ReadonlyMap<string, CommentStatus> = new Map(),
 ): StateMessage {
   const index = indexOf(cache, members);
   const views: TaskView[] = [];
+  const stored: Task[] = [];
   const statuses: SourceStatus[] = [];
   for (const source of sources) {
     const entry = cache.sources[source.key];
@@ -105,9 +108,12 @@ export function buildState(
       error: error ?? null,
     };
     if (entry?.complete === false) status.incomplete = true;
+    const commentStatus = comments.get(source.key);
+    if (commentStatus !== undefined) status.comments = commentStatus;
     statuses.push(status);
     for (const task of entry?.tasks ?? []) {
       views.push(toView(task, source, index));
+      stored.push(task);
     }
   }
   return {
@@ -116,6 +122,7 @@ export function buildState(
     scope,
     tasks: sortTasks(mergeAcrossSources(views)),
     sources: statuses,
+    links: buildLinks(stored),
     refreshing,
   };
 }

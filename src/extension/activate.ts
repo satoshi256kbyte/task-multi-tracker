@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import { readMembers, readSettings } from "../config/settings";
 import type { LoadedSettings } from "../config/settings";
 import type { Member } from "../core/assignee";
-import type { ViewScope } from "../core/messages";
+import type { CommentStatus, ViewScope } from "../core/messages";
 import { buildState } from "../core/view-state";
 import { emptyCache, loadCache } from "../storage/cache";
 import type { CacheFile } from "../core/types";
@@ -44,6 +44,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const lock = new RunLock();
   const errors = new Map<string, SourceErrorEntry>();
+  const comments = new Map<string, CommentStatus>();
   const status = new RefreshStatus();
   const log = vscode.window.createOutputChannel("Task Multi Tracker");
   const tree = new ProjectTree();
@@ -53,7 +54,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const project = settings.projects.find((p) => p.name === projectName);
       return project === undefined
         ? null
-        : buildState(projectName, scope, project.sources, cache, lock.running, errors, members);
+        : buildState(
+            projectName,
+            scope,
+            project.sources,
+            cache,
+            lock.running,
+            errors,
+            members,
+            comments,
+          );
     },
     onRefresh(projectName, scope) {
       void vscode.commands.executeCommand(REFRESH_COMMAND, projectName, scope);
@@ -94,6 +104,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       cache = next;
     },
     errors,
+    comments,
     lock,
     status,
     log,

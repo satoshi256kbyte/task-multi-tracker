@@ -1,10 +1,10 @@
 // コマンド taskMultiTracker.refresh(contracts/commands.md)。実行中なら受け付けない。
 import * as vscode from "vscode";
-import { fetchSource } from "../adapters";
+import { fetchComments, fetchSource } from "../adapters";
 import { lookupToken } from "../config/env";
 import type { LoadedSettings } from "../config/settings";
 import type { SourceError } from "../core/errors";
-import type { ViewScope } from "../core/messages";
+import type { CommentStatus, ViewScope } from "../core/messages";
 import type { CacheFile } from "../core/types";
 import { sourcesInScope } from "../core/view-state";
 import type { SourceErrors } from "../core/view-state";
@@ -25,6 +25,8 @@ export interface RefreshContext {
   setCache(cache: CacheFile): void;
   /** 取得元ごとの直近の失敗。メモリの中だけで持つ */
   errors: Map<string, SourceErrorEntry>;
+  /** 取得元ごとの、コメントを取りきれていない印。メモリの中だけで持ち、控えに入れない(R-05) */
+  comments: Map<string, CommentStatus>;
   lock: RunLock;
   status: RefreshStatus;
   log: vscode.OutputChannel;
@@ -54,6 +56,7 @@ export async function runRefresh(
 
   const deps: RefreshDeps = {
     fetchSource,
+    fetchComments,
     lookupToken: (source) => lookupToken(source, settings.credentials),
     now: () => new Date(),
   };
@@ -66,6 +69,11 @@ export async function runRefresh(
       for (const outcome of result.outcomes) {
         if (outcome.error === undefined) ctx.errors.delete(outcome.sourceKey);
         else ctx.errors.set(outcome.sourceKey, errorEntry(outcome.error));
+        // 課題の取得が失敗した取得元は、コメントを読んでいないので、前の印のまま
+        if (outcome.result !== "failed") {
+          if (outcome.comments === undefined) ctx.comments.delete(outcome.sourceKey);
+          else ctx.comments.set(outcome.sourceKey, outcome.comments);
+        }
       }
       const usedKeys = new Set(settings.projects.flatMap((p) => p.sources.map((s) => s.key)));
       await saveCache(ctx.cacheFile, result.cache, usedKeys);
@@ -91,6 +99,7 @@ export async function runRefetchAll(ctx: RefreshContext): Promise<void> {
   );
   const deps: RefreshDeps = {
     fetchSource,
+    fetchComments,
     lookupToken: (source) => lookupToken(source, settings.credentials),
     now: () => new Date(),
   };
@@ -103,6 +112,11 @@ export async function runRefetchAll(ctx: RefreshContext): Promise<void> {
       for (const outcome of result.outcomes) {
         if (outcome.error === undefined) ctx.errors.delete(outcome.sourceKey);
         else ctx.errors.set(outcome.sourceKey, errorEntry(outcome.error));
+        // 課題の取得が失敗した取得元は、コメントを読んでいないので、前の印のまま
+        if (outcome.result !== "failed") {
+          if (outcome.comments === undefined) ctx.comments.delete(outcome.sourceKey);
+          else ctx.comments.set(outcome.sourceKey, outcome.comments);
+        }
       }
       const usedKeys = new Set(targets.map((t) => t.source.key));
       await saveCache(ctx.cacheFile, result.cache, usedKeys);

@@ -40,6 +40,7 @@ function state(over: Partial<StateMessage> = {}): StateMessage {
         error: null,
       },
     ],
+    links: [],
     refreshing: false,
     ...over,
   };
@@ -343,12 +344,12 @@ describe("ガントと一覧の切り替え(FR-007、SC-002)", () => {
     board.update({ ...base, tasks: [at(base.tasks, 0), pr, mr] });
     root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
     expect(gantt()).toEqual(["Backlog の課題"]);
-    expect(root.querySelector(".gantt-requests")?.textContent).toBe(
-      "PR と MR は一覧に出ています(2件)",
+    expect(root.querySelector(".branch-unlinked-note")?.textContent).toBe(
+      "ほかの PR と MR は一覧に出ています(2件)",
     );
     board.update({ ...base, tasks: [at(base.tasks, 0)], openSeq: 9 });
     root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
-    expect(root.querySelector(".gantt-requests")).toBeNull();
+    expect(root.querySelector(".branch-unlinked-note")).toBeNull();
   });
 
   it("状態が更新されても、選んだ形のまま", () => {
@@ -590,5 +591,196 @@ describe("イナズマ線の切り替え(US2、FR-008、FR-009、FR-011)", () =>
     expect(post).not.toHaveBeenCalled();
     expect(onRefresh).not.toHaveBeenCalled();
     expect(onOpenTask).not.toHaveBeenCalled();
+  });
+});
+
+describe("課題の下の枝(US1、FR-012、FR-016)", () => {
+  const withBranch = (over: Partial<StateMessage["tasks"][number]> = {}, strength = "body") => {
+    const base = state();
+    const pr = {
+      ...at(base.tasks, 1),
+      id: "pr1",
+      kind: "pull_request" as const,
+      title: "枝の PR",
+      start: null,
+      due: null,
+      ...over,
+    };
+    return {
+      ...base,
+      tasks: [at(base.tasks, 0), pr],
+      links: [{ issueId: "b1", branchId: "pr1", strength: strength as "body" | "comment" }],
+    };
+  };
+  const open = (s: StateMessage) => {
+    mountBoard(root).update(s);
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+  };
+
+  it("枝の行が課題の行のすぐ下に出る。アイコンは名前付きで、棒と札の中身はない", () => {
+    open(withBranch());
+    const rows = [...root.querySelectorAll(".gantt-body > div")].map((r) => r.className);
+    expect(rows.slice(0, 2)).toEqual(["gantt-row", "gantt-branch"]);
+    const branch = root.querySelector(".gantt-branch");
+    expect(branch?.textContent).toContain("枝の PR");
+    const kind = branch?.querySelector(".icon-kind.git-pull-request");
+    expect(kind?.getAttribute("title")).toBe("GitHub のプルリクエスト");
+    expect(kind?.getAttribute("aria-label")).toBe("GitHub のプルリクエスト");
+    const service = branch?.querySelector(".icon-service.github");
+    expect(service?.getAttribute("title")).toBe("GitHub のプルリクエスト");
+    expect(service?.getAttribute("aria-label")).toBe("GitHub のプルリクエスト");
+    expect(branch?.querySelector(".gantt-bar, .gantt-due-only")).toBeNull();
+    const badges = branch?.querySelector(".branch-badges");
+    expect(badges).not.toBeNull();
+    expect(badges?.childNodes).toHaveLength(0);
+    expect(root.querySelector(".gantt-branch .branch-comment-note")).toBeNull();
+  });
+
+  it("Backlog の印はロゴではなく文字の「Backlog」で、名前は title と aria-label に持つ", () => {
+    open(withBranch({ service: "backlog" }));
+    const service = root.querySelector(".gantt-branch .icon-service.backlog");
+    expect(service?.textContent).toBe("Backlog");
+    expect(service?.getAttribute("aria-label")).toBe("Backlog のプルリクエスト");
+    expect(service?.getAttribute("title")).toBe("Backlog のプルリクエスト");
+    const github = withBranch();
+    open(github);
+    expect(root.querySelector(".gantt-branch .icon-service.github")?.textContent).toBe("");
+  });
+
+  it("MR のアイコンの名前は GitLab のマージリクエスト", () => {
+    const s = withBranch({ kind: "merge_request", service: "gitlab", sourceKey: "gitlab:g/p" });
+    const gitlab = {
+      sourceKey: "gitlab:g/p",
+      sourceLabel: "g/p",
+      service: "gitlab" as const,
+      fetchedAt: "2026-12-01T00:00:00Z",
+      error: null,
+    };
+    open({ ...s, sources: [...s.sources, gitlab] });
+    expect(root.querySelector(".gantt-branch .icon-kind")?.getAttribute("aria-label")).toBe(
+      "GitLab のマージリクエスト",
+    );
+  });
+
+  it("イナズマ線は枝の行の分も縦に数え、枝の行に点を持たない", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 25, 12, 0, 0));
+    const s = withBranch();
+    const g = { ...at(s.tasks, 0), id: "b2", title: "2つ目", due: "2026-12-10" };
+    open({ ...s, tasks: [...s.tasks, g] });
+    const points = (root.querySelector(".lightning-line polyline")?.getAttribute("points") ?? "")
+      .split(" ")
+      .map((p) => Number(p.split(",")[1]));
+    expect(points).toEqual([0.5, 2.5]);
+    expect(root.querySelector(".lightning-line")?.getAttribute("viewBox")).toBe("0 0 100 3");
+    vi.useRealTimers();
+  });
+
+  it("題名と取得元の名前は textContent で入り、HTML にならない", () => {
+    open(withBranch({ title: '<img src=x onerror="x()">', sourceLabel: "<b>x</b>" }));
+    expect(root.querySelector(".gantt-branch")?.textContent).toContain('<img src=x onerror="x()">');
+    expect(root.querySelector(".gantt-branch img")).toBeNull();
+    expect(root.querySelector(".gantt-branch b")).toBeNull();
+  });
+
+  it("題名を押すと、id だけを渡す", () => {
+    const ids: string[] = [];
+    const board = mountBoard(root, { onOpenTask: (id) => ids.push(id) });
+    board.update(withBranch());
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    root.querySelector<HTMLButtonElement>(".gantt-branch button.task-link")?.click();
+    expect(ids).toEqual(["pr1"]);
+  });
+
+  it("枝にならない PR と MR があれば、n 件の案内が出る。枝になれば出ない", () => {
+    open(withBranch());
+    expect(root.querySelector(".branch-unlinked-note")).toBeNull();
+    const s = withBranch();
+    open({ ...s, links: [] });
+    expect(root.querySelector(".branch-unlinked-note")?.textContent).toBe(
+      "ほかの PR と MR は一覧に出ています(1件)",
+    );
+    expect(root.querySelector(".gantt-branch")).toBeNull();
+  });
+
+  it("一覧の行にはアイコンも枝の行も出ない", () => {
+    mountBoard(root).update(withBranch());
+    expect(root.querySelector(".icon-kind")).toBeNull();
+    expect(root.querySelector(".gantt-branch")).toBeNull();
+  });
+});
+
+describe("コメントの表示(US2、FR-006、FR-007、FR-012)", () => {
+  const linked = (strength: "body" | "comment") => {
+    const base = state();
+    const pr = {
+      ...at(base.tasks, 1),
+      id: "pr1",
+      kind: "pull_request" as const,
+      title: "枝の PR",
+      start: null,
+      due: null,
+    };
+    return {
+      ...base,
+      tasks: [at(base.tasks, 0), pr],
+      links: [{ issueId: "b1", branchId: "pr1", strength }],
+    };
+  };
+  const open = (s: StateMessage) => {
+    mountBoard(root).update(s);
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+  };
+
+  it("強さが comment の枝には「コメントで言及」が出て、body には出ない", () => {
+    open(linked("comment"));
+    expect(root.querySelector(".gantt-branch .branch-comment-note")?.textContent).toBe(
+      "コメントで言及",
+    );
+    document.body.innerHTML = '<div id="root"></div>';
+    root = document.getElementById("root") as HTMLElement;
+    open(linked("body"));
+    expect(root.querySelector(".gantt-branch .branch-comment-note")).toBeNull();
+  });
+
+  it("partial と failed の取得元ごとに comment-status-note が1行、同じ文で、エラーの欄とは別に出る", () => {
+    const base = state();
+    const sources = [
+      { ...at(base.sources, 0), comments: "partial" as const },
+      { ...at(base.sources, 1), comments: "failed" as const },
+    ];
+    mountBoard(root).update({ ...base, sources });
+    const notes = [...root.querySelectorAll(".comment-status-note")].map((n) => n.textContent);
+    expect(notes).toEqual([
+      "PROJ_A: コメントを取りきれていません。もう一度更新を押すと、続きから読みます",
+      "org/a: コメントを取りきれていません。もう一度更新を押すと、続きから読みます",
+    ]);
+    expect(root.querySelector(".error")).toBeNull();
+  });
+
+  it("comments がない取得元には出さず、エラーがあっても別の欄に出る", () => {
+    const base = state();
+    const sources = [
+      {
+        ...at(base.sources, 0),
+        error: { kind: "network" as const },
+        comments: "failed" as const,
+      },
+      at(base.sources, 1),
+    ];
+    mountBoard(root).update({ ...base, sources });
+    expect(root.querySelectorAll(".comment-status-note")).toHaveLength(1);
+    expect(root.querySelectorAll(".error")).toHaveLength(1);
+  });
+
+  it("取得元の名前は文字として出し、要素にしない", () => {
+    const base = state();
+    const sources = [
+      { ...at(base.sources, 0), sourceLabel: "<img src=x>", comments: "partial" as const },
+      at(base.sources, 1),
+    ];
+    mountBoard(root).update({ ...base, sources });
+    expect(root.querySelector(".comment-status-note img")).toBeNull();
+    expect(root.querySelector(".comment-status-note")?.textContent).toContain("<img src=x>");
   });
 });

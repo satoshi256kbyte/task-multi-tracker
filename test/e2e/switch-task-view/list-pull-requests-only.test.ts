@@ -18,7 +18,7 @@ describe("switch-task-view/list-pull-requests-only", () => {
   let api: FakeApi;
   before(async () => {
     api = await startFakeApi(Object.values(FAKE_API_PORTS), (request) => {
-      if (request.url.startsWith(GITHUB_ISSUES)) {
+      if (request.url.startsWith(`${GITHUB_ISSUES}?`)) {
         return {
           status: 200,
           body: [
@@ -32,7 +32,7 @@ describe("switch-task-view/list-pull-requests-only", () => {
           ],
         };
       }
-      if (request.url.startsWith(GITLAB_ISSUES)) {
+      if (request.url.startsWith(`${GITLAB_ISSUES}?`)) {
         return { status: 200, body: [gitlabIssue("group/o-lab", 1, "O GitLab 課題")] };
       }
       if (request.url.startsWith(GITLAB_MRS)) {

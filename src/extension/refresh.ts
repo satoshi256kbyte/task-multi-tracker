@@ -1,6 +1,6 @@
 // 更新の流れ(docs/全体構成.md「更新」)。VS Code に依存しないので、ユニットテストで確かめる。
 // 取得元を1つずつ順に呼び、結果を控えに反映する。失敗の文は種類から作り、URL と例外の文は持たない。
-import type { FetchOptions, FetchResult } from "../adapters/types";
+import type { CommentResult, FetchOptions, FetchResult } from "../adapters/types";
 import type { TokenLookup } from "../config/env";
 import type { ResolvedSource } from "../config/settings";
 import {
@@ -9,11 +9,18 @@ import {
   SourceFailure,
   type SourceError,
 } from "../core/errors";
-import { fetchedAtOf, mergeDiff, NEVER_FETCHED } from "../core/merge";
+import { addCommentRefs, fetchedAtOf, mergeDiff, NEVER_FETCHED } from "../core/merge";
+import type { CommentStatus } from "../core/messages";
 import type { CacheFile, SourceCache } from "../core/types";
 
 export interface RefreshDeps {
   fetchSource(source: ResolvedSource, token: string, options: FetchOptions): Promise<FetchResult>;
+  /** 取得元のコメントをまとめて読み、参照だけを返す。文は返さない(FR-008) */
+  fetchComments(
+    source: ResolvedSource,
+    token: string,
+    since: string | null,
+  ): Promise<CommentResult>;
   lookupToken(source: ResolvedSource): TokenLookup;
   now(): Date;
 }
@@ -23,6 +30,30 @@ export interface SourceOutcome {
   sourceLabel: string;
   result: "updated" | "incomplete" | "failed";
   error?: SourceError;
+  /** コメントを取りきれなかったとき。課題の結果とは別に持つ(FR-006、FR-007) */
+  comments?: CommentStatus;
+}
+
+/** 課題の取得が成功した取得元のコメントを読み、控えの項目に反映する。失敗しても課題は残し、位置は進めない */
+export async function applyComments(
+  entry: SourceCache,
+  read: () => Promise<CommentResult>,
+  reset = false,
+): Promise<{ entry: SourceCache; comments?: CommentStatus }> {
+  let result: CommentResult;
+  try {
+    result = await read();
+  } catch {
+    // 失敗の種類も文も持たない。課題の結果はそのまま、位置は前のまま(R-05)
+    return { entry, comments: "failed" };
+  }
+  const tasks = reset ? entry.tasks.map((t) => ({ ...t, commentRefs: [] })) : entry.tasks;
+  const next: SourceCache = {
+    ...entry,
+    tasks: addCommentRefs(tasks, result.refs),
+    commentsSince: result.next,
+  };
+  return result.status === "partial" ? { entry: next, comments: "partial" } : { entry: next };
 }
 
 export interface RefreshResult {
@@ -61,9 +92,18 @@ function applyResult(
 ): SourceCache {
   const tasks = mergeDiff(previous?.tasks ?? [], result.tasks);
   const refetch = previous?.refetch ?? null;
-  if (result.complete) return { fetchedAt: startedAt, complete: true, tasks, refetch };
+  const commentsSince = previous?.commentsSince ?? null;
+  if (result.complete) {
+    return { fetchedAt: startedAt, complete: true, tasks, commentsSince, refetch };
+  }
   // 取りきれなかった更新では時刻を進めない。進めると、取れなかった古い側の変更を次回が飛ばす
-  return { fetchedAt: previous?.fetchedAt ?? NEVER_FETCHED, complete: false, tasks, refetch };
+  return {
+    fetchedAt: previous?.fetchedAt ?? NEVER_FETCHED,
+    complete: false,
+    tasks,
+    commentsSince,
+    refetch,
+  };
 }
 
 /** 渡された取得元だけを、1つずつ順に更新する。元の控えは書き換えず、新しい控えを返す */
@@ -72,7 +112,7 @@ export async function refreshSources(
   cache: CacheFile,
   deps: RefreshDeps,
 ): Promise<RefreshResult> {
-  const next: CacheFile = { version: 2, sources: { ...cache.sources } };
+  const next: CacheFile = { version: 4, sources: { ...cache.sources } };
   const outcomes: SourceOutcome[] = [];
   for (const source of sources) {
     const lookup = deps.lookupToken(source);
@@ -87,11 +127,17 @@ export async function refreshSources(
       const result = await deps.fetchSource(source, lookup.token, {
         since: fetchedAtOf(previous),
       });
-      next.sources[source.key] = applyResult(previous, result, startedAt);
+      const applied = applyResult(previous, result, startedAt);
+      // 課題が成功した取得元だけ、コメントを読む(FR-003)
+      const withComments = await applyComments(applied, () =>
+        deps.fetchComments(source, lookup.token, applied.commentsSince),
+      );
+      next.sources[source.key] = withComments.entry;
       outcomes.push({
         sourceKey: source.key,
         sourceLabel: source.label,
         result: result.complete ? "updated" : "incomplete",
+        ...(withComments.comments === undefined ? {} : { comments: withComments.comments }),
       });
     } catch (thrown) {
       outcomes.push(failed(source, errorOf(source, thrown)));

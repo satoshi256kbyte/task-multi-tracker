@@ -13,7 +13,7 @@ describe("refresh-project-tasks/refresh-changed-tasks", () => {
   let api: FakeApi;
   before(async () => {
     api = await startFakeApi(Object.values(FAKE_API_PORTS), (request) => {
-      if (request.url.startsWith(GITHUB_ISSUES)) {
+      if (request.url.startsWith(`${GITHUB_ISSUES}?`)) {
         return {
           status: 200,
           delayMs: 1500,
@@ -23,7 +23,7 @@ describe("refresh-project-tasks/refresh-changed-tasks", () => {
           ],
         };
       }
-      if (request.url.startsWith(GITLAB_ISSUES)) return { status: 200, body: [] };
+      if (request.url.startsWith(`${GITLAB_ISSUES}?`)) return { status: 200, body: [] };
       // 課題のあとにマージリクエストも取る。答えないと取得元の失敗になり、最終更新が進まない
       if (request.url.startsWith(GITLAB_MRS)) return { status: 200, body: [] };
       return undefined;
@@ -56,12 +56,17 @@ describe("refresh-project-tasks/refresh-changed-tasks", () => {
       "D 追加された課題",
     ]);
 
-    const githubCalls = api.requests.filter((r) => r.url.startsWith(GITHUB_ISSUES));
+    const githubCalls = api.requests.filter((r) => r.url.startsWith(`${GITHUB_ISSUES}?`));
     assert.equal(githubCalls.length, 1);
     // 前回の時刻以降だけを頼み、トークンは設定した環境変数の値を送る
     assert.ok(githubCalls[0]?.url.includes(`since=${encodeURIComponent(OLD_FETCH)}`));
     assert.equal(githubCalls[0]?.headers["authorization"], "Bearer e2e-github-token");
-    assert.ok(api.requests.every((r) => r.method === "GET"));
+    // 読み取りだけ。GitLab のコメントの GraphQL(問い合わせだけ)は POST で呼ぶ
+    assert.ok(
+      api.requests.every(
+        (r) => r.method === "GET" || (r.method === "POST" && r.url.includes("/api/graphql")),
+      ),
+    );
     assert.ok(!(await board.text(".last-updated")).includes("2026/12/1 "));
     await board.close();
   });

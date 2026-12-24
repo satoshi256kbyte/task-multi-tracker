@@ -86,11 +86,17 @@ describe("switch-task-view/hide-a-service(ガントの案内)", () => {
       "O GitLab 課題",
       "O 課題",
     ]);
-    assert.equal(await board.text(".gantt-requests"), "PR と MR は一覧に出ています(3件)");
+    assert.equal(
+      await board.text(".branch-unlinked-note"),
+      "ほかの PR と MR は一覧に出ています(3件)",
+    );
 
     // 印は GitHub、GitLab の順。GitHub を外すと、残る MR の1件
     await board.click(".service-marks input[type=checkbox]", 0);
-    assert.equal(await board.text(".gantt-requests"), "PR と MR は一覧に出ています(1件)");
+    assert.equal(
+      await board.text(".branch-unlinked-note"),
+      "ほかの PR と MR は一覧に出ています(1件)",
+    );
     await board.close();
   });
 });

@@ -127,6 +127,9 @@ describe("GitHub Projects の呼び方(docs/外部API.md)", () => {
       due: "2026-12-20",
       url: "https://github.com/acme/app/issues/1",
       updatedAt: "2026-12-10T05:00:00Z",
+      refs: [],
+      commentRefs: [],
+      review: null,
     });
     expect(tasks[1]).toMatchObject({
       closed: true,
@@ -301,5 +304,26 @@ describe("GitHub Projects のプルリクエスト(FR-004、FR-005)", () => {
     await fetchGithubProjects(org, TOKEN, { since: null });
     expect(bodies[0]?.query).toContain("... on PullRequest");
     expect(bodies[0]?.query).not.toMatch(/mutation/i);
+  });
+});
+
+describe("GitHub Projects の参照(FR-001)", () => {
+  it("題名と本文から refs を作り、本文を query で頼む", async () => {
+    const bodies: Body[] = [];
+    server.use(
+      http.post(GRAPHQL, async ({ request }) => {
+        bodies.push((await request.json()) as Body);
+        const base = node(1);
+        return reply(
+          "organization",
+          [{ ...base, content: { ...base.content, body: "refs #2 and PROJ-3" } }],
+          null,
+        );
+      }),
+    );
+    const { tasks } = await fetchGithubProjects(org, TOKEN, { since: null });
+    expect(bodies[0]?.query).toContain("body");
+    expect(tasks[0]?.refs).toEqual(["github:github.com/acme/app#2", "backlog-key:PROJ-3"]);
+    expect(tasks[0]?.commentRefs).toEqual([]);
   });
 });

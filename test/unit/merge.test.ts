@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeDiff, mergeAcrossSources } from "../../src/core/merge";
+import { appendCommentRefs, mergeDiff, mergeAcrossSources } from "../../src/core/merge";
 import type { Task } from "../../src/core/types";
 
 function pull(over: Partial<Task> = {}): Task {
@@ -15,6 +15,9 @@ function pull(over: Partial<Task> = {}): Task {
     due: null,
     url: "https://github.com/org/repo/pull/9",
     updatedAt: "2026-12-01T00:00:00Z",
+    refs: [],
+    commentRefs: [],
+    review: null,
     ...over,
   };
 }
@@ -68,5 +71,57 @@ describe("案件の中で取得元をまたいで重なったとき", () => {
     const a = view("a", { id: "x#1" });
     const b = view("a", { id: "x#2" });
     expect(mergeAcrossSources([a, b])).toEqual([a, b]);
+  });
+});
+
+describe("取得で上書きするとき、取得では読まない項目は old の値を引き継ぐ(FR-009)", () => {
+  const state = { approval: "approved", ci: null, conflict: false } as const;
+
+  it("commentRefs は old の値を引き継ぎ、refs は fetched の値になる", () => {
+    const old = pull({ refs: ["github:github.com/org/repo#1"], commentRefs: ["backlog-key:A-1"] });
+    const fetched = pull({
+      refs: ["github:github.com/org/repo#2"],
+      updatedAt: "2026-12-02T00:00:00Z",
+    });
+    const [merged] = mergeDiff([old], [fetched]);
+    expect(merged?.commentRefs).toEqual(["backlog-key:A-1"]);
+    expect(merged?.refs).toEqual(["github:github.com/org/repo#2"]);
+    expect(merged?.updatedAt).toBe("2026-12-02T00:00:00Z");
+  });
+
+  it("review は old の値を引き継ぐ", () => {
+    const [merged] = mergeDiff(
+      [pull({ review: state })],
+      [pull({ updatedAt: "2026-12-02T00:00:00Z" })],
+    );
+    expect(merged?.review).toEqual(state);
+  });
+
+  it("old にないタスクは、fetched の値のまま", () => {
+    expect(mergeDiff([], [pull()])).toEqual([pull()]);
+  });
+});
+
+describe("コメントの参照を足す(FR-003)", () => {
+  it("新しい参照を後ろに足し、重複は先に出た方に残す", () => {
+    expect(appendCommentRefs(["a:1", "b:2"], ["b:2", "c:3", "a:1", "d:4"])).toEqual([
+      "a:1",
+      "b:2",
+      "c:3",
+      "d:4",
+    ]);
+  });
+
+  it("先頭の50件で切る", () => {
+    const first = Array.from({ length: 30 }, (_, i) => `x:${String(i)}`);
+    const more = Array.from({ length: 40 }, (_, i) => `y:${String(i)}`);
+    const result = appendCommentRefs(first, more);
+    expect(result).toHaveLength(50);
+    expect(result.slice(0, 30)).toEqual(first);
+    expect(result[49]).toBe("y:19");
+  });
+
+  it("足す参照がなければ、そのまま", () => {
+    expect(appendCommentRefs(["a:1"], [])).toEqual(["a:1"]);
   });
 });

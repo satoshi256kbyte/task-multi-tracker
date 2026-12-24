@@ -1,5 +1,6 @@
 // Webview とのメッセージの型。ここだけに書き、拡張機能と Webview の両方が使う(contracts/webview-messages.md)。
 import type { SourceErrorKind } from "./errors";
+import type { Link } from "./links";
 import type { Service, Task } from "./types";
 
 export type ViewScope =
@@ -7,8 +8,8 @@ export type ViewScope =
   | { kind: "service"; service: Service }
   | { kind: "source"; sourceKey: string };
 
-/** Webview へ送るタスク。url と元の担当の表記は含めない(FR-009、research R-05) */
-export type TaskView = Omit<Task, "url" | "assignee"> & {
+/** Webview へ送るタスク。url、元の担当の表記、参照(refs、commentRefs)、review は含めない(review は 005 で足す)(FR-009、research R-05) */
+export type TaskView = Omit<Task, "url" | "assignee" | "refs" | "commentRefs" | "review"> & {
   sourceKey: string;
   sourceLabel: string;
   /** 名寄せ後の担当者名。担当なしは null */
@@ -16,6 +17,9 @@ export type TaskView = Omit<Task, "url" | "assignee"> & {
   /** 自動でまとめた組だけ。元の表記とサービス */
   assigneeTip: string | null;
 };
+
+/** コメントを取りきれなかった印。メモリの中だけで持ち、控えには入れない(research R-05) */
+export type CommentStatus = "partial" | "failed";
 
 export interface SourceStatus {
   sourceKey: string;
@@ -27,6 +31,8 @@ export interface SourceStatus {
   error: { kind: SourceErrorKind; status?: number; envName?: string } | null;
   /** ページの上限に届いて取りきれていない(FR-016)。未設定は取りきれている */
   incomplete?: boolean;
+  /** コメントを取りきれていない(FR-006、FR-007)。未設定は取りきれている */
+  comments?: CommentStatus;
 }
 
 export interface StateMessage {
@@ -35,6 +41,8 @@ export interface StateMessage {
   scope: ViewScope;
   tasks: TaskView[];
   sources: SourceStatus[];
+  /** 課題と PR、MR のつながり。絞る前の全部。参照(refs、commentRefs)は送らない(FR-017) */
+  links: Link[];
   refreshing: boolean;
   /** 案件の一覧から開いた回数。開き直すたびに増え、画面はサービスの印などの見せ方を作り直す */
   openSeq?: number;

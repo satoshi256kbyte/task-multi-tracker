@@ -66,6 +66,9 @@ describe("GitLab の呼び方(docs/外部API.md)", () => {
       due: "2026-12-20",
       url: "https://gitlab.com/group/sub/project/-/issues/1",
       updatedAt: "2026-12-10T05:00:00Z",
+      refs: [],
+      commentRefs: [],
+      review: null,
     });
     expect(tasks[1]).toMatchObject({ closed: true, assignee: null, due: null });
   });
@@ -231,6 +234,9 @@ describe("GitLab のマージリクエスト(FR-002、FR-003、FR-005、FR-006�
       due: null,
       url: "https://gitlab.com/group/sub/project/-/merge_requests/2",
       updatedAt: "2026-12-10T05:00:00Z",
+      refs: [],
+      commentRefs: [],
+      review: null,
     });
   });
 
@@ -365,5 +371,34 @@ describe("GitLab の全部取り直しの続き(stream、FR-006)", () => {
     expect(result.complete).toBe(false);
     expect(result.stream).toBe("merge_requests");
     expect(result.next).toBe("20");
+  });
+});
+
+describe("GitLab の参照(FR-001)", () => {
+  it("課題は題名と説明から、マージリクエストはブランチ名からも refs を作る", async () => {
+    server.use(
+      http.get(BASE, () => HttpResponse.json([issue(1, { description: "see !4 and #2" })])),
+      http.get(MRS, () =>
+        HttpResponse.json([
+          mr(4, { description: "relates #1", source_branch: "feature/PROJ-123-login" }),
+        ]),
+      ),
+    );
+    const { tasks } = await fetchGitlab(source, TOKEN, { since: null });
+    expect(tasks[0]?.refs).toEqual([
+      "gitlab:gitlab.com/group/sub/project!4",
+      "gitlab:gitlab.com/group/sub/project#2",
+    ]);
+    expect(tasks[1]?.refs).toEqual([
+      "gitlab:gitlab.com/group/sub/project#1",
+      "backlog-key:PROJ-123",
+    ]);
+    expect(tasks[1]?.commentRefs).toEqual([]);
+  });
+
+  it("課題のブランチ名は読まない(課題にブランチはない)", async () => {
+    server.use(http.get(BASE, () => HttpResponse.json([issue(1, { source_branch: "PROJ-9-x" })])));
+    const { tasks } = await fetchGitlab(source, TOKEN, { since: null });
+    expect(tasks[0]?.refs).toEqual([]);
   });
 });

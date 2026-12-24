@@ -14,7 +14,7 @@ describe("refetch-all-tasks/refetch-every-task", () => {
   let serveM = false;
   before(async () => {
     api = await startFakeApi(Object.values(FAKE_API_PORTS), (request) => {
-      if (request.url.startsWith(H_ISSUES)) {
+      if (request.url.startsWith(`${H_ISSUES}?`)) {
         // 元のサービスでは、3つ目の課題が消えている
         return {
           status: 200,
@@ -24,7 +24,7 @@ describe("refetch-all-tasks/refetch-every-task", () => {
           ],
         };
       }
-      if (serveM && request.url.startsWith(M_ISSUES)) {
+      if (serveM && request.url.startsWith(`${M_ISSUES}?`)) {
         return { status: 200, body: [gitlabIssue("group/p-lab", 1, "P 新しい課題")] };
       }
       if (serveM && request.url.startsWith(M_MRS)) {
@@ -53,7 +53,7 @@ describe("refetch-all-tasks/refetch-every-task", () => {
     assert.deepEqual((await board.titles()).sort(), ["H 新しい題名 1", "H 新しい題名 2"]);
 
     // 前回の時刻は使わず、作った順の古い順に頼み、確認は出さずに始まる
-    const calls = api.requests.filter((r) => r.url.startsWith(H_ISSUES));
+    const calls = api.requests.filter((r) => r.url.startsWith(`${H_ISSUES}?`));
     assert.equal(calls.length, 1);
     const query = new URL(`http://x${calls[0]?.url ?? ""}`).searchParams;
     assert.equal(query.get("sort"), "created");

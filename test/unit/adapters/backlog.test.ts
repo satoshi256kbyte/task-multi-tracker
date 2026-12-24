@@ -69,6 +69,9 @@ describe("Backlog の呼び方(docs/外部API.md)", () => {
       due: "2026-12-20",
       url: "https://example.backlog.com/view/PROJ_A-1",
       updatedAt: "2026-12-10T05:00:00Z",
+      refs: [],
+      commentRefs: [],
+      review: null,
     });
     expect(tasks[1]).toMatchObject({ closed: true, status: "完了", assignee: null });
   });
@@ -187,5 +190,24 @@ describe("Backlog の全部取り直し(docs/外部API.md「全部取り直す�
     // 2回目は20ページ目から39ページ目までを取り、39ページ目を続きにする
     expect(second.complete).toBe(false);
     expect(second.next).toBe("39");
+  });
+});
+
+describe("Backlog の参照(FR-001)", () => {
+  it("題名と説明にある参照を refs に持たせ、自分自身は除く。commentRefs は空", async () => {
+    useApi(() => [
+      issue(1, {
+        summary: "PROJ_A-1 と PROJ_B-2",
+        description:
+          "見る: https://example.backlog.com/view/PROJ_A-3 と https://github.com/o/r/pull/9",
+      }),
+    ]);
+    const { tasks } = await fetchBacklog(source, KEY, { since: null });
+    expect(tasks[0]?.refs).toEqual([
+      "backlog:example.backlog.com/PROJ_A-3",
+      "github:github.com/o/r#9",
+      "backlog-key:PROJ_B-2",
+    ]);
+    expect(tasks[0]?.commentRefs).toEqual([]);
   });
 });
