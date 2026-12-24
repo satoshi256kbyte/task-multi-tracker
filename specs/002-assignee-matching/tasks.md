@@ -17,8 +17,8 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 設計の PR #16 の状態と、plan.md の Design Feedback 8行目(関数の形)も #16 が持つことを確かめる。
-  未マージなら、機能の PR のマージ前に必要と PR 本文に `Depends on` で書く。実装は始めてよい
+- [x] T001 設計の PR #16(merged)の状態と、plan.md の Design Feedback 8行目(関数の形)も #16 が持つことを確かめる。
+  #16 は merged なので、PR 本文の `Depends on #16` で足りる
   (`specs/002-assignee-matching/plan.md`)
 - [ ] T002 [P] `package.json` に `taskMultiTracker.members`(`"scope": "application"`、配列、
   [docs/データ構造.md](../../docs/データ構造.md#taskmultitrackermembers) の形)と、コマンド
@@ -71,8 +71,8 @@
 - [ ] T010 [US1] `src/core/assignee.ts` に `normalizeKey(text)` を書く。①空白(`\s` と U+3000)と ASCII の記号を
   取り除く ②`toLowerCase()`。NFKC は使わない(research R-02。FR-004)
 - [ ] T011 [US1] `src/core/assignee.ts` に `buildAssigneeIndex(tasks, members)` の対応表の部分(`byAccount`:
-  そろえた文字列 → メンバーの番号。上のメンバーが先)と、`resolve(index, assignee)` を書く。担当 `null` は
-  `null`。表示名は100文字を超える分を切って `…` を付ける(比べるのは切る前。FR-006、FR-009、research R-05)
+  そろえた文字列 → メンバーの番号。上のメンバーが先)と、`resolve(index, assignee)` を書く。担当 `null` のときだけ
+  `null`(担当なし)を返し、決まらない担当者は元の表記を返す(contracts)。表示名は100文字を超える分を切って `…` を付ける(比べるのは切る前。FR-006、FR-009、research R-05)
 - [ ] T012 [US1] `src/config/settings.ts` の `readMembers` を、T007 を通るように実装する。通知は場所だけ(FR-010)
 - [ ] T013 [US1] `src/core/view-state.ts` の `buildState` に、全案件の控えから索引を作る処理を足す。同じ取得元を共有する
   案件は課題の `id` で1件にして数える。課題ごとに `assigneeName` を決める(`assignee` は Webview へ渡さない。
@@ -108,8 +108,7 @@
   research R-08)
 - [ ] T019 [P] [US2] `test/e2e/match-assignees/match-by-similar-name.test.ts` を書く。大文字小文字だけ違う表記が
   最初に見つかった表記(辞書順の最小)の1人で出る、ツールチップに元の表記とサービスが出る、コマンド
-  「担当者の名寄せを見る」で人ごとの一覧が出て組に印が付く、自動の組が0件なら「自動でまとめた組はありません」と
-  通知する、`$(` を含む名前がアイコンにならず文字のまま出る、通信0回(FR-004、FR-007、FR-009、SC-003、
+  「担当者の名寄せを見る」で人ごとの一覧が出て組に印が付く、対象が0件なら「名寄せする担当者がいません」と通知し、自動の組が0件でも対象があれば一覧が出る、`$(` を含む名前がアイコンにならず文字のまま出る、通信0回(FR-004、FR-007、FR-009、SC-003、
   SC-004、SC-007)
 
 ### Implementation for User Story 2
@@ -124,8 +123,8 @@
   「担当」のセルの `title` 属性に入れる(`innerHTML` を使わない。FR-007、FR-009)
 - [ ] T023 [US2] `src/extension/assignees-command.ts` に、QuickPick 用の文字の関数(`$(` を `\$(` にする。
   `label`、`description`、`detail` に通す)と、コマンド `taskMultiTracker.showAssignees` を書く。
-  保存済みの控えと設定だけから `listPeople` を作り、組が0件なら QuickPick を出さず「自動でまとめた組は
-  ありません」を通知する。選んでも何も起きない。通信しない(FR-007、research R-08、R-09)
+  保存済みの控えと設定だけから `listPeople` を作り、対象(人)が0件なら QuickPick を出さず「名寄せする担当者がいません」を
+  通知する(自動の組が0件でも一覧は出す)。選んでも何も起きない。通信しない(FR-007、research R-08、R-09)
 - [ ] T024 [US2] `src/extension/activate.ts` に T023 のコマンドを登録する(T015 の後)
 
 **Checkpoint**: 自動の比べ方とコマンドが動く。T016〜T019 が通る。
@@ -163,7 +162,7 @@
   合否は終了コードで決める。Markdown は markdownlint-cli2 を通す([quickstart.md](quickstart.md))
 - [ ] T030 `pdd-verify` で製品モデル(`match-assignees` の3シナリオ)と実装を突き合わせる。食い違いは
   `product-model/` を書き換えず、人に聞く
-- [ ] T031 #16 がマージされたら、plan.md と spec.md の Design Feedback の全行(1〜8行目)の状態を merged にし、マージ済みを確かめる。マージ後に
+- [ ] T031 #16 は merged で、plan.md と spec.md の Design Feedback の全行(1〜8行目)も merged になっている。残りは
   `/speckit.analyze` をもう一度動かす(AGENTS.md)
 
 ---

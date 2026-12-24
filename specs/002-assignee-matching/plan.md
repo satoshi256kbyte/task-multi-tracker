@@ -58,7 +58,7 @@ spec と docs/ の間の隙間は [research.md](research.md) に記録する。
 *GATE: Every row must have a design PR before /speckit.tasks, and be merged before this feature's PR is merged.*
 
 docs/ の1〜7行目は spec.md の Design Feedback と同じ内容で、設計の PR #16
-(open、未マージ)が持つ。8行目は、この計画で見つけた隙間で、spec.md の表にも足し、#16 が持つ。product-model/ の変更はない。
+(merged)が持つ。8行目は、この計画で見つけた隙間で、spec.md の表にも足し、#16 が持つ。product-model/ の変更はない。
 
 | Target | Section | Change | Design PR | Status |
 | --- | --- | --- | --- | --- |

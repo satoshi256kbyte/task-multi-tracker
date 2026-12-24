@@ -10,8 +10,10 @@
 | `taskMultiTracker.showAssignees` | なし | なし | FR-007 |
 
 - 対象は、全案件の保存済みの課題の担当者と、対応表の人。
-- 自動でまとめた組が0件のときは、QuickPick を出さず「自動でまとめた組はありません」を通知する。
+- 対象が0件のときは、QuickPick を出さず「名寄せする担当者がいません」を通知する。自動でまとめた組が0件でも、対象があれば一覧を出す(docs/画面構成.md)。
 - 選んでも何も起きない(閲覧のみ)。
+- `resolve` は、docs/データ構造.md の「決まらなければ `null`」を次の意味に読む(docs/ は変えない)。
+  担当 `null` のときだけ `null` を返し、担当なしの意味にする。決まらない担当者は、`null` ではなく元の表記(100文字で切る)を返す。
 
 ## 設定
 
@@ -25,7 +27,7 @@
 | --- | --- | --- | --- |
 | `normalizeKey(text)` | 文字列 | そろえた文字列 | FR-004 |
 | `buildAssigneeIndex(tasks, members)` | 担当とサービスの組の配列、検査済みの対応表 | 索引 | FR-001〜FR-005、FR-011 |
-| `resolve(index, assignee)` | 索引、担当(null あり) | `{ name, tip } \| null` | FR-001〜FR-006、FR-009 |
+| `resolve(index, assignee)` | 索引、担当(null あり) | `{ name, tip }` | FR-001〜FR-006、FR-009 |
 | `listPeople(index)` | 索引 | `Person` の配列(並びは R-09) | FR-007 |
 
 どれも副作用がなく、VS Code に依存しない。

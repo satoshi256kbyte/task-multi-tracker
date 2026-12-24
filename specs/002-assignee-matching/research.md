@@ -6,7 +6,7 @@ spec と docs/ の間の隙間と、技術の選び方。各項目は 決めた�
 
 - 決めたこと: `buildAssigneeIndex(tasks, members)` が、全案件の保存済みの課題の担当者から索引を作り、
   `resolve(index, assignee)` が1件を引く。純粋関数で、`core/assignee.ts` に置く。
-- 理由: 自動の比べ方は他の課題を見ないと決まらず、docs/ の `resolveAssignee(assignee, members)` では書けない。
+- 理由: 自動の比べ方は他の課題を見ないと決まらず、PR #16 の前の docs/ の `resolveAssignee(assignee, members)` では書けなかった(いまの docs/ は索引方式に直っている)。
 - 他の案: 課題ごとに全件を走査する。件数の2乗になるので採らない。
 - 設計への影響: docs/ の関数の形を直す(Design Feedback 8行目)。
 
