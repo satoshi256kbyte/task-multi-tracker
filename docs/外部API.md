@@ -168,6 +168,9 @@ GitLab の項目([MergeRequest](https://docs.gitlab.com/api/graphql/reference/#m
 
 - ページは、課題のページとは別に数え、取得元ごとに1回の取得で20ページ(2,000件)まで。上限に届いたら、そこまでを使う。
   読めなかったものは、`review` を `null` にする(画面では「不明」)。
+  GitHub の Projects の URL の取得元は、状態を `items` と一緒に読むので、状態のページは別に数えず、`items` のページの上限に従う。
+- GraphQL は、HTTP 200 でも、本文の `errors` に失敗を入れることがある。`errors` があれば、その取得元の状態の取得は失敗として扱う。
+  `errors` の文面は、画面、ログ、エラーの文に入れない。
 - 429 や通信の失敗では、その取得元の状態の取得だけをやめる。課題の取得は成功のまま残し、開いているものの `review` を `null` にする。
 - 呼び先は、課題の取得と同じホストだけ。トークンも同じものを使う。
 - トークンの権限(実装のときに確かめる): GitHub の fine-grained token で、`statusCheckRollup` を読むのに、
