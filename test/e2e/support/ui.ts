@@ -104,22 +104,13 @@ export async function enterBoard(projectName: string): Promise<Board> {
   await webview.switchToFrame(TIMEOUT);
   await driver.wait(until.elementLocated(By.css("h1")), TIMEOUT);
 
-  // 更新の結果で画面が描き直されると、読んでいる途中の要素が消える(StaleElementReferenceError)。そのときは読み直す
-  const texts = async (selector: string): Promise<string[]> => {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await Promise.all(
-          (await driver.findElements(By.css(selector))).map((e) => e.getText()),
-        );
-      } catch (error) {
-        if (
-          attempt >= 3 ||
-          !(error instanceof Error && error.name === "StaleElementReferenceError")
-        )
-          throw error;
-      }
-    }
-  };
+  // 一度のスクリプトでまとめて読む。要素ごとに getText を呼ぶと、案件N(約1900行)で数十秒かかる。
+  // 1回で読むので、描き直しの途中で要素が消える(StaleElementReferenceError)こともない
+  const texts = async (selector: string): Promise<string[]> =>
+    driver.executeScript<string[]>(
+      "return Array.from(document.querySelectorAll(arguments[0]), (e) => e.innerText.trim());",
+      selector,
+    );
 
   return {
     titles: () => texts("tbody tr td.title"),

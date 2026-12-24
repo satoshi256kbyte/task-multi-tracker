@@ -65,7 +65,8 @@ describe("switch-task-view/list-pull-requests-only", () => {
     assert.deepEqual(rows.get("L GitLab 課題"), ["課題", "opened"]);
     assert.deepEqual(rows.get("L MR"), ["MR", "opened"]);
     // マージ済みと閉じたものは、完了していないものより後ろ
-    assert.deepEqual(titles.slice(4).sort(), ["L PR 閉じた", "L PR マージ済み"]);
+    // 並びの順は問わないので、文字の順に並べてから比べる(「マ」は「閉」より前)
+    assert.deepEqual(titles.slice(4).sort(), ["L PR マージ済み", "L PR 閉じた"]);
     await board.close();
   });
 });
