@@ -1,4 +1,4 @@
-# task-multi-tracker
+# Task Multi Tracker
 
 Backlog、GitHub、GitLab の課題と、GitHub のプルリクエスト、GitLab のマージリクエストを、案件ごとにまとめて見る
 VS Code の拡張機能です。ガントチャートと一覧で表示します。見るだけで、作成や更新はしません。
