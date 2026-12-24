@@ -75,7 +75,7 @@
 | `updatedAt` | `updated_at` | `updated_at` |
 
 プルリクエストは、マイルストーンや Projects に日付があっても、`start` と `due` を空にする。期限の考えがないためで、
-ガントチャートには出さない([画面構成.md](画面構成.md#課題の画面))。
+ガントチャートには自分の棒を出さない。つながった課題の下に枝として出す([画面構成.md](画面構成.md#課題の画面))。
 
 ### GitHub Projects の URL のとき
 
@@ -144,3 +144,25 @@ GitLab は、課題とマージリクエストを別の API で返す
 | GitHub(リポジトリ) | `sort=created&direction=asc` |
 | GitHub Projects | 指定しない(`endCursor` で続ける) |
 | GitLab(課題とマージリクエスト) | `order_by=created_at&sort=asc` |
+
+## 本文とコメント(つながりを見つけるため)
+
+プルリクエストやマージリクエストと課題のつながりは、題名、本文、コメントにある参照から見つける
+([データ構造.md](データ構造.md#タスクのつながり))。サービスの正式なつながりの API は使わない。
+
+- **題名と本文:** 課題とプルリクエストの一覧の呼び出しに入っているので、呼び出しは増えない。
+  本文は、Backlog が `description`、GitHub が `body`、GitLab が `description`。GitLab のマージリクエストは、`source_branch` も読む。
+- **コメント:** 課題ごとに呼ばず、取得元の単位でまとめて取る。課題の数が増えても、呼び出しの数が増えにくいため。
+
+| サービス | まとめて取る呼び方 | 続きの位置(`commentsSince`) |
+| --- | --- | --- |
+| Backlog | `GET /projects/{projectKey}/activities?activityTypeId[]=3&count=100&order=asc&minId={n}`。`activityTypeId` の 3 は「課題にコメント」。課題キーは `project.projectKey` と `content.key_id` から `{projectKey}-{key_id}` で作り、文は `content.comment.content` | 最後に読んだ活動の ID |
+| GitHub(リポジトリ) | `GET /repos/{owner}/{repo}/issues/comments?sort=updated&direction=asc&per_page=100&since={続きの位置}`。課題とプルリクエストのコメントが一緒に返る([REST API の Issue comments](https://docs.github.com/en/rest/issues/comments))。どのタスクのコメントかは、各コメントの `issue_url` の番号で決める | 最後に読んだコメントの `updated_at` |
+| GitHub(Projects の URL) | 取らない。題名と本文だけで見つける | なし |
+| GitLab | GraphQL(`POST https://<ホスト>/api/graphql`)で、`project(fullPath:)` の課題とマージリクエストを、更新の古い順に100件ずつ取り、それぞれの `notes` を一緒に取る。システムが作ったメモ(`system` が true)は読まない | 最後に読んだ課題かマージリクエストの `updatedAt` |
+
+- コメントのページは、課題のページとは別に数え、取得元ごとに1回の取得で20ページまで。
+  上限に届いたら、そこまでを使い、読んだところまでを続きの位置に残す。次の更新が、そこから続ける。
+  課題と違い、更新を押すだけで続きが読める。
+- 429 や通信の失敗では、その取得元のコメントの取得だけをやめる。課題の取得は成功のまま残し、続きの位置は進めない。
+- 呼び先は、課題の取得と同じホストだけ。トークンも同じものを使う。
