@@ -30,7 +30,9 @@
 
 **Primary Dependencies**: 追加なし。実行時の依存は0のまま
 
-**Storage**: 控え(`cache.json`)を版 3 にする。`Task` に `refs`、`commentRefs`、`SourceCache` に `commentsSince` を足す
+**Storage**: 控え(`cache.json`)を版 4 にする
+(`docs/データ構造.md`: 版 3 が参照、版 4 が `review`)。`Task` に `refs`、`commentRefs`、`review`(常に `null`)、
+`SourceCache` に `commentsSince` を足す
 
 **Testing**: Vitest(ユニット、jsdom の描画)、MSW(コメントの API)、fast-check(参照、つながり、コメントの続き)、
 ExTester(E2E)。StrykerJS の範囲に `src/core/refs.ts`、`src/core/links.ts`、`src/core/branches.ts` を入れる
@@ -105,7 +107,7 @@ specs/004-pr-branches/
 ```text
 src/
 ├── core/
-│   ├── types.ts             # Task に refs、commentRefs。SourceCache に commentsSince。CacheFile の version を 3 に
+│   ├── types.ts             # Task に refs、commentRefs。SourceCache に commentsSince。CacheFile の version を 4 に。review は null
 │   ├── refs.ts              # 新規: extractRefs(text, own)。参照の取り出し(FR-001、FR-002)
 │   ├── links.ts             # 新規: buildLinks(tasks)。つながりと強さ(FR-010、FR-011)
 │   ├── branches.ts          # 新規: 枝の行と「ほかの PR と MR」の件数を、絞り込みと一緒に決める(FR-012〜FR-015)
@@ -118,11 +120,13 @@ src/
 │   ├── gitlab.ts            # refs の取り出し(ブランチ名も)。コメントの取得(GraphQL)
 │   ├── comments.ts          # 新規: コメントの取得の入口と共通の型(取得元の種類で振り分ける)
 │   └── types.ts             # CommentResult
-├── storage/cache.ts         # 版 3。refs、commentRefs、commentsSince の検査
+├── storage/cache.ts         # 版 4。refs、commentRefs、commentsSince の検査。review は null か欠けなら null
 ├── extension/
 │   ├── refresh.ts           # 課題のあとにコメントを読む。失敗しても課題は残す
 │   └── refetch.ts           # 1回目は空に戻して読み直し(失敗なら前のまま)。2回目以降は続きから
-└── webview/render.ts        # 枝の行、「コメントで言及」、案内の1行、コメントの状態の1行
+└── webview/
+    ├── icons.ts             # 新規: サービスと種類のアイコンの部品(枝の行に使う。課題の行とリストへの適用は 005)。画像は media/icons/ に同梱する
+    └── render.ts            # 枝の行、「コメントで言及」、案内の1行、コメントの状態の1行
 
 test/
 ├── unit/                    # refs、links、branches、コメントの各アダプター、cache、refresh、refetch、render

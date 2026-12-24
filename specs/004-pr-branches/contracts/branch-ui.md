@@ -17,7 +17,7 @@
 | 枝の行 | `gantt-branch` | 課題の行のすぐ下。つながった完了していない(`closed` が false)PR と MR で、課題とその PR のサービスが見えている | 字下げ。左にサービスと種類のアイコン(読み上げの名前付き)と題名。札は 005 が題名の右に足す(ここでは出さない)。右は棒なし。`id` の昇順 |
 | 言及の文字 | `branch-comment-note` | 強さが `comment` の枝 | 「コメントで言及」。`textContent` で入れる |
 | 件数の案内 | `branch-unlinked-note` | 枝にならない PR と MR が1件以上(FR-015) | 「ほかの PR と MR は一覧に出ています(n件)」。ガントの上 |
-| コメントの案内 | `comment-status-note` | `comments` が `partial` か `failed` の取得元ごとに1行。エラーの欄とは別 | 「コメントを途中まで読みました。もう一度更新を押すと続きから読みます」(`partial`)。`failed` は、取りきれていないことと、もう一度更新を押すと続きから読むこと |
+| コメントの案内 | `comment-status-note` | `comments` が `partial` か `failed` の取得元ごとに1行。エラーの欄とは別 | `partial` も `failed` も同じ文: 「{取得元の名前}: コメントを取りきれていません。もう一度更新を押すと、続きから読みます」(docs/画面構成.md) |
 
 ## 守ること
 

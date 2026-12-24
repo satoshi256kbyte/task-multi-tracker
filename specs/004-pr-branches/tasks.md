@@ -9,7 +9,7 @@
 
 **対象のシナリオ**: `switch-task-view/see-pull-requests-under-their-tasks`(US1-1〜6、US2-1、US2-2)、
 `refresh-project-tasks/read-comments-in-batches`(US2-1、US2-3〜6)、`refetch-all-tasks/refetch-in-several-rounds`(US2-5)、
-`switch-task-view/hide-a-service`(US1-6)、`switch-task-view/list-pull-requests-only`(US1-4、5)
+`switch-task-view/see-pull-request-states-at-a-glance`(アイコンと `branch-badges` の置き場所だけ。T020)、`switch-task-view/hide-a-service`(US1-6)、`switch-task-view/list-pull-requests-only`(US1-4、5)
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -27,7 +27,7 @@
 
 ## Phase 2: Foundational(すべてのストーリーの前提)
 
-**Purpose**: 参照の取り出し、型、控えの版 3。US1 も US2 もこの上に作る(FR-001、FR-002、FR-009)
+**Purpose**: 参照の取り出し、型、控えの版 4。US1 も US2 もこの上に作る(FR-001、FR-002、FR-009)
 
 - [ ] T002 [P] `test/unit/refs.test.ts` に例のテストを書き、失敗を確かめる: タスクのページの URL、同じ取得元の `#n` と `!n`、
       Backlog の課題キーの3つの書き方だけが参照になる。自分自身、重複、`&#39;` と URL の `#` 以降は除く。
@@ -35,18 +35,19 @@
 - [ ] T003 [P] `test/property/refs.property.test.ts` に、どんな文字列でも結果が `id` の形か `backlog-key:` の形だけで、
       50件以内、重複なし、自分を含まない性質と、10,000文字を超えても先頭の10,000文字だけで決まる性質を書く(FR-001、FR-002)
 - [ ] T004 `src/core/types.ts` に、`Task.refs`、`Task.commentRefs`(どちらも文字列の配列、50件まで)、`SourceCache.commentsSince`
-      (文字列か `null`)を足し、`CacheFile.version` を 3 にする。`TaskView` には `refs` と `commentRefs` を入れない
+      (文字列か `null`)を足し、`Task.review`(この機能では `null` だけ)を足し、
+      `CacheFile.version` を 4 にする(`docs/データ構造.md`。版 3 は参照、版 4 は `review`)。`TaskView` には `refs` と `commentRefs` を入れない
 - [ ] T005 `src/core/refs.ts` に `extractRefs(text, own)` を作る。先頭10,000文字を切り出し、入れ子のない3つの正規表現を順に当て、
       `new URL` でホストとパスを小文字にそろえて `id` の形に直す(research R-02)。T002、T003 が通る
-- [ ] T006 [P] `test/unit/cache.test.ts` に、版が 3 でない控え、`refs` と `commentRefs` の要素が参照の形でない控え、
-      `commentsSince` が文字列でも `null` でもない控えは使わず空から始めるテストと、版 3 の控えを書き出して読み戻せるテストを足し、
+- [ ] T006 [P] `test/unit/cache.test.ts` に、版が 4 でない控え(版 3 以前を含む)、`refs` と `commentRefs` の要素が参照の形でない控え、
+      `commentsSince` が文字列でも `null` でもない控えは使わず空から始めるテストと、版 4 の控えを書き出して読み戻せるテストを足し、
       失敗を確かめる(FR-009)
-- [ ] T007 `src/storage/cache.ts` を版 3 にし、`refs`、`commentRefs`、`commentsSince` を検査する。外れたら控え全体を使わない。
+- [ ] T007 `src/storage/cache.ts` を版 4 にし、`review` は `null` か欠けなら `null` として、`refs`、`commentRefs`、`commentsSince` を検査する。外れたら控え全体を使わない。
       `src/extension/refetch.ts` と `src/extension/refresh.ts` が型の変更で壊れる分は、値を空で渡す最小の直しにとどめる(T006 が通る)
 - [ ] T008 [P] `test/unit/merge.test.ts` と `test/property/merge-diff.property.test.ts` に、統合で `commentRefs` が `old` の値を
-      引き継ぐテストと、新しい参照を後ろに足し重複を先に出た方に残して先頭の50件で切る統合のテスト(FR-003、FR-009)を足し、
+      引き継ぐテストと、`review` が `old` の値を引き継ぐテストと、新しい参照を後ろに足し重複を先に出た方に残して先頭の50件で切る統合のテスト(FR-003、FR-009)を足し、
       失敗を確かめる
-- [ ] T009 `src/core/merge.ts` に、`commentRefs` の引き継ぎと、コメントの参照を足す関数(先に出た順、重複なし、50件)を足す(T008 が通る)
+- [ ] T009 `src/core/merge.ts` に、`commentRefs` と `review` の引き継ぎと、コメントの参照を足す関数(先に出た順、重複なし、50件)を足す(T008 が通る)
 - [ ] T010 [P] 4つのアダプターのテスト(`test/unit/adapters/backlog.test.ts`、`github.test.ts`、`gitlab.test.ts`、
       `github-projects.test.ts`)に、取得したタスクの `refs` が題名と本文(GitLab のマージリクエストはブランチ名も)から
       作られているテストを足し、失敗を確かめる(FR-001)
@@ -75,8 +76,10 @@
       PR のサービスの印を外すと枝が隠れる、「ほかの PR と MR」の件数 n は見えているサービスのうち枝にならないものだけを数え、
       課題が0件の案件でも出る(FR-013、FR-014、FR-015)
 - [ ] T015 [P] [US1] `test/unit/messages.test.ts` と `test/unit/webview-render.test.ts` に、`state` が `links` を持ち `refs` を持たないテストと、
-      jsdom の描画テストを足す: 枝の行 `gantt-branch` が課題の行のすぐ下に出て、左に種類のアイコン(`git-pull-request`、
-      `title` と `aria-label` にサービスと種類の名前)と題名、右に棒の要素がない。イナズマ線の点を持たない。
+      jsdom の描画テストを足す: 枝の行 `gantt-branch` が課題の行のすぐ下に出て、左にサービスのアイコンと種類のアイコン(`git-pull-request`、
+      それぞれ `title` と `aria-label` にサービスと種類の名前)と題名、右に棒の要素がない。題名の右に札の置き場所 `branch-badges` が
+      あり、中は空で、ほかには何も入っていない。イナズマ線の点を持たない。
+      005 の絞り込みと並べ替え(`switch-task-view/filter-and-sort-by-pull-request-states`)をしても、枝の行は影響を受けない。
       `branch-unlinked-note` が「ほかの PR と MR は一覧に出ています(n件)」で出る。題名や取得元の名前は `textContent` で入り、
       HTML として解釈されない(FR-012、FR-016、SC-001)
 - [ ] T016 [US1] `test/e2e/switch-task-view/see-pull-requests-under-their-tasks.test.ts` に、US1-1〜US1-6 の E2E を書く。
@@ -94,10 +97,13 @@
       `refs` は送らない。API は呼ばない(FR-017)
 - [ ] T019 [US1] `src/core/branches.ts` に、絞り込みと一緒に枝の行と n を決める関数を作る(T014 が通る)
 - [ ] T020 [US1] `src/webview/render.ts` に、枝の行 `gantt-branch` と `branch-unlinked-note` を足す。ガントの行の数え方に枝の行を入れ、
-      イナズマ線の縦の位置が枝の行も数えるようにする(003)。サービスと種類のアイコンは、005 が `webview/` に同梱するものを使う。
-      005 が先にマージされていなければ、アイコン(`git-pull-request` と、サービスの公式ロゴ)の部品を `src/webview/` に作り、
-      `docs/画面構成.md` と `docs/セキュリティ.md` の決まりに従って同梱する。札は出さない(T015、T016 が通る)
-- [ ] T021 [US1] `webview/index.html` に、枝の行の字下げ、`branch-unlinked-note` の見た目を足す。外から読み込まない
+      イナズマ線の縦の位置が枝の行も数えるようにする(003)。サービスと種類のアイコンの部品は、004 が作る(005 は実装前で、src に何もない。005 は、この部品を使う)。
+      アイコン(`git-pull-request`、`issues`、サービスの公式ロゴ)を `src/webview/` に作り、
+      `docs/画面構成.md` と `docs/セキュリティ.md` の決まりに従って同梱する。題名の右に空の `branch-badges` を置く(`see-pull-request-states-at-a-glance`)。
+      アイコンは枝の行だけに付け、課題の行とリストの行への適用は 005 の範囲(FR-012)。札は出さない(T015、T016 が通る)
+- [ ] T021 [US1] `webview/index.html` に、枝の行の字下げ、`branch-unlinked-note` の見た目を足す。外から読み込まない。
+      アイコンの画像は `media/icons/` に同梱し、CSP の `img-src` は `webview.cspSource` だけにする(docs/セキュリティ.md)。
+      Backlog のロゴは PNG、GitHub のロゴは明るいテーマと暗いテーマで別版を使い、形も色も変えない(docs/画面構成.md)
 
 **Checkpoint**: US1 だけで動く。コメントなし、題名と本文だけでつながる
 
@@ -125,7 +131,7 @@
       失敗したときは前のまま、2回目以降は続きから足す、最終回で課題を外しても残ったタスクの `commentRefs` は消さない、
       途中で止まっても `commentRefs` が空のまま画面に出ないテストを足す(FR-005)
 - [ ] T026 [P] [US2] `test/unit/webview-render.test.ts` に、強さが `comment` の枝に `branch-comment-note`(「コメントで言及」)が出て、
-      `body` には出ないテストと、`partial` と `failed` の取得元ごとに `comment-status-note` が1行、エラーの欄とは別に出るテストを足す(FR-006、FR-007、FR-012)
+      `body` には出ないテストと、`partial` と `failed` の取得元ごとに `comment-status-note` が1行、取得元の名前を頭に付けた docs と同じ文で、エラーの欄とは別に出るテストを足す(FR-006、FR-007、FR-012)
 - [ ] T027 [US2] `test/e2e/refresh-project-tasks/read-comments-in-batches.test.ts` と
       `test/e2e/refetch-all-tasks/refetch-in-several-rounds.test.ts`(既存。US2-5 の確認を足す)に、US2-1〜US2-6 の E2E を書く。
       偽の API のコメントの呼び出しが取得元ごとにまとめた回数だけであること、コメントにだけ参照がある枝に「コメントで言及」が出ること、
@@ -137,8 +143,8 @@
 - [ ] T028 [US2] `src/adapters/types.ts` に `CommentResult` を足し、
       `src/adapters/comments.ts` に `fetchComments(source, token, since)` の入口を作る。
       取得元の種類で振り分け、GitHub の Projects は呼ばない。文は返さず、`extractRefs` を呼んで文を捨てる(R-04)
-- [ ] T029 [P] [US2] `src/adapters/backlog.ts` に、課題へのコメントの活動の取得を足す。続きの位置は `minId` に最後の ID + 1。
-      `minId` が含むかどうかは公式の記述を調べて決め、結果を `specs/004-pr-branches/research.md` の表に書く(R-03)
+- [ ] T029 [P] [US2] `src/adapters/backlog.ts` に、課題へのコメントの活動の取得を足す。続きの位置は docs/外部API.md の「最後に読んだ活動の ID」。
+      `minId` が含むかどうかは公式の記述を調べて決め、結果は research.md の表(R-03)だけに書く。docs に戻す内容があれば人に聞く
 - [ ] T030 [P] [US2] `src/adapters/github.ts` に、リポジトリの課題と PR のコメントの取得を足す(`since`)。`PAGE_LIMIT` を課題のページと別に数える
 - [ ] T031 [P] [US2] `src/adapters/gitlab.ts` に、課題と MR の2系列の GraphQL の問い合わせを足す(`UPDATED_ASC`、`system` のメモを除く、
       ページの上限は2系列で合わせて数え課題を先に読む)。上限で止まったときの続きの位置は、止まった側の最後の `updatedAt`
@@ -149,8 +155,8 @@
 - [ ] T033 [US2] `src/extension/refetch.ts` で、1回目は成功したときだけ空に戻して最初から読み、失敗なら前のまま。2回目以降は続きから足す。
       コメントが指す課題がまだ控えにないときは、その参照を足さない(R-06)(T025 が通る)
 - [ ] T034 [US2] `src/core/messages.ts` に `sources[].comments` を足し、`src/webview/render.ts` に `branch-comment-note` と
-      `comment-status-note` を足す。取得元ごとに1行、`partial` は「コメントを途中まで読みました。もう一度更新を押すと続きから読みます」の要点、
-      `failed` は取りきれていないことと、もう一度更新を押すと続きから読むこと。`textContent` で入れる(T026、T027 が通る)
+      `comment-status-note` を足す。取得元ごとに1行、`partial` も `failed` も、同じ文「{取得元の名前}: コメントを取りきれていません。
+      もう一度更新を押すと、続きから読みます」。`textContent` で入れる(T026、T027 が通る)
 
 **Checkpoint**: US1 と US2 がどちらも動く
 
@@ -193,13 +199,15 @@
 
 ### MVP First
 
-1. Phase 1〜2: 参照の取り出し、型、控えの版 3
+1. Phase 1〜2: 参照の取り出し、型、控えの版 4
 2. Phase 3(US1): つながりと枝の描画、E2E。ここで止めて確かめる
 3. Phase 4(US2): コメントの取得と続き、案内を足す
 4. Phase 5: 変異テスト、品質ゲート、`pdd-verify`
 
 ### 注意
 
-- 版は 004 が 3、005 の `review` が 4(`docs/データ構造.md`)。005 が先に実装されたら、版 4 を土台に `refs` などを足す版へ数字を合わせて人に聞く
+- 版は 4 に決める(`docs/データ構造.md`。版 3 が参照、版 4 が `review`)。004 は参照と `review` の枠(常に `null`)を版 4 で入れ、
+  005 は版を上げずに `review` の値と検査を足す。旧い版の控えを捨てたときの案内は出さない(spec のエッジケース)
+- アイコンの部品は 004 が作り、005 が使う。実装の順は 004 の次に 005
 - 状態の札(下書き、承認、CI、競合)は 005 の範囲。この機能では出さない
 - コミットは人の指示があったときだけ

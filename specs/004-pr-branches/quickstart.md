@@ -17,6 +17,7 @@ pnpm run test:e2e
 | --- | --- | --- | --- |
 | `switch-task-view/see-pull-requests-under-their-tasks` | US1-1、US1-2、US1-4 | FR-010〜FR-013 | 本文に課題の URL を書いた PR が課題のすぐ下に出る。完了、つながらないものは出ず、一覧には出る。期限が近い課題の枝が上 |
 | 同上 | US1-3、US1-5、US1-6 | FR-013〜FR-015 | 2つの課題の下に同じ MR が出る。「ほかの PR と MR は一覧に出ています(n件)」が出る。サービスの印を外すと枝も隠れる |
+| `switch-task-view/see-pull-request-states-at-a-glance`(アイコンと `branch-badges` の置き場所だけ) | US1-1 | FR-012、SC-001 | 枝の行の左にサービスと種類のアイコン、題名の右に空の `branch-badges`。課題の行とリストへの適用は 005 |
 | 同上 | US2-1、US2-2 | FR-011、FR-012 | コメントにだけある参照の枝に「コメントで言及」が出る。本文にもあれば出ない |
 | `refresh-project-tasks/read-comments-in-batches` | US2-1、US2-6 | FR-003、FR-004、FR-008 | 偽の API へのコメントの呼び出しが、取得元ごとにまとめた回数だけ。控えにコメントの文がない |
 | 同上 | US2-3、US2-4 | FR-006、FR-007 | 上限に届くと案内の1行が出て、もう一度押すと続きから読む。失敗しても課題は新しくなり、案内の1行が出る |

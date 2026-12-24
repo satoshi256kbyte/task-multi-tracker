@@ -9,7 +9,8 @@
 | `Task` | `refs` | 題名、本文(GitLab のマージリクエストはブランチ名も)にある参照。50件まで |
 | `Task` | `commentRefs` | コメントにある参照。50件まで |
 | `SourceCache` | `commentsSince` | コメントを読んだところまで。まだなら `null` |
-| `CacheFile` | `version` | 3 |
+| `CacheFile` | `version` | 4(版 3 は参照、版 4 は `review`。旧い版は捨てる) |
+| `Task` | `review` | この機能では常に `null`。値は 005 が入れる。統合では前の値を引き継ぐ |
 
 ### 画面へ送るもの(保存しない)
 
@@ -31,7 +32,7 @@
 | 何回に分けて読んでも、1回で読んだときと `commentRefs` が同じ | FR-003、FR-005、SC-004 |
 | 全部取り直しの1回目は、成功したときだけ `commentsSince` を `null`、`commentRefs` を空に戻して読み直す | FR-005 |
 | 控えを読むとき、`refs`、`commentRefs` の要素が参照の形でない、`commentsSince` が文字列でも `null` でもない控えは使わない | FR-009 |
-| 版が 3 でない控えは使わない | FR-009 |
+| 版が 4 でない控えは使わない | FR-009 |
 | 課題どうし、プルリクエストどうしの参照ではつながない | FR-010 |
 | `backlog-key:` は、`id` が `/{課題キー}` で終わる Backlog の課題が1つだけのときだけ当てる | FR-010 |
 | 強さは、`refs` にあれば `body`、`commentRefs` にしかなければ `comment` | FR-011 |
