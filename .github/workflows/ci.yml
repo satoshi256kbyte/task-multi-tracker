@@ -13,27 +13,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # docs/品質.md の品質ゲート 1〜11。どれも終了コードで合否を決める。
-  quality:
+  # docs/品質.md の品質ゲート。互いに待たないので、並列に動かす。どれも終了コードで合否を決める。
+  static:
+    name: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: フォーマット
+        run: pnpm run format:check
+      - name: リント
+        run: pnpm run lint
+      - name: 読み取り専用の検査
+        run: pnpm run check:read-only
+      - name: 型検査
+        run: pnpm run typecheck
+      - name: Markdown
+        run: pnpm run lint:md
+      - name: 製品モデル
+        run: pnpm exec pdd-kit lint
+
+  unit:
+    name: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: ユニットとプロパティとカバレッジ
+        run: pnpm run test:coverage
+
+  mutation:
+    name: mutation
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .tool-versions
-      - name: Corepack を有効にする
-        run: corepack enable
-      - name: 依存を入れる
-        run: pnpm install --frozen-lockfile
-      - name: 1 フォーマット
-        run: pnpm run format:check
-      - name: 2 リント
-        run: pnpm run lint
-      - name: 3 型検査
-        run: pnpm run typecheck
-      - name: 4 ユニットとプロパティとカバレッジ
-        run: pnpm run test:coverage
+      - uses: ./.github/actions/setup
       - name: ミューテーションの前回の結果を戻す
         uses: actions/cache@v6
         with:
@@ -42,34 +59,26 @@ jobs:
           restore-keys: |
             stryker-${{ github.ref_name }}-
             stryker-main-
-      - name: 5 ミューテーション
+      - name: ミューテーション
         run: pnpm run test:mutation --incremental
-      - name: 6 ビルドと .vsix
-        run: pnpm run package
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
       # ここで作る .vsix は、E2E に使うだけで、残さない。配る .vsix は release.yml が作る
-      - name: 7 E2E
+      - name: ビルドと .vsix
+        run: pnpm run package
+      - name: VS Code と ChromeDriver のキャッシュ
+        uses: actions/cache@v6
+        with:
+          path: test-resources
+          key: e2e-vscode-${{ runner.os }}-${{ hashFiles('test/e2e/run.mjs', 'pnpm-lock.yaml') }}
+      - name: E2E
         run: xvfb-run --auto-servernum pnpm run test:e2e
-      - name: 8 Markdown
-        run: pnpm run lint:md
-      - name: 9 製品モデル
-        run: pnpm exec pdd-kit lint
-      - name: 10 秘密情報
-        env:
-          GITLEAKS_VERSION: 8.30.1
-        run: |
-          curl -sSfL -o "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -sSfL -o gitleaks_checksums.txt "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
-          grep "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks_checksums.txt | sha256sum --check -
-          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
-          ./gitleaks git --redact --no-banner .
-      - name: 11 ワークフロー
-        env:
-          ACTIONLINT_VERSION: 1.7.12
-        run: |
-          bash <(curl -sSfL "https://raw.githubusercontent.com/rhysd/actionlint/v${ACTIONLINT_VERSION}/scripts/download-actionlint.bash") "${ACTIONLINT_VERSION}"
-          ./actionlint -color
-      - name: 12 読み取り専用の検査
-        run: pnpm run check:read-only
       - name: 失敗した E2E の記録を残す
         if: failure()
         uses: actions/upload-artifact@v7
@@ -77,6 +86,51 @@ jobs:
           name: e2e-screenshots
           path: test-resources/screenshots
           if-no-files-found: ignore
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v7
+      - name: gitleaks のキャッシュ
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: gitleaks
+          key: gitleaks-${{ env.GITLEAKS_VERSION }}-${{ runner.os }}
+      - name: gitleaks を入れる(キャッシュがないときだけ)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfL -o "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o gitleaks_checksums.txt "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks_checksums.txt | sha256sum --check -
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          rm "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks_checksums.txt
+      - name: 秘密情報
+        run: ./gitleaks git --redact --no-banner .
+
+  workflows:
+    name: workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint のキャッシュ
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: actionlint
+          key: actionlint-${{ env.ACTIONLINT_VERSION }}-${{ runner.os }}
+      - name: actionlint を入れる(キャッシュがないときだけ)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash <(curl -sSfL "https://raw.githubusercontent.com/rhysd/actionlint/v${ACTIONLINT_VERSION}/scripts/download-actionlint.bash") "${ACTIONLINT_VERSION}"
+      - name: ワークフロー
+        run: ./actionlint -color
 
   # 12 SCA
   sca:

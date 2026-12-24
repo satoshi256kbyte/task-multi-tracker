@@ -1,0 +1,17 @@
+name: setup
+description: Node と pnpm を用意し、依存を入れる。pnpm のストアはキャッシュする
+
+runs:
+  using: composite
+  steps:
+    # setup-node の pnpm キャッシュは、pnpm が使える状態で動くので、先に Corepack を有効にする
+    - name: Corepack を有効にする
+      shell: bash
+      run: corepack enable
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .tool-versions
+        cache: pnpm
+    - name: 依存を入れる
+      shell: bash
+      run: pnpm install --frozen-lockfile
