@@ -97,7 +97,7 @@ describe("Backlog の呼び方(docs/外部API.md)", () => {
     expect(issueCalls).toHaveLength(20);
     expect(result.tasks).toHaveLength(2000);
     expect(result.complete).toBe(false);
-    expect(result.next).toBe("2000");
+    expect(result.next).toBe("21");
   });
 
   it("形の違う課題は捨てる", async () => {
@@ -167,16 +167,25 @@ describe("Backlog の全部取り直し(docs/外部API.md「全部取り直す�
     expect(q?.get("offset")).toBe("0");
   });
 
-  it("20ページで止まったら、最後に取ったページを続きの位置にし、そこから続けられる", async () => {
+  it("20ページで止まったら、最後に取ったページの番号を続きの位置にし、そこから続けられる", async () => {
     const first = useApi((offset) => Array.from({ length: 100 }, (_, i) => issue(offset + i)));
     const result = await fetchBacklog(source, KEY, { since: null, refetch: { resume: null } });
     expect(first.issueCalls).toHaveLength(20);
     expect(result.complete).toBe(false);
-    expect(result.next).toBe("1900");
+    // 続きはページの番号で覚える(docs/データ構造.md)。20ページ目は offset 1900
+    expect(result.next).toBe("20");
 
     server.resetHandlers();
     const second = useApi((offset) => (offset >= 2000 ? [issue(offset)] : [issue(1), issue(2)]));
-    await fetchBacklog(source, KEY, { since: null, refetch: { resume: "1900" } });
+    await fetchBacklog(source, KEY, { since: null, refetch: { resume: "20" } });
     expect(second.issueCalls[0]?.searchParams.get("offset")).toBe("1900");
+  });
+
+  it("3回以上に分けても、続きの位置は20を超えて進む", async () => {
+    useApi((offset) => Array.from({ length: 100 }, (_, i) => issue(offset + i)));
+    const second = await fetchBacklog(source, KEY, { since: null, refetch: { resume: "20" } });
+    // 2回目は20ページ目から39ページ目までを取り、39ページ目を続きにする
+    expect(second.complete).toBe(false);
+    expect(second.next).toBe("39");
   });
 });

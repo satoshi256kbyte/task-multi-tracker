@@ -123,7 +123,6 @@ describe("loadCache(FR-021)", () => {
     ["stream が2つの語以外", { stream: "pulls", next: "2" }],
     ["stream がない", { next: "2" }],
     ["REST のページ番号が 0", { stream: "issues", next: "0" }],
-    ["REST のページ番号が 21", { stream: "merge_requests", next: "21" }],
     ["REST のページ番号が整数でない", { stream: "issues", next: "1.5" }],
     ["REST のページ番号が負", { stream: "issues", next: "-1" }],
   ])("続きが外れた控え(%s)は、使わず空から始める", async (_name, bad) => {
@@ -136,7 +135,8 @@ describe("loadCache(FR-021)", () => {
     expect(await loadCache(file)).toEqual(emptyCache());
   });
 
-  it.each(["1", "20"])("続きのページ番号 %s は読める", async (next) => {
+  // 1回に取るのは20ページまでだが、続きの位置は回を重ねると20を超える(docs/データ構造.md)
+  it.each(["1", "20", "21", "39"])("続きのページ番号 %s は読める", async (next) => {
     await mkdir(path.dirname(file), { recursive: true });
     const refetch = { startedAt: "t", stream: "merge_requests", next, seenIds: [] };
     await writeFile(
@@ -146,11 +146,11 @@ describe("loadCache(FR-021)", () => {
     expect((await loadCache(file)).sources["s"]?.refetch).toEqual(refetch);
   });
 
-  it("GitHub Projects の続きは endCursor(空でない文字列)、Backlog は offset を読める", async () => {
+  it("GitHub Projects の続きは endCursor(空でない文字列)、Backlog はページの番号を読める", async () => {
     await mkdir(path.dirname(file), { recursive: true });
     const projects = "github:github.com/orgs/o/projects/3";
     const cursor = { startedAt: "t", stream: "issues", next: "Y3Vyc29y", seenIds: [] };
-    const offset = { startedAt: "t", stream: "issues", next: "1900", seenIds: [] };
+    const offset = { startedAt: "t", stream: "issues", next: "20", seenIds: [] };
     const sources = {
       [projects]: { ...entry(), complete: false, refetch: cursor },
       "backlog:h.example/PROJ": { ...entry(), complete: false, refetch: offset },

@@ -29,8 +29,11 @@ function isStringArray(value: unknown): value is string[] {
 const isTaskKind = (value: unknown): value is TaskKind =>
   value === "issue" || value === "pull_request" || value === "merge_request";
 
-/** REST のページの番号。1 から 20 の整数を表す文字列だけ(FR-006) */
-const isPageNumber = (value: string): boolean => /^(?:[1-9]|1\d|20)$/.test(value);
+/**
+ * REST のページの番号。1 以上の整数を表す文字列だけ(FR-006)。
+ * 1回に取るのは20ページまでだが、続きの位置は回を重ねると20を超えるので、上限は置かない(docs/データ構造.md)
+ */
+const isPageNumber = (value: string): boolean => /^[1-9]\d*$/.test(value);
 
 /** GitHub Projects の取得元(GraphQL)。続きは endCursor で、空でない文字列 */
 const PROJECTS_KEY = /^github:.+\/(?:orgs|users)\/[^/]+\/projects\/\d+$/;
@@ -40,8 +43,6 @@ class CacheShapeError extends Error {}
 
 function isValidNext(sourceKey: string, next: string): boolean {
   if (PROJECTS_KEY.test(sourceKey)) return next !== "";
-  // Backlog は、いまのところ offset(0 以上の整数)を続きに持つ
-  if (sourceKey.startsWith("backlog:")) return /^\d+$/.test(next);
   return isPageNumber(next);
 }
 
