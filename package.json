@@ -54,6 +54,11 @@
         "command": "taskMultiTracker.refetchAll",
         "title": "全部取り直す",
         "category": "Task Multi Tracker"
+      },
+      {
+        "command": "taskMultiTracker.showAssignees",
+        "title": "担当者の名寄せを見る",
+        "category": "Task Multi Tracker"
       }
     ],
     "menus": {
@@ -163,6 +168,33 @@
               }
             },
             "additionalProperties": false
+          }
+        },
+        "taskMultiTracker.members": {
+          "type": "array",
+          "scope": "application",
+          "default": [],
+          "description": "担当者の名寄せの対応表。表記が違う同じ人を、1人にまとめる。",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "accounts"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "accounts": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }

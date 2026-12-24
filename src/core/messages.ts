@@ -7,8 +7,15 @@ export type ViewScope =
   | { kind: "service"; service: Service }
   | { kind: "source"; sourceKey: string };
 
-/** Webview へ送るタスク。url は含めない(FR-009) */
-export type TaskView = Omit<Task, "url"> & { sourceKey: string; sourceLabel: string };
+/** Webview へ送るタスク。url と元の担当の表記は含めない(FR-009、research R-05) */
+export type TaskView = Omit<Task, "url" | "assignee"> & {
+  sourceKey: string;
+  sourceLabel: string;
+  /** 名寄せ後の担当者名。担当なしは null */
+  assigneeName: string | null;
+  /** 自動でまとめた組だけ。元の表記とサービス */
+  assigneeTip: string | null;
+};
 
 export interface SourceStatus {
   sourceKey: string;

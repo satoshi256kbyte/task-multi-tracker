@@ -1,14 +1,16 @@
 // 起動の処理。設定と控えを読んで、案件の TreeView を出す(contracts/commands.md)。通信はしない。
 import path from "node:path";
 import * as vscode from "vscode";
-import { readSettings } from "../config/settings";
+import { readMembers, readSettings } from "../config/settings";
 import type { LoadedSettings } from "../config/settings";
+import type { Member } from "../core/assignee";
 import type { ViewScope } from "../core/messages";
 import { buildState } from "../core/view-state";
 import { emptyCache, loadCache } from "../storage/cache";
 import type { CacheFile } from "../core/types";
 import { REFRESH_COMMAND, registerRefetchAllCommand, registerRefreshCommand } from "./commands";
 import type { RefreshContext, SourceErrorEntry } from "./commands";
+import { registerShowAssigneesCommand } from "./assignees-command";
 import { openTask } from "./open-task";
 import { BoardPanels } from "./panel";
 import { RunLock } from "./refresh";
@@ -38,6 +40,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const cacheFile = path.join(context.globalStorageUri.fsPath, "cache.json");
   let cache: CacheFile = emptyCache();
   let settings: LoadedSettings = { projects: [], credentials: [], issues: [] };
+  let members: Member[] = [];
 
   const lock = new RunLock();
   const errors = new Map<string, SourceErrorEntry>();
@@ -50,7 +53,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const project = settings.projects.find((p) => p.name === projectName);
       return project === undefined
         ? null
-        : buildState(projectName, scope, project.sources, cache, lock.running, errors);
+        : buildState(projectName, scope, project.sources, cache, lock.running, errors, members);
     },
     onRefresh(projectName, scope) {
       void vscode.commands.executeCommand(REFRESH_COMMAND, projectName, scope);
@@ -65,12 +68,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
 
   function loadSettings(): void {
-    settings = readSettings(vscode.workspace.getConfiguration("taskMultiTracker"));
+    const config = vscode.workspace.getConfiguration("taskMultiTracker");
+    settings = readSettings(config);
+    const loadedMembers = readMembers(config);
+    members = loadedMembers.members;
     tree.setProjects(settings.projects);
     panels.closeMissing((name) => settings.projects.some((p) => p.name === name));
     panels.refreshAll();
     // 案件名とキーの名前だけで作った文。設定の値は入っていない(FR-014)
     for (const issue of settings.issues) void vscode.window.showWarningMessage(issue);
+    // 対応表の通知は場所だけ(FR-010)
+    for (const issue of loadedMembers.issues) {
+      void vscode.window.showWarningMessage(`members の ${issue} が使えません`);
+    }
   }
 
   cache = await loadCache(cacheFile);
@@ -97,6 +107,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     log,
     registerRefreshCommand(refreshContext),
     registerRefetchAllCommand(refreshContext),
+    registerShowAssigneesCommand(() => ({ cache, members })),
     vscode.window.registerTreeDataProvider("taskMultiTracker.projects", tree),
     vscode.commands.registerCommand(OPEN_COMMAND, async (projectName: unknown, scope: unknown) => {
       // 一覧にない案件と形の違う範囲は無視する
