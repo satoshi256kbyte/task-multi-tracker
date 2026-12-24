@@ -199,7 +199,7 @@ GitLab の項目([MergeRequest](https://docs.gitlab.com/api/graphql/reference/#m
 | Backlog | `GET /projects/{projectKey}/activities?activityTypeId[]=3&count=100&order=asc&minId={n}`。`activityTypeId` の 3 は「課題にコメント」。課題キーは `project.projectKey` と `content.key_id` から `{projectKey}-{key_id}` で作り、文は `content.comment.content` | 最後に読んだ活動の ID |
 | GitHub(リポジトリ) | `GET /repos/{owner}/{repo}/issues/comments?sort=updated&direction=asc&per_page=100&since={続きの位置}`。課題とプルリクエストのコメントが一緒に返る([REST API の Issue comments](https://docs.github.com/en/rest/issues/comments))。どのタスクのコメントかは、各コメントの `issue_url` の番号で決める | 最後に読んだコメントの `updated_at` |
 | GitHub(Projects の URL) | 取らない。題名と本文だけで見つける | なし |
-| GitLab | GraphQL(`POST https://<ホスト>/api/graphql`)で、`project(fullPath:)` の課題とマージリクエストを、更新の古い順に100件ずつ取り、それぞれの `notes` を一緒に取る。システムが作ったメモ(`system` が true)は読まない | 最後に読んだ課題かマージリクエストの `updatedAt` |
+| GitLab | GraphQL(`POST https://<ホスト>/api/graphql`)で、`project(fullPath:)` の課題とマージリクエストを、更新の古い順に20件ずつ取り、それぞれの `notes` を100件まで一緒に取る(1回の問い合わせの複雑さの上限を超えないため)。システムが作ったメモ(`system` が true)は読まない | 最後に読んだ課題かマージリクエストの `updatedAt`。課題とマージリクエストの2つで上限に届いたときは、止まった側の最後の `updatedAt`。両方で止まったときは、古い方 |
 
 - コメントのページは、課題のページとは別に数え、取得元ごとに1回の取得で20ページまで。
   上限に届いたら、そこまでを使い、読んだところまでを続きの位置に残す。次の更新が、そこから続ける。
