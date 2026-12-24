@@ -134,6 +134,46 @@ GitLab は、課題とマージリクエストを別の API で返す
 ページの上限(20ページ)は、課題とマージリクエストを合わせて数える。上限に届いたときの続きの位置には、
 どちらの途中かも覚える([データ構造.md](データ構造.md#控えcachejson))。
 
+## 開いているプルリクエストとマージリクエストの状態(承認、CI、競合)
+
+承認、CI、競合は、プルリクエストそのものの更新の時刻が変わらなくても変わる(CI が終わったときなど)。
+そのため差分では取らず、更新と全部取り直しのたびに、開いているものだけを読み直す。課題とプルリクエストを取り終えたあとに、
+取得元ごとに GraphQL でまとめて読む。プルリクエストごとには呼ばない。
+
+| サービス | 呼び方 |
+| --- | --- |
+| GitHub(リポジトリ) | `repository(owner:, name:)` の `pullRequests(states: OPEN, first: 100, after:)` |
+| GitHub(Projects の URL) | Projects の `items` の取得で、`PullRequest` に下の項目を足す。呼び出しは増えない |
+| GitLab | `project(fullPath:)` の `mergeRequests(state: opened, first: 100, after:)` |
+
+GitHub の項目([PullRequest](https://docs.github.com/en/graphql/reference/objects#pullrequest)):
+
+| 値 | 項目 | 決め方 |
+| --- | --- | --- |
+| `approval` | `latestOpinionatedReviews(first: 100)` の `state` | 1つでも `CHANGES_REQUESTED` があれば `changes_requested`。なければ、1つでも `APPROVED` があれば `approved`。どちらもなければ `none` |
+| `ci` | `commits(last: 1)` の `commit.statusCheckRollup.state` | `SUCCESS` は `success`。`FAILURE` と `ERROR` は `failure`。`PENDING` と `EXPECTED` は `running`。`statusCheckRollup` が `null` なら `null`(CI なし) |
+| `conflict` | `mergeable` | `CONFLICTING` は true、`MERGEABLE` は false、`UNKNOWN`(計算中)は `null` |
+
+`reviewDecision` は使わない。承認を必須にしていないリポジトリでは `null` になり、承認されても分からないため。
+
+GitLab の項目([MergeRequest](https://docs.gitlab.com/api/graphql/reference/#mergerequest)):
+
+| 値 | 項目 | 決め方 |
+| --- | --- | --- |
+| `approval` | `reviewers` の `mergeRequestInteraction.reviewState`、`approvedBy(first: 1)` | 1人でも `REQUESTED_CHANGES` なら `changes_requested`。なければ、`approvedBy` が1人以上なら `approved`。どちらもなければ `none` |
+| `ci` | `headPipeline.status` | `SUCCESS` は `success`。`FAILED` は `failure`。`CREATED`、`WAITING_FOR_RESOURCE`、`PREPARING`、`WAITING_FOR_CALLBACK`、`PENDING`、`RUNNING`、`SCHEDULED` は `running`。それ以外(`CANCELED`、`CANCELING`、`SKIPPED`、`MANUAL`)と、`headPipeline` が `null` は `null` |
+| `conflict` | `conflicts` | そのまま |
+
+`approved`(承認のルールを満たしたか)は使わない。承認のルールがないと、だれも承認していなくても true になるため。
+
+- ページは、課題のページとは別に数え、取得元ごとに1回の取得で20ページ(2,000件)まで。上限に届いたら、そこまでを使う。
+  読めなかったものは、前回の状態のまま残す。
+- 429 や通信の失敗では、その取得元の状態の取得だけをやめる。課題の取得は成功のまま残し、前回の状態を残す。
+- 呼び先は、課題の取得と同じホストだけ。トークンも同じものを使う。
+- トークンの権限(実装のときに確かめる): GitHub の fine-grained token で、`statusCheckRollup` を読むのに、
+  Pull requests の Read-only のほかに Commit statuses の Read-only が要るか。要るなら README の権限の表に足す。
+  GitLab は今の `read_api` で読める見込み。
+
 ## 全部取り直すときの並び
 
 全部取り直すときは、続きの位置がずれないよう、作った順の古い順に取る。
@@ -159,7 +199,7 @@ GitLab は、課題とマージリクエストを別の API で返す
 | Backlog | `GET /projects/{projectKey}/activities?activityTypeId[]=3&count=100&order=asc&minId={n}`。`activityTypeId` の 3 は「課題にコメント」。課題キーは `project.projectKey` と `content.key_id` から `{projectKey}-{key_id}` で作り、文は `content.comment.content` | 最後に読んだ活動の ID |
 | GitHub(リポジトリ) | `GET /repos/{owner}/{repo}/issues/comments?sort=updated&direction=asc&per_page=100&since={続きの位置}`。課題とプルリクエストのコメントが一緒に返る([REST API の Issue comments](https://docs.github.com/en/rest/issues/comments))。どのタスクのコメントかは、各コメントの `issue_url` の番号で決める | 最後に読んだコメントの `updated_at` |
 | GitHub(Projects の URL) | 取らない。題名と本文だけで見つける | なし |
-| GitLab | GraphQL(`POST https://<ホスト>/api/graphql`)で、`project(fullPath:)` の課題とマージリクエストを、更新の古い順に100件ずつ取り、それぞれの `notes` を一緒に取る。システムが作ったメモ(`system` が true)は読まない | 最後に読んだ課題かマージリクエストの `updatedAt` |
+| GitLab | GraphQL(`POST https://<ホスト>/api/graphql`)で、`project(fullPath:)` の課題とマージリクエストを、更新の古い順に20件ずつ取り、それぞれの `notes` を100件まで一緒に取る(1回の問い合わせの複雑さの上限を超えないため)。システムが作ったメモ(`system` が true)は読まない | 最後に読んだ課題かマージリクエストの `updatedAt`。課題とマージリクエストの2つで上限に届いたときは、止まった側の最後の `updatedAt`。両方で止まったときは、古い方 |
 
 - コメントのページは、課題のページとは別に数え、取得元ごとに1回の取得で20ページまで。
   上限に届いたら、そこまでを使い、読んだところまでを続きの位置に残す。次の更新が、そこから続ける。
