@@ -134,6 +134,46 @@ GitLab は、課題とマージリクエストを別の API で返す
 ページの上限(20ページ)は、課題とマージリクエストを合わせて数える。上限に届いたときの続きの位置には、
 どちらの途中かも覚える([データ構造.md](データ構造.md#控えcachejson))。
 
+## 開いているプルリクエストとマージリクエストの状態(承認、CI、競合)
+
+承認、CI、競合は、プルリクエストそのものの更新の時刻が変わらなくても変わる(CI が終わったときなど)。
+そのため差分では取らず、更新と全部取り直しのたびに、開いているものだけを読み直す。課題とプルリクエストを取り終えたあとに、
+取得元ごとに GraphQL でまとめて読む。プルリクエストごとには呼ばない。
+
+| サービス | 呼び方 |
+| --- | --- |
+| GitHub(リポジトリ) | `repository(owner:, name:)` の `pullRequests(states: OPEN, first: 100, after:)` |
+| GitHub(Projects の URL) | Projects の `items` の取得で、`PullRequest` に下の項目を足す。呼び出しは増えない |
+| GitLab | `project(fullPath:)` の `mergeRequests(state: opened, first: 100, after:)` |
+
+GitHub の項目([PullRequest](https://docs.github.com/en/graphql/reference/objects#pullrequest)):
+
+| 値 | 項目 | 決め方 |
+| --- | --- | --- |
+| `approval` | `latestOpinionatedReviews(first: 100)` の `state` | 1つでも `CHANGES_REQUESTED` があれば `changes_requested`。なければ、1つでも `APPROVED` があれば `approved`。どちらもなければ `none` |
+| `ci` | `commits(last: 1)` の `commit.statusCheckRollup.state` | `SUCCESS` は `success`。`FAILURE` と `ERROR` は `failure`。`PENDING` と `EXPECTED` は `running`。`statusCheckRollup` が `null` なら `null`(CI なし) |
+| `conflict` | `mergeable` | `CONFLICTING` は true、`MERGEABLE` は false、`UNKNOWN`(計算中)は `null` |
+
+`reviewDecision` は使わない。承認を必須にしていないリポジトリでは `null` になり、承認されても分からないため。
+
+GitLab の項目([MergeRequest](https://docs.gitlab.com/api/graphql/reference/#mergerequest)):
+
+| 値 | 項目 | 決め方 |
+| --- | --- | --- |
+| `approval` | `reviewers` の `mergeRequestInteraction.reviewState`、`approvedBy(first: 1)` | 1人でも `REQUESTED_CHANGES` なら `changes_requested`。なければ、`approvedBy` が1人以上なら `approved`。どちらもなければ `none` |
+| `ci` | `headPipeline.status` | `SUCCESS` は `success`。`FAILED` は `failure`。`CREATED`、`WAITING_FOR_RESOURCE`、`PREPARING`、`WAITING_FOR_CALLBACK`、`PENDING`、`RUNNING`、`SCHEDULED` は `running`。それ以外(`CANCELED`、`CANCELING`、`SKIPPED`、`MANUAL`)と、`headPipeline` が `null` は `null` |
+| `conflict` | `conflicts` | そのまま |
+
+`approved`(承認のルールを満たしたか)は使わない。承認のルールがないと、だれも承認していなくても true になるため。
+
+- ページは、課題のページとは別に数え、取得元ごとに1回の取得で20ページ(2,000件)まで。上限に届いたら、そこまでを使う。
+  読めなかったものは、前回の状態のまま残す。
+- 429 や通信の失敗では、その取得元の状態の取得だけをやめる。課題の取得は成功のまま残し、前回の状態を残す。
+- 呼び先は、課題の取得と同じホストだけ。トークンも同じものを使う。
+- トークンの権限(実装のときに確かめる): GitHub の fine-grained token で、`statusCheckRollup` を読むのに、
+  Pull requests の Read-only のほかに Commit statuses の Read-only が要るか。要るなら README の権限の表に足す。
+  GitLab は今の `read_api` で読める見込み。
+
 ## 全部取り直すときの並び
 
 全部取り直すときは、続きの位置がずれないよう、作った順の古い順に取る。
