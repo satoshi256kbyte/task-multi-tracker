@@ -70,8 +70,8 @@ Write "None" in a row when nothing changes.*
 
 | Target | Section | Change | Design PR | Status |
 | --- | --- | --- | --- | --- |
-| product-model/ | spec.md の行1(`stop-before-all-changes-arrive`) | 計画で新しい変更なし。spec.md の行のとおり | #46 | proposed |
-| docs/ | spec.md の行2〜5(全体構成.md、外部API.md) | 計画で新しい変更なし。計画は、その行の決まりのとおりに作る | #46 | proposed |
+| product-model/ | spec.md の行1(`stop-before-all-changes-arrive`) | 計画で新しい変更なし。spec.md の行のとおり | #46 | merged |
+| docs/ | spec.md の行2〜5(全体構成.md、外部API.md) | 計画で新しい変更なし。計画は、その行の決まりのとおりに作る | #46 | merged |
 | constitution | なし | None | - | - |
 
 ## Project Structure
