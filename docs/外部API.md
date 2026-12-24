@@ -66,7 +66,7 @@
 | `id` | `github:{ホスト}/{owner}/{repo}#{number}` | 同じ(課題とプルリクエストは同じ番号の並びを使う) |
 | `kind` | `issue` | `pull_request` |
 | `title` | `title` | `title` |
-| `status` | `state` | `pull_request.merged_at` があれば `merged`、`draft` が true なら `draft`、ほかは `state` |
+| `status` | `state` | `pull_request.merged_at` があれば `merged`、なければ `state`。`state` が `open` で `draft` が true のときだけ `draft`(閉じた下書きは `closed`) |
 | `closed` | `state` が `closed` | `state` が `closed`(マージ済みを含む) |
 | `assignee` | `assignee.login` | `assignee.login` |
 | `start` | Projects の開始日の項目。リポジトリの URL のときは空 | 空 |
@@ -83,7 +83,15 @@ GitHub の課題そのものには、開始日と期限がない。Projects の 
 
 - `organization(login:)` か `user(login:)` の `projectV2(number:)` から、`items` を100件ずつ取る。URL の `orgs` と `users` で使い分ける。
 - 課題(`Issue`)とプルリクエスト(`PullRequest`)を使う。下書き(`DraftIssue`)は除く。
-- プルリクエストは、`state`(`OPEN`、`CLOSED`、`MERGED`)と `isDraft` で状態を決め、日付の項目は使わない。
+- プルリクエストは、日付の項目を使わない。状態は、リポジトリの取得元と同じ値になるよう、次のとおり決める。
+
+| Projects の値 | `status` | `closed` |
+| --- | --- | --- |
+| `state` が `MERGED` | `merged` | true |
+| `state` が `CLOSED` | `closed` | true |
+| `state` が `OPEN` で `isDraft` が true | `draft` | false |
+| `state` が `OPEN` で `isDraft` が false | `open` | false |
+
 - 日付は `fieldValueByName(name:)` で、`startField` と `dueField` の名前で取る。
 - Projects には差分の取り方がないため、更新でも毎回全部を取る。ページの上限は共通の決まりに従う。
 - 同じ課題が、リポジトリの URL と Projects の URL の両方から来たら、1つにまとめる。日付は Projects の値を使う。
