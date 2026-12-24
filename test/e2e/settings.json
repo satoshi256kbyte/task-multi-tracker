@@ -65,6 +65,11 @@
       "sources": ["http://127.0.0.1:18082/group/n-lab"]
     }
   ],
+  "taskMultiTracker.members": [
+    { "name": "山田 太郎", "accounts": ["Taro Yamada", "tyamada01"] },
+    { "name": "鈴木 花子", "accounts": ["hanako-s"] },
+    { "name": "佐藤 次郎", "accounts": ["hanako-s"] }
+  ],
   "taskMultiTracker.credentials": [
     {
       "urlPrefix": "http://127.0.0.1:18080/",

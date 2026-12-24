@@ -11,12 +11,13 @@ function state(over: Partial<StateMessage> = {}): StateMessage {
     title,
     status: "未対応",
     closed: false,
-    assignee: "山田",
     start: "2026-12-01",
     due: "2026-12-20",
     updatedAt: "2026-12-01T00:00:00Z",
     sourceKey: service === "backlog" ? "backlog:b/PROJ_A" : "github:github.com/org/a",
     sourceLabel: service === "backlog" ? "PROJ_A" : "org/a",
+    assigneeName: "山田",
+    assigneeTip: null,
   });
   return {
     type: "state",
@@ -149,7 +150,7 @@ describe("mountBoard", () => {
 
   it("日付と担当がなければ空で出す", () => {
     const base = state();
-    const bare = { ...at(base.tasks, 0), assignee: null, start: null, due: null };
+    const bare = { ...at(base.tasks, 0), assigneeName: null, start: null, due: null };
     mountBoard(root).update({ ...base, tasks: [bare] });
     const cells = [...root.querySelectorAll("tbody tr td")].map((c) => c.textContent);
     expect(cells.slice(5)).toEqual(["", "", ""]);
@@ -356,5 +357,18 @@ describe("ガントと一覧の切り替え(FR-007、SC-002)", () => {
     root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
     board.update(state());
     expect(root.querySelector(".gantt")).not.toBeNull();
+  });
+
+  it("assigneeTip は担当のセルの title 属性に入り、HTML として扱われない", () => {
+    const tip = '<img src=x onerror="x()">';
+    const s = state();
+    mountBoard(root).update({
+      ...s,
+      tasks: s.tasks.map((t, i) => (i === 0 ? { ...t, assigneeTip: tip } : t)),
+    });
+    const cells = root.querySelectorAll("tbody tr td:nth-child(6)");
+    expect(cells[0]?.getAttribute("title")).toBe(tip);
+    expect(cells[1]?.hasAttribute("title")).toBe(false);
+    expect(root.querySelector("img")).toBeNull();
   });
 });

@@ -250,3 +250,77 @@ describe("buildState: 同じ PR が2つの取得元から来たとき(FR-004、F
     });
   });
 });
+
+describe("buildState の担当者の名寄せ", () => {
+  const named: CacheFile = {
+    version: 2,
+    sources: {
+      "backlog:b.example/PROJ_A": {
+        fetchedAt: "2026-12-03T00:00:00Z",
+        complete: true,
+        tasks: [task("b1", "backlog", { assignee: "Taro Yamada" }), task("b2", "backlog")],
+        refetch: null,
+      },
+      "gitlab:gitlab.com/g/p": {
+        fetchedAt: "2026-12-02T00:00:00Z",
+        complete: true,
+        tasks: [task("l1", "gitlab", { assignee: "tyamada01" })],
+        refetch: null,
+      },
+    },
+  };
+  const members = [{ name: "山田 太郎", accounts: ["taroyamada", "tyamada01"] }];
+
+  it("対応表の名前が assigneeName に入り、元の表記は Webview へ渡さない", () => {
+    const state = buildState(
+      "案件",
+      { kind: "project" },
+      sources,
+      named,
+      false,
+      new Map(),
+      members,
+    );
+    const names = state.tasks.map((t) => t.assigneeName ?? "");
+    expect(names.sort()).toEqual(["", "山田 太郎", "山田 太郎"]);
+    expect(state.tasks.every((t) => !("assignee" in t))).toBe(true);
+  });
+
+  it("対応表がなければ元の表記のまま", () => {
+    const state = buildState("案件", { kind: "project" }, sources, named, false);
+    expect(state.tasks.map((t) => t.assigneeName ?? "").sort()).toEqual([
+      "",
+      "Taro Yamada",
+      "tyamada01",
+    ]);
+  });
+
+  it("表記だけ違う担当者は1人にまとまり、assigneeTip に元の表記とサービスが入る", () => {
+    const state = buildState("案件", { kind: "project" }, sources, named, false, new Map(), [
+      { name: "別人", accounts: ["x"] },
+    ]);
+    expect(state.tasks.map((t) => t.assigneeTip)).toEqual([null, null, null]);
+    const similar: CacheFile = {
+      ...named,
+      sources: {
+        ...named.sources,
+        "gitlab:gitlab.com/g/p": {
+          fetchedAt: "2026-12-02T00:00:00Z",
+          complete: true,
+          tasks: [task("l1", "gitlab", { assignee: "taro_yamada" })],
+          refetch: null,
+        },
+      },
+    };
+    const merged = buildState("案件", { kind: "project" }, sources, similar, false);
+    const tips = merged.tasks.map((t) => t.assigneeTip).filter((t) => t !== null);
+    expect(tips).toEqual([
+      "Taro Yamada(Backlog)、taro_yamada(GitLab)",
+      "Taro Yamada(Backlog)、taro_yamada(GitLab)",
+    ]);
+    expect(merged.tasks.map((t) => t.assigneeName).filter((n) => n !== null)).toEqual([
+      "Taro Yamada",
+      "Taro Yamada",
+    ]);
+  });
+});

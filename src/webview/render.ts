@@ -77,7 +77,9 @@ function taskRow(task: TaskView, onOpen: (id: string) => void): HTMLElement {
   service.append(mark);
   row.append(service);
   cell(row, statusLabel(task));
-  cell(row, task.assignee ?? "");
+  const assignee = el("td", undefined, task.assigneeName ?? "");
+  if (task.assigneeTip !== null) assignee.title = task.assigneeTip;
+  row.append(assignee);
   cell(row, task.start ?? "");
   cell(row, task.due ?? "");
   return row;
