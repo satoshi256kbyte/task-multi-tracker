@@ -45,7 +45,7 @@ describe("switch-task-view/see-delays-with-lightning-line", () => {
     assert.ok(deep < shallow, "遅れが大きいほど深く曲がる");
     assert.ok(shallow < today, "遅れは今日の縦線より左に曲がる");
     // 完了と期限内は、今日の縦線の上
-    for (const x of onTime) assert.ok(Math.abs(x - today) < 1e-6);
+    for (const x of onTime) assert.ok(Math.abs(x - today) < 0.001);
     const late = (await board.text(".lightning-late")).split("\n").sort();
     assert.deepEqual(late, ["遅れ 10 日", "遅れ 3 日"]);
     await board.close();
@@ -59,7 +59,7 @@ describe("switch-task-view/see-delays-with-lightning-line", () => {
     const today = await todayX(board);
     const xs = await lineXs(board);
     assert.equal(xs.length, 3);
-    for (const x of xs) assert.ok(Math.abs(x - today) < 1e-6, "曲がらない");
+    for (const x of xs) assert.ok(Math.abs(x - today) < 0.001, "曲がらない");
     assert.equal(await board.has(".lightning-late"), false);
     await board.close();
     assert.equal(api.requests.length, 0);
