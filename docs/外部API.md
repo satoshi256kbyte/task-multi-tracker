@@ -52,29 +52,38 @@
 | 項目 | 中身 |
 | --- | --- |
 | 認証 | `Authorization: Bearer {トークン}`、`X-GitHub-Api-Version: 2022-11-28` |
-| 課題(リポジトリの URL のとき) | `GET /repos/{owner}/{repo}/issues?state=all&per_page=100&page={n}` |
+| 課題とプルリクエスト(リポジトリの URL のとき) | `GET /repos/{owner}/{repo}/issues?state=all&per_page=100&page={n}` |
 | 差分 | `since={ISO 8601}` |
 | ページ | `Link` ヘッダーの `rel="next"` がなくなるまで |
-| 除くもの | `pull_request` を持つもの(この API はプルリクエストも返す) |
 
-| Task | GitHub の値 |
-| --- | --- |
-| `id` | `github:{ホスト}/{owner}/{repo}#{number}` |
-| `title` | `title` |
-| `status` | `state` |
-| `closed` | `state` が `closed` |
-| `assignee` | `assignee.login` |
-| `start` | Projects の開始日の項目。リポジトリの URL のときは空 |
-| `due` | Projects の期限の項目。リポジトリの URL のときは `milestone.due_on` の日付の部分 |
-| `url` | `html_url` |
-| `updatedAt` | `updated_at` |
+この API は、課題とプルリクエストを両方返す。`pull_request` を持つものがプルリクエストで、
+マージ済みかは `pull_request.merged_at` で分かる
+([REST API の Issues](https://docs.github.com/en/rest/issues/issues?apiVersion=2022-11-28))。
+1回の呼び出しで両方が取れるので、プルリクエストのために呼び出しを増やさない。
+
+| Task | 課題 | プルリクエスト |
+| --- | --- | --- |
+| `id` | `github:{ホスト}/{owner}/{repo}#{number}` | 同じ(課題とプルリクエストは同じ番号の並びを使う) |
+| `kind` | `issue` | `pull_request` |
+| `title` | `title` | `title` |
+| `status` | `state` | `pull_request.merged_at` があれば `merged`、`draft` が true なら `draft`、ほかは `state` |
+| `closed` | `state` が `closed` | `state` が `closed`(マージ済みを含む) |
+| `assignee` | `assignee.login` | `assignee.login` |
+| `start` | Projects の開始日の項目。リポジトリの URL のときは空 | 空 |
+| `due` | Projects の期限の項目。リポジトリの URL のときは `milestone.due_on` の日付の部分 | 空 |
+| `url` | `html_url` | `html_url` |
+| `updatedAt` | `updated_at` | `updated_at` |
+
+プルリクエストは、マイルストーンや Projects に日付があっても、`start` と `due` を空にする。期限の考えがないためで、
+ガントチャートには出さない([画面構成.md](画面構成.md#課題の画面))。
 
 ### GitHub Projects の URL のとき
 
 GitHub の課題そのものには、開始日と期限がない。Projects の URL を取得元にしたときだけ、GraphQL で Projects の課題と日付を取る。
 
 - `organization(login:)` か `user(login:)` の `projectV2(number:)` から、`items` を100件ずつ取る。URL の `orgs` と `users` で使い分ける。
-- 課題(`Issue`)だけを使う。プルリクエストと下書きは除く。
+- 課題(`Issue`)とプルリクエスト(`PullRequest`)を使う。下書き(`DraftIssue`)は除く。
+- プルリクエストは、`state`(`OPEN`、`CLOSED`、`MERGED`)と `isDraft` で状態を決め、日付の項目は使わない。
 - 日付は `fieldValueByName(name:)` で、`startField` と `dueField` の名前で取る。
 - Projects には差分の取り方がないため、更新でも毎回全部を取る。ページの上限は共通の決まりに従う。
 - 同じ課題が、リポジトリの URL と Projects の URL の両方から来たら、1つにまとめる。日付は Projects の値を使う。
@@ -89,22 +98,33 @@ GitHub の課題そのものには、開始日と期限がない。Projects の 
 | --- | --- |
 | 認証 | `PRIVATE-TOKEN: {トークン}` |
 | 課題 | `GET /api/v4/projects/{id}/issues?scope=all&per_page=100&page={n}` |
-| 差分 | `updated_after={ISO 8601}` |
+| マージリクエスト | `GET /api/v4/projects/{id}/merge_requests?state=all&per_page=100&page={n}` |
+| 差分 | どちらも `updated_after={ISO 8601}` |
 | ページ | 返ってきた件数が100件より少なければ終わる |
+| 順番 | 課題を取り終えてから、マージリクエストを取る |
 
 `{id}` は、URL のパス(`グループ/.../プロジェクト`)を URL エンコードしたもの。
+GitLab は、課題とマージリクエストを別の API で返す
+([Merge requests API](https://docs.gitlab.com/api/merge_requests/))。課題とマージリクエストは別の番号の並び(`iid`)なので、
+`id` に種類を入れて見分ける。
 
-| Task | GitLab の値 |
-| --- | --- |
-| `id` | `gitlab:{ホスト}/{パス}#{iid}` |
-| `title` | `title` |
-| `status` | `state` |
-| `closed` | `state` が `closed` |
-| `assignee` | `assignee.username` |
-| `start` | 空(GitLab の課題には開始日がない) |
-| `due` | `due_date` |
-| `url` | `web_url` |
-| `updatedAt` | `updated_at` |
+| Task | 課題 | マージリクエスト |
+| --- | --- | --- |
+| `id` | `gitlab:{ホスト}/{パス}#{iid}` | `gitlab:{ホスト}/{パス}!{iid}` |
+| `kind` | `issue` | `merge_request` |
+| `title` | `title` | `title` |
+| `status` | `state` | `state`(`opened`、`closed`、`locked`、`merged`)。`draft` が true で `opened` なら `draft` |
+| `closed` | `state` が `closed` | `state` が `closed` か `merged` |
+| `assignee` | `assignee.username` | `assignee.username` |
+| `start` | 空(GitLab の課題には開始日がない) | 空 |
+| `due` | `due_date` | 空 |
+| `url` | `web_url` | `web_url` |
+| `updatedAt` | `updated_at` | `updated_at` |
+
+### ページの上限と続き
+
+ページの上限(20ページ)は、課題とマージリクエストを合わせて数える。上限に届いたときの続きの位置には、
+どちらの途中かも覚える([データ構造.md](データ構造.md#控えcachejson))。
 
 ## 全部取り直すときの並び
 
@@ -115,4 +135,4 @@ GitHub の課題そのものには、開始日と期限がない。Projects の 
 | Backlog | `sort=created&order=asc` |
 | GitHub(リポジトリ) | `sort=created&direction=asc` |
 | GitHub Projects | 指定しない(`endCursor` で続ける) |
-| GitLab | `order_by=created_at&sort=asc` |
+| GitLab(課題とマージリクエスト) | `order_by=created_at&sort=asc` |

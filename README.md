@@ -1,7 +1,8 @@
 # task-multi-tracker
 
-Backlog、GitHub、GitLab の課題を、案件ごとにまとめて見る VS Code の拡張機能です。
-ガントチャートと一覧で表示します。見るだけで、課題の作成や更新はしません。
+Backlog、GitHub、GitLab の課題と、GitHub のプルリクエスト、GitLab のマージリクエストを、案件ごとにまとめて見る
+VS Code の拡張機能です。ガントチャートと一覧で表示します。見るだけで、作成や更新はしません。
+プルリクエストとマージリクエストには期限がないので、一覧にだけ出ます。
 
 開発する人向けの説明は、[CONTRIBUTING.md](CONTRIBUTING.md) にあります。
 
@@ -44,7 +45,7 @@ Backlog のスペースが2つ以上ある場合や、GitHub Enterprise Server�
 
 | 使い方 | トークンの種類 | 権限 |
 | --- | --- | --- |
-| リポジトリの課題を見る | fine-grained token | Repository permissions の Issues の Read-only |
+| リポジトリの課題とプルリクエストを見る | fine-grained token | Repository permissions の Issues と Pull requests の Read-only |
 | 組織の GitHub Projects を見る | fine-grained token | 上に加えて、Organization permissions の Projects の Read-only |
 | 個人の GitHub Projects を見る | classic token | `repo` と `read:project` |
 
@@ -99,9 +100,9 @@ VS Code のユーザーの `settings.json` に書きます。ワークスペー�
 | 貼る URL | 見られる課題 |
 | --- | --- |
 | Backlog のプロジェクトのページ | そのプロジェクトの課題 |
-| GitHub のリポジトリのページ | そのリポジトリの課題。期限はマイルストーンの期日 |
-| GitHub Projects のページ | その Projects の課題と、開始日、期限 |
-| GitLab のプロジェクトのページ | そのプロジェクトの課題 |
+| GitHub のリポジトリのページ | そのリポジトリの課題とプルリクエスト。課題の期限はマイルストーンの期日 |
+| GitHub Projects のページ | その Projects の課題とプルリクエスト。課題は開始日と期限も |
+| GitLab のプロジェクトのページ | そのプロジェクトの課題とマージリクエスト |
 
 GitHub Projects の日付は、`Start date` と `Target date` という名前の項目から取ります。
 名前が違う場合は、上の例のように `url` と一緒に `startField` と `dueField` を書きます。
