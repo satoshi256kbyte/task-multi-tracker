@@ -98,12 +98,12 @@
 - [x] T019 [US1] `src/core/branches.ts` に、絞り込みと一緒に枝の行と n を決める関数を作る(T014 が通る)
 - [x] T020 [US1] `src/webview/render.ts` に、枝の行 `gantt-branch` と `branch-unlinked-note` を足す。ガントの行の数え方に枝の行を入れ、
       イナズマ線の縦の位置が枝の行も数えるようにする(003)。サービスと種類のアイコンの部品は、004 が作る(005 は実装前で、src に何もない。005 は、この部品を使う)。
-      アイコン(`git-pull-request`、`issues`、サービスの公式ロゴ)を `src/webview/` に作り、
+      アイコン(`git-pull-request`、`issues`、GitHub と GitLab のロゴ。Backlog は文字)を `src/webview/` に作り、
       `docs/画面構成.md` と `docs/セキュリティ.md` の決まりに従って同梱する。題名の右に空の `branch-badges` を置く(`see-pull-request-states-at-a-glance`)。
       アイコンは枝の行だけに付け、課題の行とリストの行への適用は 005 の範囲(FR-012)。札は出さない(T015、T016 が通る)
 - [x] T021 [US1] `webview/index.html` に、枝の行の字下げ、`branch-unlinked-note` の見た目を足す。外から読み込まない。
       アイコンの画像は `media/icons/` に同梱し、CSP の `img-src` は `webview.cspSource` だけにする(docs/セキュリティ.md)。
-      Backlog のロゴは PNG、GitHub のロゴは明るいテーマと暗いテーマで別版を使い、形も色も変えない(docs/画面構成.md)
+      Backlog はロゴを使わず文字で出す。GitHub のロゴは明るいテーマと暗いテーマで別版を使い、形も色も変えない(docs/画面構成.md)
 
 **Checkpoint**: US1 だけで動く。コメントなし、題名と本文だけでつながる
 

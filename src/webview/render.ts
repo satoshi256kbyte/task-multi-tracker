@@ -153,6 +153,8 @@ function icons(task: Pick<TaskView, "service" | "kind">): HTMLElement[] {
     icon.setAttribute("role", "img");
     icon.title = name;
     icon.setAttribute("aria-label", name);
+    // Backlog はロゴを使わず、文字で出す(docs/画面構成.md)
+    if (className === "icon-service backlog") icon.textContent = "Backlog";
     return icon;
   });
 }

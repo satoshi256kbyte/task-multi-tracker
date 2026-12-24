@@ -636,6 +636,17 @@ describe("課題の下の枝(US1、FR-012、FR-016)", () => {
     expect(root.querySelector(".gantt-branch .branch-comment-note")).toBeNull();
   });
 
+  it("Backlog の印はロゴではなく文字の「Backlog」で、名前は title と aria-label に持つ", () => {
+    open(withBranch({ service: "backlog" }));
+    const service = root.querySelector(".gantt-branch .icon-service.backlog");
+    expect(service?.textContent).toBe("Backlog");
+    expect(service?.getAttribute("aria-label")).toBe("Backlog のプルリクエスト");
+    expect(service?.getAttribute("title")).toBe("Backlog のプルリクエスト");
+    const github = withBranch();
+    open(github);
+    expect(root.querySelector(".gantt-branch .icon-service.github")?.textContent).toBe("");
+  });
+
   it("MR のアイコンの名前は GitLab のマージリクエスト", () => {
     const s = withBranch({ kind: "merge_request", service: "gitlab", sourceKey: "gitlab:g/p" });
     const gitlab = {
