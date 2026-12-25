@@ -3,7 +3,7 @@ kind: validation
 routes:
   editor: エディタ
 steps:
-  - text: 利用者が、トークンの割り当てを書いたフォルダーの案件で、更新を押す
+  - text: 利用者が、送り先を決める設定を書いたフォルダーの案件で、更新を押す
     kind: actor
     actor: user
     entities:
