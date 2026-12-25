@@ -25,8 +25,6 @@ corepack pnpm install
 | カバレッジつきのテスト | `corepack pnpm run test:coverage` |
 | ミューテーションテスト | `corepack pnpm run test:mutation` |
 | E2E テスト | `corepack pnpm run test:e2e` |
-| 製品モデルの検査 | `corepack pnpm exec pdd-kit lint` |
-| 製品モデルを画面で見る | `corepack pnpm exec pdd-kit view` |
 | ビルド | `corepack pnpm run build` |
 | `.vsix` を試しに作る | `corepack pnpm run package`(できるファイルは `task-multi-tracker.vsix`) |
 | 試しに作った `.vsix` を入れる | `code --install-extension task-multi-tracker.vsix` |
@@ -53,17 +51,18 @@ corepack pnpm install
    `/speckit.specify`、`/speckit.clarify`、`/speckit.plan`、`/speckit.checklist`、
    `/speckit.tasks`、`/speckit.analyze`、`/speckit.implement`。
 2. 作業ブランチを切り、main への PR で取り込みます。main へ直接 push しません。
-3. 製品の振る舞いを変えるときは、先に `product-model/` を変えます(`/pdd-ideate`)。
+3. 製品の振る舞いを変えるときは、先に `product-model/` を変えます。
    Spec Kit の途中で基本設計書を変えるべき内容が出たら、[AGENTS.md](AGENTS.md) の決まりで、機能と別の設計の PR で直します。
 4. テストを先に書き、失敗(赤)を確かめてから実装します。
-5. 実装が終わったら、`/pdd-verify` で製品モデルと実装を突き合わせます。
+5. 実装が終わったら、`/speckit.analyze` で仕様と計画を突き合わせます。
 6. PR を出す前に、品質ゲートを通します。合否は終了コードで見ます。
 
 ## 文書
 
 | 文書 | 中身 |
 | --- | --- |
-| [product-model/](product-model/README.md) | 製品が何をするか。pdd-kit の形式 |
+| [docs/プロダクト概要.md](docs/プロダクト概要.md) | 製品が何か |
+| [product-model/](product-model/README.md) | 製品が何をするか(シナリオ) |
 | [docs/](docs/README.md) | 基本設計書。どう作るか |
 | `specs/` | 機能ごとの仕様、計画、タスク。Spec Kit が作る |
 

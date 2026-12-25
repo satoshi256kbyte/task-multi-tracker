@@ -9,7 +9,7 @@
 **Input**: User description: "MVP: 案件ごとに Backlog、GitHub、GitLab の課題をまとめて見る VS Code 拡張機能。
 product-model/ の5つの Capability と14のシナリオ、業務ルール tasks-change-only-on-refresh をすべて満たす。"
 
-製品が何をするかは [product-model/](../../product-model/product.md) が正である。作り方は
+製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は
 [docs/](../../docs/README.md) に従い、この文書には書かない。
 
 ## Clarifications
@@ -196,7 +196,7 @@ product-model/ の5つの Capability と14のシナリオ、業務ルール task
   `view-project-tasks/view-a-project-never-refreshed`、`switch-task-view/switch-between-gantt-and-list`、
   `switch-task-view/hide-a-service`、`refresh-project-tasks/refresh-changed-tasks`、`refetch-all-tasks/refetch-every-task`)
 - **FR-011**: 外部のサービスへは、課題を取る操作だけを行わなければならない。課題の作成、更新、削除はしない。
-  ([constitution II](../../.specify/memory/constitution.md)。[製品モデルの限定事項](../../product-model/product.md)
+  ([constitution II](../../.specify/memory/constitution.md)。[製品モデルの限定事項](../../docs/プロダクト概要.md)
   「課題は見るだけで、作成、更新、削除はしない」。対象のシナリオ: 全14シナリオ。
   `view-project-tasks/view-all-services-of-a-project`、`view-project-tasks/view-one-service-of-a-project`、
   `view-project-tasks/view-one-connection-of-a-project`、`view-project-tasks/view-a-project-never-refreshed`、
@@ -208,7 +208,7 @@ product-model/ の5つの Capability と14のシナリオ、業務ルール task
   `switch-task-view/switch-between-gantt-and-list`、`switch-task-view/hide-a-service`、
   `open-original-task/open-a-task-in-its-service`)
 - **FR-012**: 案件と取得元は、利用者が設定に書いたものを使う。画面からは作らない。
-  ([製品モデルの限定事項](../../product-model/product.md)「案件と取得元は、利用者がエディタの設定に書く」。
+  ([製品モデルの限定事項](../../docs/プロダクト概要.md)「案件と取得元は、利用者がエディタの設定に書く」。
   前提とするシナリオ: `view-project-tasks/view-all-services-of-a-project`、
   `refresh-project-tasks/refresh-changed-tasks`)
 - **FR-013**: 課題の題名や担当などの文字は、画面で文字として表示し、書式や命令として解釈させてはならない。

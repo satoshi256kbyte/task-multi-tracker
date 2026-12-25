@@ -12,7 +12,7 @@ product-model/capabilities/switch-task-view のシナリオ see-pull-requests-un
 シナリオ read-comments-in-batches、docs/データ構造.md の「タスクのつながり」、docs/外部API.md の「本文とコメント」、
 docs/画面構成.md の枝の決まりを実装する範囲を仕様にする。制度の上限を減らす施策は Issue #30 で、この機能の対象外。"
 
-製品が何をするかは [product-model/](../../product-model/product.md) が正である。作り方は
+製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は
 [docs/](../../docs/README.md) に従い、この文書には書かない。対象のシナリオは
 [see-pull-requests-under-their-tasks](../../product-model/capabilities/switch-task-view/scenarios/see-pull-requests-under-their-tasks.md)
 と

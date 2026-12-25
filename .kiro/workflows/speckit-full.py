@@ -191,8 +191,7 @@ async def workflow(ctx):
     if "implement" in todo and not await step(
         "implement", "speckit.implement",
         "Follow `tasks.md` in order, test first and see it fail. Pass every constitution quality gate by "
-        "exit code, then follow the pdd-verify skill in report only mode and list its findings in summary; "
-        "if any gate fails, return failed.",
+        "exit code; if any gate fails, return failed.",
     ):
         return done("implement")
 

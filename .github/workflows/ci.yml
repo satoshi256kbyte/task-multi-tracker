@@ -31,8 +31,6 @@ jobs:
         run: pnpm run typecheck
       - name: Markdown
         run: pnpm run lint:md
-      - name: 製品モデル
-        run: pnpm exec pdd-kit lint
 
   unit:
     name: unit

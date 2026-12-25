@@ -5,7 +5,7 @@
 | 見る場所 | 中身 | 変える人 |
 | --- | --- | --- |
 | `.specify/memory/constitution.md` | 守る決まり | 人(PRで変える) |
-| `product-model/` | 製品が何をするか(誰が、どこで、何を、どの決まりで) | 人(pdd-kit のスキルで案を作る) |
+| `product-model/` | 製品が何をするか(誰が、どこで、何を、どの決まりで) | 人 |
 | `docs/` | どう作るか(技術スタック、構成、データの形、API、画面の部品、品質) | 人 |
 | `specs/<機能>/` | 1つの機能の仕様、計画、タスク | Spec Kit |
 | `README.md` | 使う人向けの説明 | 人 |
@@ -25,7 +25,7 @@
 | 変える先 | やり方 |
 | --- | --- |
 | `docs/` | 設計の PR で直す |
-| `product-model/` | `/pdd-ideate` で案を作り、人が承認してから、設計の PR で直す |
+| `product-model/` | 人が承認してから、設計の PR で直す |
 | `constitution` | 機能の作業を止め、設計の PR を先にマージする |
 
 設計の PR は、機能の PR と分ける。並列で進む機能の PR どうしが、同じ基本設計書をぶつけ合わないようにするため。
@@ -45,5 +45,4 @@
 
 - 進め方と品質ゲートは、`CONTRIBUTING.md` に従う。
 - 変更は作業ブランチで行い、PR で取り込む。main へ直接 push しない。
-- Markdown は、コミットの前に markdownlint-cli2 を通す。`product-model/` を変えたら `pdd-kit lint` も通す。
-- 機能の実装が終わったら、PR を出す前に `pdd-verify` で製品モデルと実装を突き合わせる。
+- Markdown は、コミットの前に markdownlint-cli2 を通す。
