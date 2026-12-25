@@ -1,7 +1,7 @@
 # Data Model: MVP 課題ボード
 
 型の正本は [docs/データ構造.md](../../docs/データ構造.md)。ここには、spec の要件から決まる検査と状態の動きだけを書く。
-製品が持つ情報の意味は [product-model/entities/](../../product-model/entities/project.md)。
+製品が持つ情報の意味は [docs/製品のデータ.md](../../docs/製品のデータ.md)。
 
 ## エンティティ
 

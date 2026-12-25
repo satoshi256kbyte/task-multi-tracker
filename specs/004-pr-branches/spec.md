@@ -8,15 +8,15 @@
 
 **Input**: User description: "pull-request-branches。ガントチャートの課題の下に、つながった完了していないプルリクエストと
 マージリクエストを枝として出す。つながりは、題名、本文、コメントにある参照から決める。コメントは取得元ごとにまとめて読む。
-product-model/capabilities/switch-task-view のシナリオ see-pull-requests-under-their-tasks と、refresh-project-tasks の
+docs/機能-見せ方の切り替え.md のシナリオ see-pull-requests-under-their-tasks と、refresh-project-tasks の
 シナリオ read-comments-in-batches、docs/データ構造.md の「タスクのつながり」、docs/外部API.md の「本文とコメント」、
 docs/画面構成.md の枝の決まりを実装する範囲を仕様にする。制度の上限を減らす施策は Issue #30 で、この機能の対象外。"
 
 製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は
 [docs/](../../docs/README.md) に従い、この文書には書かない。対象のシナリオは
-[see-pull-requests-under-their-tasks](../../product-model/capabilities/switch-task-view/scenarios/see-pull-requests-under-their-tasks.md)
+[see-pull-requests-under-their-tasks](../../docs/機能-見せ方の切り替え.md)
 と
-[read-comments-in-batches](../../product-model/capabilities/refresh-project-tasks/scenarios/read-comments-in-batches.md)。
+[read-comments-in-batches](../../docs/機能-案件の課題の更新.md)。
 決まりは [docs/データ構造.md](../../docs/データ構造.md#タスクのつながり)、
 [docs/外部API.md](../../docs/外部API.md#本文とコメントつながりを見つけるため)、
 [docs/画面構成.md](../../docs/画面構成.md#課題の画面)、[docs/セキュリティ.md](../../docs/セキュリティ.md#本文とコメント)、
@@ -188,7 +188,7 @@ docs/画面構成.md の枝の決まりを実装する範囲を仕様にする�
 - **つながり**: 課題とプルリクエストかマージリクエストの組と、つながりの強さ(本文、コメント)。保存しない。
 - **コメントの続きの位置**: 取得元ごとに、コメントをどこまで読んだかを覚える値。
 
-詳細は [product-model/entities/task.md](../../product-model/entities/task.md) を参照する。
+詳細は [docs/製品のデータ.md](../../docs/製品のデータ.md) を参照する。
 
 ## Success Criteria *(mandatory)*
 

@@ -263,7 +263,7 @@ product-model/ の5つの Capability と14のシナリオ、業務ルール task
   元のページを持つ。
 - **利用者**: 複数の案件をかけもちする一人の人。案件と取得元を自分で決める。
 
-詳細は [product-model/entities/](../../product-model/entities/project.md) を参照する。
+詳細は [docs/製品のデータ.md](../../docs/製品のデータ.md) を参照する。
 
 ## Success Criteria *(mandatory)*
 

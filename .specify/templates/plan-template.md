@@ -53,7 +53,7 @@ Fix those documents in a separate design PR, never in this feature's PR, and nev
 | Target | Section | Change | Design PR | Status |
 |--------|---------|--------|-----------|--------|
 | docs/[file].md | [section] | [what changes and why] | #[number] | [proposed / pr-open / merged] |
-| product-model/[path] | [resource] | [what changes and why; approved by a human] | #[number] | [proposed / pr-open / merged] |
+| docs/[path] (製品の記述) | [resource] | [what changes and why; approved by a human] | #[number] | [proposed / pr-open / merged] |
 | constitution | [principle] | [what changes and why] | #[number] | [proposed / pr-open / merged] |
 
 ## Project Structure
