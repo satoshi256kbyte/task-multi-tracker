@@ -37,7 +37,7 @@ steps:
     contexts:
       editor:
         place: editor-extension::task-board
-  - text: 製品が、最後に取った時刻を、CSV を書き出した時刻にする
+  - text: 製品が、最後に取った時刻を、CSV のファイルの更新時刻にする
     kind: product
     actor: user
     entities:
@@ -59,4 +59,4 @@ steps:
 ## Outcome
 
 Backlog の API キーを渡さずに、その取得元のタスクが CSV の中身になる。CSV にない課題は外れる。
-最後に取った時刻は、CSV を書き出した時刻になる。CSV がないか、形が違うときは、前回のまま残り、どの取得元かが伝わる。
+最後に取った時刻は、CSV のファイルの更新時刻になる。CSV がないか、形が違うときは、前回のまま残り、どの取得元かが伝わる。

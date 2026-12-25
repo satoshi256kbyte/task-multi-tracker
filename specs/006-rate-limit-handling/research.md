@@ -1,6 +1,6 @@
 # Research: 呼び出しの上限の扱い
 
-製品の振る舞いは [product-model/](../../product-model/product.md)、決まりは [docs/外部API.md](../../docs/外部API.md#呼び出しの上限) が正。
+製品の振る舞いは [product-model/](../../docs/プロダクト概要.md)、決まりは [docs/外部API.md](../../docs/外部API.md#呼び出しの上限) が正。
 ここには、作り方の選び方だけを書く。
 
 ## R-01 ヘッダーはどこで読むか

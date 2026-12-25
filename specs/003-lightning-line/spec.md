@@ -11,7 +11,7 @@ product-model/capabilities/switch-task-view のシナリオ see-delays-with-ligh
 「課題の画面」にあるイナズマ線の決まり(完了と期限だけで位置を決める、遅れ n 日の文字、上の帯の切り替え、保存しない)を
 実装する範囲を仕様にする。"
 
-製品が何をするかは [product-model/](../../product-model/product.md) が正である。作り方は
+製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は
 [docs/](../../docs/README.md) に従い、この文書には書かない。対象のシナリオは
 [see-delays-with-lightning-line](../../product-model/capabilities/switch-task-view/scenarios/see-delays-with-lightning-line.md)。
 決まりは [docs/画面構成.md](../../docs/画面構成.md#課題の画面) と [docs/品質.md](../../docs/品質.md) にある。

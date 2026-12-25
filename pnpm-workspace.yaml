@@ -2,7 +2,6 @@
 allowBuilds:
   esbuild: true
   "@vscode/vsce-sign": false
-  pdd-toolkit: false
 
 # typescript-eslint 8.77.0 とその依存は、公開から1日たっていない(2026-12-21 公開)ため、
 # pnpm の minimumReleaseAge に止められる。docs/技術スタック.md が 8.77.0 に固定しているので、この版だけ除外する。

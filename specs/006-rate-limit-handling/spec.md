@@ -11,7 +11,7 @@
 (3) 待つ時間(あと n 分)を画面に出す。(4) 取得元ごとの呼び出し数を出力チャネルに1行で出す(URL、クエリ、トークンは入れない)。
 Issue #30 の採用の施策。見送りの施策(ETag、取得元ごとの間隔など)は対象外。"
 
-製品が何をするかは [product-model/](../../product-model/product.md) が正である。作り方は
+製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は
 [docs/](../../docs/README.md) に従い、この文書には書かない。対象のシナリオは次の2つ。
 
 - [stop-before-all-changes-arrive](../../product-model/capabilities/refresh-project-tasks/scenarios/stop-before-all-changes-arrive.md)

@@ -11,7 +11,7 @@ _<キー> を付けたものを先に探す。キーのある案件の控えを�
 .code-workspace)にも書けるようにし、制限モードではワークスペースの設定を使わない。ワークスペースの credentials が新しい
 「ホストと環境変数の組」へ送る前に、モーダルで確かめる。"
 
-製品が何をするかは [product-model/](../../product-model/product.md) が正である。作り方は [docs/](../../docs/README.md) に従い、
+製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は [docs/](../../docs/README.md) に従い、
 この文書には書かない。対象のシナリオは次の4つ。
 
 - [refresh-with-a-project-token](../../product-model/capabilities/refresh-project-tasks/scenarios/refresh-with-a-project-token.md)
