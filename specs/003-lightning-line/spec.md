@@ -7,13 +7,13 @@
 **Status**: Draft
 
 **Input**: User description: "lightning-line。課題の画面のガントチャートに、今日の縦線とイナズマ線を重ねる。
-product-model/capabilities/switch-task-view のシナリオ see-delays-with-lightning-line と、docs/画面構成.md の
+docs/機能-見せ方の切り替え.md のシナリオ see-delays-with-lightning-line と、docs/画面構成.md の
 「課題の画面」にあるイナズマ線の決まり(完了と期限だけで位置を決める、遅れ n 日の文字、上の帯の切り替え、保存しない)を
 実装する範囲を仕様にする。"
 
 製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は
 [docs/](../../docs/README.md) に従い、この文書には書かない。対象のシナリオは
-[see-delays-with-lightning-line](../../product-model/capabilities/switch-task-view/scenarios/see-delays-with-lightning-line.md)。
+[see-delays-with-lightning-line](../../docs/機能-見せ方の切り替え.md)。
 決まりは [docs/画面構成.md](../../docs/画面構成.md#課題の画面) と [docs/品質.md](../../docs/品質.md) にある。
 
 ## Clarifications
@@ -132,7 +132,7 @@ product-model/capabilities/switch-task-view のシナリオ see-delays-with-ligh
   判定にだけ使う。
 - **イナズマ線**: 各タスクの今日の時点の位置を、上から順に結んだ折れ線。保存しない。
 
-詳細は [product-model/entities/task.md](../../product-model/entities/task.md) を参照する。
+詳細は [docs/製品のデータ.md](../../docs/製品のデータ.md) を参照する。
 
 ## Success Criteria *(mandatory)*
 

@@ -12,8 +12,8 @@
 2. コメントの取得(`adapters`)。更新のたびに、取得元ごとにまとめて読み、参照だけを取り出して文は捨てる。続きの位置は控えに置く。
 3. つながりと枝の表示(`core`、`webview`)。つながりは画面に出すとき、控えから作る。控えには入れない。
 
-- 製品の決まり: [see-pull-requests-under-their-tasks](../../product-model/capabilities/switch-task-view/scenarios/see-pull-requests-under-their-tasks.md)、
-  [read-comments-in-batches](../../product-model/capabilities/refresh-project-tasks/scenarios/read-comments-in-batches.md)
+- 製品の決まり: [see-pull-requests-under-their-tasks](../../docs/機能-見せ方の切り替え.md)、
+  [read-comments-in-batches](../../docs/機能-案件の課題の更新.md)
 - 作りの決まり: [docs/データ構造.md](../../docs/データ構造.md#タスクのつながり)、
   [docs/外部API.md](../../docs/外部API.md#本文とコメントつながりを見つけるため)、
   [docs/画面構成.md](../../docs/画面構成.md#課題の画面)、[docs/セキュリティ.md](../../docs/セキュリティ.md#本文とコメント)、

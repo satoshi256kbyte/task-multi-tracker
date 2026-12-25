@@ -14,10 +14,10 @@ _<キー> を付けたものを先に探す。キーのある案件の控えを�
 製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は [docs/](../../docs/README.md) に従い、
 この文書には書かない。対象のシナリオは次の4つ。
 
-- [refresh-with-a-project-token](../../product-model/capabilities/refresh-project-tasks/scenarios/refresh-with-a-project-token.md)
-- [confirm-a-new-token-destination](../../product-model/capabilities/refresh-project-tasks/scenarios/confirm-a-new-token-destination.md)
-- [view-projects-of-a-folder](../../product-model/capabilities/view-project-tasks/scenarios/view-projects-of-a-folder.md)
-- [ignore-projects-of-an-untrusted-folder](../../product-model/capabilities/view-project-tasks/scenarios/ignore-projects-of-an-untrusted-folder.md)
+- [refresh-with-a-project-token](../../docs/機能-案件の課題の更新.md)
+- [confirm-a-new-token-destination](../../docs/機能-案件の課題の更新.md)
+- [view-projects-of-a-folder](../../docs/機能-案件の課題の表示.md)
+- [ignore-projects-of-an-untrusted-folder](../../docs/機能-案件の課題の表示.md)
 
 決まりは [docs/データ構造.md](../../docs/データ構造.md)(設定、環境変数、案件ごとのトークン、控え)と
 [docs/セキュリティ.md](../../docs/セキュリティ.md#設定の置き場所と理由)(設定の置き場所と理由、新しい送り先の確かめ)にある。
@@ -238,10 +238,10 @@ _<キー> を付けたものを先に探す。キーのある案件の控えを�
 ### Key Entities
 
 - **案件**: 名前、`key`(なくてもよい)、取得元を持つ。`key` は案件のトークンと控えを選ぶ。
-  [product-model/entities/project.md](../../product-model/entities/project.md) を参照する。
+  [docs/製品のデータ.md](../../docs/製品のデータ.md) を参照する。
 - **トークンの割り当て**: `urlPrefix`、`service`、`tokenEnv`。ユーザーの設定とワークスペースの設定にある。
-  [product-model/entities/token-assignment.md](../../product-model/entities/token-assignment.md) を参照する。
-- **担当者の対応表(members)**: [product-model/entities/member.md](../../product-model/entities/member.md) を参照する。
+  [docs/製品のデータ.md](../../docs/製品のデータ.md) を参照する。
+- **担当者の対応表(members)**: [docs/製品のデータ.md](../../docs/製品のデータ.md) を参照する。
 - **確かめ済みの組**: 利用者が「送る」と選んだ、実際のホストと、実際に送る環境変数の名前の組。ワークスペースごとに覚える。値は持たない。
 
 ## Success Criteria *(mandatory)*

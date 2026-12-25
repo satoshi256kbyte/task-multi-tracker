@@ -9,7 +9,7 @@
 **Input**: User description: "担当者の名寄せ。Backlog、GitHub、GitLab で表記が違う同じ担当者を1人にまとめて見せる。
 対応表は全案件共通。"
 
-製品が何をするかは [product-model/capabilities/match-assignees/](../../product-model/capabilities/match-assignees/capability.md)
+製品が何をするかは [docs/機能-担当者の名寄せ.md](../../docs/機能-担当者の名寄せ.md)
 が正である。作り方は [docs/](../../docs/README.md) に従い、この文書には書かない。
 特に、決め方は [docs/データ構造.md](../../docs/データ構造.md#担当者の名寄せ)、設定は
 [同「taskMultiTracker.members」](../../docs/データ構造.md#taskmultitrackermembers)、コマンドは
@@ -163,7 +163,7 @@
 - **メンバー**: 対応表の1行。画面に出す名前と、各サービスでの表記を1つ以上持つ。全案件で共通。
 - **タスク**: 担当を持つ(001 のエンティティ)。名寄せは、見せる名前だけを決め、保存した担当は変えない。
 
-詳細は [product-model/entities/](../../product-model/entities/task.md) を参照する。
+詳細は [docs/製品のデータ.md](../../docs/製品のデータ.md) を参照する。
 
 ## Success Criteria *(mandatory)*
 
