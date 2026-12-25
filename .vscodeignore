@@ -1,7 +1,9 @@
 **
 !dist/extension.js
 !dist/webview.js
+!dist/settings.js
 !webview/index.html
+!webview/settings.html
 !package.json
 !README.md
 !media/icon.svg

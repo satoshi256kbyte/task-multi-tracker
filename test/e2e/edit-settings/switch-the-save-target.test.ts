@@ -3,12 +3,7 @@ import { startFakeApi } from "../../fake-api/server";
 import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
 import { openFolderWithSettings } from "../support/folder";
-import {
-  closeAllEditors,
-  enterSettings,
-  openSettingsScreen,
-  readUserSettings,
-} from "../support/settings-ui";
+import { enterSettings, openSettingsScreen, readUserSettings } from "../support/settings-ui";
 
 const FOLDER_PROJECT = "切り替えのフォルダー案件";
 
@@ -39,7 +34,6 @@ describe("edit-settings/switch-the-save-target", () => {
     });
     const userBefore = JSON.stringify(await readUserSettings());
 
-    await closeAllEditors();
     await openSettingsScreen();
     const screen = await enterSettings();
     // フォルダーの設定に案件があるので、最初は「このフォルダー」

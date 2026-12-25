@@ -25,12 +25,6 @@ export async function openSettingsScreen(): Promise<void> {
   }
 }
 
-/** 前のテストの画面(課題の画面の Webview など)を全部閉じる。残っていると、そちらの iframe を探してしまう */
-export async function closeAllEditors(): Promise<void> {
-  await backToWorkbench();
-  await new EditorView().closeAllEditors();
-}
-
 export async function openTitles(): Promise<string[]> {
   await backToWorkbench();
   return new EditorView().getOpenEditorTitles();
