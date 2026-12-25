@@ -81,7 +81,7 @@ Write "None" in a row when nothing changes.*
 | docs/技術スタック.md | 実行時の依存(新しい行) | CSV の行の切り分けに `csv-parse`(同期版、7.0.3 に固定)を使うと書く。理由は、引用符の中の改行と `""` の扱いを自作しないため。自作と比べた結果は research R-02 | #56 | merged |
 | docs/全体構成.md | エラーの扱い | CSV の取得元のエラーの種類(`csvUnreadable`、`csvShape`)は、通知の文だけ決まりに足す。文は取得元の名前と「読めない」「形が違う」「n 行を飛ばしました」だけにする。2行を表に足す | #56 | merged |
 | product-model/ | scenarios/refresh-from-a-backlog-csv.md の「最後に取った時刻」 | 製品モデルは「CSV ファイルの更新時刻」と書いてあり、FR-004 と合っている。変更なし | #56 | merged |
-| docs/外部API.md、docs/データ構造.md | Backlog の CSV の行を飛ばす条件、`updatedAt` | docs/外部API.md は「`開始日`、`期限日`、`更新日` が、空でなく、決まった形でもない」を飛ばす行とし、「空の日付は `null` にする」と書く。つまり空の `更新日` は飛ばさない側に読める。一方 docs/データ構造.md の `updatedAt` は `string` で null がなく、重複の新旧も `updatedAt` で決める。docs の中の食い違いなので、空の `更新日` を飛ばすのか(`updatedAt` は string のまま)、null にして重複の新旧を別に決めるのかを、`design/<中身>` の設計 PR で決める。spec の FR-010 は、飛ばす案で書いてある | #57 | proposed |
+| docs/外部API.md、docs/データ構造.md | Backlog の CSV の行を飛ばす条件、`updatedAt` | docs/外部API.md は「`開始日`、`期限日`、`更新日` が、空でなく、決まった形でもない」を飛ばす行とし、「空の日付は `null` にする」と書く。つまり空の `更新日` は飛ばさない側に読める。一方 docs/データ構造.md の `updatedAt` は `string` で null がなく、重複の新旧も `updatedAt` で決める。docs の中の食い違いなので、空の `更新日` を飛ばすのか(`updatedAt` は string のまま)、null にして重複の新旧を別に決めるのかを、`design/<中身>` の設計 PR で決める。spec の FR-010 は、飛ばす案で書いてある | #57 | merged |
 | product-model/README.md | `npx pdd-toolkit lint` と pdd-verify の記述 | PR #55 でツールとスキルが外れたのに、人が管理するこの文書に記述が残っている。消す(人の承認のあと、設計 PR で) | - | 対象外(PR #55 の続きで、この機能の範囲ではない) |
 | product-model/ | scenarios/refresh-from-a-backlog-csv.md | データ行0件、全行が飛ばす行、10 MB、10,000 行、場所の決めが書かれていない。docs が決めているので必須ではない。足すなら人が承認する | - | 見送り(docs で足りる) |
 | constitution | None | 変更なし | - | - |
