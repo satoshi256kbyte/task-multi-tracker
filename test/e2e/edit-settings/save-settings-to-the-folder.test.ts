@@ -5,7 +5,12 @@ import { startFakeApi } from "../../fake-api/server";
 import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
 import { openFolderWithSettings } from "../support/folder";
-import { enterSettings, openSettingsScreen, readUserSettings } from "../support/settings-ui";
+import {
+  closeAllEditors,
+  enterSettings,
+  openSettingsScreen,
+  readUserSettings,
+} from "../support/settings-ui";
 
 const URL_A = `http://127.0.0.1:${String(FAKE_API_PORTS.github)}/org/ws-new`;
 
@@ -26,6 +31,7 @@ describe("edit-settings/save-settings-to-the-folder", () => {
     const folder = await openFolderWithSettings({});
     const userBefore = JSON.stringify(await readUserSettings());
 
+    await closeAllEditors();
     await openSettingsScreen();
     const screen = await enterSettings();
     assert.equal(await screen.attribute("#target option[value=workspace]", "disabled"), null);
