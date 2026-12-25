@@ -117,12 +117,149 @@
       "name": "案件Z2",
       "key": "BASEONLY",
       "sources": ["http://127.0.0.1:18081/org/y-repo"]
+    },
+    {
+      "name": "案件CSV",
+      "sources": [
+        {
+          "url": "http://127.0.0.1:18080/projects/DEMO",
+          "csv": "@CSV_DIR@/sample-utf8-lf.csv"
+        }
+      ]
+    },
+    {
+      "name": "案件CSV2",
+      "sources": [
+        {
+          "url": "http://127.0.0.1:18080/projects/MARK",
+          "csv": "@CSV_E2E_DIR@/sample-markup.csv"
+        }
+      ]
+    },
+    {
+      "name": "案件CSV失敗",
+      "sources": [
+        {
+          "url": "http://127.0.0.1:18080/projects/MISS",
+          "csv": "@CSV_TMP_DIR@/missing.csv"
+        },
+        {
+          "url": "http://127.0.0.1:18080/projects/SHAPE",
+          "csv": "@CSV_E2E_DIR@/shape.csv"
+        },
+        {
+          "url": "http://127.0.0.1:18080/projects/BIG",
+          "csv": "@CSV_TMP_DIR@/big.csv"
+        },
+        {
+          "url": "http://127.0.0.1:18080/projects/ROWS",
+          "csv": "@CSV_TMP_DIR@/rows-10001.csv"
+        },
+        {
+          "url": "http://127.0.0.1:18080/projects/ELSE",
+          "csv": "@CSV_E2E_DIR@/other-project.csv"
+        },
+        {
+          "url": "http://127.0.0.1:18080/projects/PIPE",
+          "csv": "@CSV_TMP_DIR@/pipe.csv"
+        }
+      ]
+    },
+    {
+      "name": "案件CSV飛ばす",
+      "sources": [
+        {
+          "url": "http://127.0.0.1:18080/projects/SKIP",
+          "csv": "@CSV_E2E_DIR@/skip-rows.csv"
+        },
+        {
+          "url": "http://127.0.0.1:18080/projects/DUP",
+          "csv": "@CSV_E2E_DIR@/duplicate.csv"
+        },
+        {
+          "url": "http://127.0.0.1:18080/projects/EMPTY",
+          "csv": "@CSV_E2E_DIR@/empty.csv"
+        }
+      ]
+    },
+    {
+      "name": "案件CSV1万",
+      "sources": [
+        {
+          "url": "http://127.0.0.1:18080/projects/TENK",
+          "csv": "@CSV_TMP_DIR@/rows-10000.csv"
+        }
+      ]
+    },
+    {
+      "name": "案件CSV場所-拡張子",
+      "sources": [
+        {
+          "url": "http://127.0.0.1:18080/projects/EXTX",
+          "csv": "@CSV_E2E_DIR@/upper.txt"
+        }
+      ]
+    },
+    {
+      "name": "案件CSV場所-大文字",
+      "sources": [
+        {
+          "url": "http://127.0.0.1:18080/projects/UPPER",
+          "csv": "@CSV_E2E_DIR@/upper.CSV"
+        }
+      ]
+    },
+    {
+      "name": "案件CSV場所-ホーム",
+      "sources": [
+        {
+          "url": "http://127.0.0.1:18080/projects/HOMEQ",
+          "csv": "~/.tmt-e2e-csv/home.csv"
+        }
+      ]
+    },
+    {
+      "name": "案件CSV場所-GitHub",
+      "sources": [
+        {
+          "url": "http://127.0.0.1:18081/org/csv-repo",
+          "csv": "@CSV_E2E_DIR@/upper.CSV"
+        }
+      ]
+    },
+    {
+      "name": "案件CSV場所-相対",
+      "sources": [
+        {
+          "url": "http://127.0.0.1:18080/projects/RELQ",
+          "csv": "relative/issues.csv"
+        }
+      ]
+    },
+    {
+      "name": "案件CSV混在",
+      "sources": [
+        {
+          "url": "http://127.0.0.1:18080/projects/MIXC",
+          "csv": "@CSV_TMP_DIR@/missing-mix.csv"
+        },
+        "http://127.0.0.1:18081/org/mix-repo"
+      ]
     }
   ],
   "taskMultiTracker.members": [
-    { "name": "山田 太郎", "accounts": ["Taro Yamada", "tyamada01"] },
-    { "name": "鈴木 花子", "accounts": ["hanako-s"] },
-    { "name": "佐藤 次郎", "accounts": ["hanako-s"] }
+    {
+      "name": "山田 太郎",
+      "accounts": ["Taro Yamada", "tyamada01"]
+    },
+    {
+      "name": "鈴木 花子",
+      "accounts": ["hanako-s"]
+    },
+    {
+      "name": "佐藤 次郎",
+      "accounts": ["hanako-s"]
+    }
   ],
   "taskMultiTracker.credentials": [
     {

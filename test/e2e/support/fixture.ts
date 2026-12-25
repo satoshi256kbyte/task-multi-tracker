@@ -242,6 +242,27 @@ export const FIXTURE_CACHE: CacheFile = {
         due: daysFromToday(-6),
       }),
     ]),
+    // CSV の取得元の E2E 用。案件CSV は前回の課題を1つ持ち、CSV にないので更新で外れる。案件CSV2 は全部取り直しで外れる
+    "backlog:127.0.0.1:18080/projects/DEMO": cached(OLD_FETCH, [
+      task("backlog:127.0.0.1:18080/DEMO-99", "backlog", "CSV 前回の課題"),
+    ]),
+    "backlog:127.0.0.1:18080/projects/MARK": cached(OLD_FETCH, [
+      task("backlog:127.0.0.1:18080/MARK-99", "backlog", "CSV2 前回の課題"),
+    ]),
+    // US3 の E2E 用。読めない CSV の取得元は、前回の課題を持つ。更新しても、前回のまま残る
+    ...Object.fromEntries(
+      ["MISS", "SHAPE", "BIG", "ROWS", "ELSE", "PIPE", "SKIP", "DUP", "EMPTY", "TENK", "MIXC"].map(
+        (key) => [
+          `backlog:127.0.0.1:18080/projects/${key}`,
+          cached(OLD_FETCH, [
+            task(`backlog:127.0.0.1:18080/${key}-99`, "backlog", `前回の課題 ${key}`),
+          ]),
+        ],
+      ),
+    ),
+    "github:127.0.0.1:18081/org/mix-repo": cached(OLD_FETCH, [
+      task("github:127.0.0.1:18081/org/mix-repo#1", "github", "前回の課題 MIXG"),
+    ]),
   },
 };
 

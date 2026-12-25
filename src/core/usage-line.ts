@@ -14,6 +14,11 @@ export function formatUsageLine(label: string, usage: CallUsage): string {
   return readable ? `${base}、残り ${withSeparators(remaining)}` : base;
 }
 
+/** CSV の取得元の行。ファイルの場所は入れない(FR-016) */
+export function formatCsvUsageLine(label: string, count: number): string {
+  return `${label}: CSV を読みました(${String(count)} 件)`;
+}
+
 /** 行に入ったトークンの値を *** に置き換える。空の値は無視する */
 export function maskSecrets(text: string, secrets: readonly string[]): string {
   return secrets.reduce(

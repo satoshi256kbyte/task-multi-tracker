@@ -1,6 +1,6 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
-import { formatUsageLine } from "../../src/core/usage-line";
+import { formatCsvUsageLine, formatUsageLine } from "../../src/core/usage-line";
 import type { CallUsage } from "../../src/core/types";
 
 function usage(partial: Partial<CallUsage> = {}, counts = [3, 1, 2]): CallUsage {
@@ -65,3 +65,10 @@ test.prop([fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER })])(
     expect(match?.[1]?.replaceAll(",", "")).toBe(String(remaining));
   },
 );
+
+describe("formatCsvUsageLine(FR-016)", () => {
+  it("取得元の名前と件数だけの行にする", () => {
+    expect(formatCsvUsageLine("PROJ_A", 12)).toBe("PROJ_A: CSV を読みました(12 件)");
+    expect(formatCsvUsageLine("PROJ_A", 0)).toBe("PROJ_A: CSV を読みました(0 件)");
+  });
+});

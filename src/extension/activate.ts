@@ -1,4 +1,5 @@
 // 起動の処理。設定と控えを読んで、案件の TreeView を出す(contracts/commands.md)。通信はしない。
+import os from "node:os";
 import path from "node:path";
 import * as vscode from "vscode";
 import { readMembers, readSettings } from "../config/settings";
@@ -92,7 +93,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // inspect() の workspaceValue だけを使う。マルチルートでは .code-workspace の値で、
     // 各フォルダーの設定(workspaceFolderValue)は読まない(FR-009)。制限モードではワークスペースの値を使わない(FR-010)
     const trusted = vscode.workspace.isTrusted;
-    settings = readSettings(config, trusted);
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    settings = readSettings(config, trusted, {
+      home: os.homedir(),
+      ...(folder === undefined ? {} : { workspaceFolder: folder }),
+    });
     const loadedMembers = readMembers(config, trusted);
     members = loadedMembers.members;
     tree.setProjects(settings.projects);
