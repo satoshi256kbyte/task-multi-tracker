@@ -173,6 +173,8 @@ describe("refresh-project-tasks/refresh-from-a-backlog-csv", () => {
     const board = await enterBoard("案件CSV失敗");
     const before = (await board.titles()).sort();
     assert.equal(before.length, 6);
+    // 全部取り直しの回の行も出力にあるので、この更新のあとに足された行だけを数える
+    const earlier = await readOutput();
     await board.click("button.refresh");
     await board.waitUntil(async () => await board.has(".error"), "失敗の表示が出ませんでした");
 
@@ -184,7 +186,10 @@ describe("refresh-project-tasks/refresh-from-a-backlog-csv", () => {
     await board.close();
 
     const output = await readOutput();
-    const notes = output.split("\n").filter((line) => line.includes("案件CSV失敗:"));
+    const notes = output
+      .slice(earlier.length)
+      .split("\n")
+      .filter((line) => line.includes("案件CSV失敗:"));
     assert.equal(notes.filter((line) => line.includes("CSV を読めません")).length, 4);
     assert.equal(notes.filter((line) => line.includes("CSV の形が違います")).length, 2);
     for (const name of ["MISS", "SHAPE", "BIG", "ROWS", "ELSE", "PIPE"]) {
@@ -278,7 +283,8 @@ describe("refresh-project-tasks/refresh-from-a-backlog-csv", () => {
       "CSV の課題が画面に出ませんでした",
     );
     await board.close();
-    assert.equal(api.requests.length, 0);
+    // 混在の案件の GitHub の呼び出しはあるので、この取得元の分だけを見る
+    assert.equal(api.requests.filter((r) => r.url.includes("HOMEQ")).length, 0);
     assert.ok(!(await readOutput()).includes(HOME_DIR));
   });
 });
