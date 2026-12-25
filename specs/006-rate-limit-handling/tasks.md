@@ -141,14 +141,14 @@
 
 **Independent Test**: 3サービスで更新と全部取り直しを行い、行の形と、URL、トークンが入らないことを見る。
 
-- [ ] T025 [P] [US3] ユニットテスト `test/unit/refresh.test.ts` と `test/unit/refetch.test.ts` に、`SourceOutcome.usage` が、失敗した取得元でも数えた分を持つこと、
+- [x] T025 [P] [US3] ユニットテスト `test/unit/refresh.test.ts` と `test/unit/refetch.test.ts` に、`SourceOutcome.usage` が、失敗した取得元でも数えた分を持つこと、
   同じ取得元を共有する案件の呼び出しの数は1回の更新で合計して1行になること、環境変数がない取得元は「呼び出し 0 回」になることを足す
   (FR-008、SC-005)。赤を確認する
-- [ ] T026 [US3] `src/extension/refresh.ts` と `src/extension/refetch.ts` で `SourceOutcome.usage` を集める。
+- [x] T026 [US3] `src/extension/refresh.ts` と `src/extension/refetch.ts` で `SourceOutcome.usage` を集める。
   `src/extension/commands.ts` が、
   取得元ごとに `formatUsageLine` の結果を、既存のトークンの値を `***` に置き換える関数を通して、出力チャネルへ1行書く(T025 を通す)。
   取得元の名前は、ホストとパスだけから作る(クエリとユーザー情報は除く。FR-006、FR-008)
-- [ ] T027 [P] [US3] ユニットテスト(`test/unit/refresh.test.ts` か `test/unit/commands` 相当の既存のテスト)に、Backlog の `apiKey`、
+- [x] T027 [P] [US3] ユニットテスト(`test/unit/refresh.test.ts` か `test/unit/commands` 相当の既存のテスト)に、Backlog の `apiKey`、
   URL のクエリ、ユーザー情報、トークンが行に入らないことを足す(spec.md User Story 3 の受け入れ4)。T026 のあとに通す。
   User Story 3 は製品モデルのシナリオを持たないので、E2E は足さない
 
@@ -158,16 +158,16 @@
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T028 [P] `stryker.conf.json` の範囲に `src/core/rate-limit.ts` と `src/core/usage-line.ts` を入れる(plan Technical Context)
-- [ ] T029 [P] `pnpm run check:read-only` が、新しい呼び出しを止めないことと、書き込み系の呼び出しがないことを確かめる(constitution II)
+- [x] T028 [P] `stryker.conf.json` の範囲に `src/core/rate-limit.ts` と `src/core/usage-line.ts` を入れる(plan Technical Context)
+- [x] T029 [P] `pnpm run check:read-only` が、新しい呼び出しを止めないことと、書き込み系の呼び出しがないことを確かめる(constitution II)
 - [ ] T030 docs/品質.md の品質ゲートを順に動かす
   (`pnpm run format:check && pnpm run lint && pnpm run check:read-only && pnpm run typecheck`、`pnpm run test:coverage`、
   `pnpm run test:mutation --incremental`、`pnpm run package`、`pnpm run test:e2e`)。合否は終了コードで決める。
   [quickstart.md](quickstart.md) の対応表のシナリオ2つがすべて通ることを確かめる
-- [ ] T031 `markdownlint-cli2` を `specs/006-rate-limit-handling/` に通す(`product-model/` を変えていないので `pdd-kit lint` は不要)
+- [x] T031 `markdownlint-cli2` を `specs/006-rate-limit-handling/` に通す(`product-model/` を変えていないので `pdd-kit lint` は不要)
 - [ ] T032 手動の確認([quickstart.md](quickstart.md) の2項目)。本物の GitHub、GitLab、Backlog で、出力チャネルに1行ずつ出て、
   ヘッダーが読めるときは「残り」が付くこと、行に URL、`apiKey`、トークンが入っていないこと。確かめられないときは、未確認と報告する
-- [ ] T033 機能の PR を出す前に、plan.md の Design Feedback の設計 PR(#44 と #46)が main にマージされているか `gh pr view` で確かめる。
+- [x] T033 機能の PR を出す前に、plan.md の Design Feedback の設計 PR(#44 と #46)が main にマージされているか `gh pr view` で確かめる。
   main が進んでいれば取り込む。マージされていなければ、機能の PR はマージせず、人に知らせる
 - [ ] T034 PR を出す前に `pdd-verify` で製品モデルと実装を突き合わせる(AGENTS.md)。食い違いは止めて人に聞く
 

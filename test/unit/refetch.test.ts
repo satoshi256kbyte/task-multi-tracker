@@ -10,7 +10,7 @@ import {
   type RefetchDeps,
   type RefetchTarget,
 } from "../../src/extension/refetch";
-import { RateLimitGate, refreshSources } from "../../src/extension/refresh";
+import { RateLimitGate, refreshSources, usageLines } from "../../src/extension/refresh";
 
 const SECRET = "super-secret-token";
 const NOW = new Date("2026-12-22T10:00:00.000Z");
@@ -640,5 +640,42 @@ describe("RateLimitGate の全部取り直し(FR-011)", () => {
     const second = await refetchSources([B_ONLY], cacheOf(), deps, gate);
     expect(calls).toHaveLength(1);
     expect(second.outcomes[0]?.error?.kind).toBe("rateLimit");
+  });
+});
+
+describe("全部取り直しの SourceOutcome.usage(FR-008、SC-005)", () => {
+  it("失敗した取得元でも数えた分を持ち、環境変数がない取得元は 0 回", async () => {
+    const { deps } = depsOf(
+      (s, options) => {
+        options.meter?.record("issues");
+        options.meter?.observe(10);
+        if (s.key === B.key) throw new SourceFailure(createSourceError("http", "org/b", 500));
+        return done([]);
+      },
+      (s) =>
+        s.key === C.key ? { kind: "missing", envName: "NO_ENV" } : { kind: "token", token: SECRET },
+    );
+    const { outcomes } = await refetchSources(targets, cacheOf(), deps);
+    expect(outcomes[0]?.usage.total).toBe(1);
+    expect(outcomes[1]?.result).toBe("failed");
+    expect(outcomes[1]?.usage).toEqual({
+      total: 1,
+      byKind: { issues: 1, reviews: 0, comments: 0 },
+      remaining: 10,
+    });
+    expect(outcomes[2]?.usage.total).toBe(0);
+  });
+
+  it("同じ取得元を共有する案件は、1回だけ取るので1行になる", async () => {
+    const { deps } = depsOf((_s, options) => {
+      options.meter?.record("issues");
+      return done([]);
+    });
+    const { outcomes } = await refetchSources(
+      [...targets, { projectName: "案件2", source: A }],
+      cacheOf(),
+      deps,
+    );
+    expect(usageLines(outcomes, [SECRET])).toHaveLength(3);
   });
 });

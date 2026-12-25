@@ -189,6 +189,24 @@ describe("GitHub: 残り 0 で次のページ、コメント、状態を呼ば�
     expect([...(result.reviews?.forget ?? [])]).toEqual(["github:github.com/org/repo#1"]);
   });
 
+  it("課題があとのページを残して止まったら、状態を呼ばず、取れたものも前回のままにする(表の1行目)", async () => {
+    const calls = counter();
+    server.use(
+      http.get(GITHUB_ISSUES, () =>
+        HttpResponse.json([ghIssue(1)], { headers: { ...EMPTY, link: NEXT_LINK } }),
+      ),
+      http.post(GRAPHQL, () => {
+        calls.n += 1;
+        return HttpResponse.json({});
+      }),
+    );
+    const result = await fetchSource(github, TOKEN, { since: null, meter: new CallMeter() });
+    expect(calls.n).toBe(0);
+    expect(result.complete).toBe(false);
+    expect(result.reviews?.keepMissing).toBe(true);
+    expect([...(result.reviews?.forget ?? [])]).toEqual([]);
+  });
+
   it("状態は、残りが 0 のページのあと次を呼ばず、失敗として返す", async () => {
     const calls = counter();
     server.use(

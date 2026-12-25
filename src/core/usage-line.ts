@@ -13,3 +13,11 @@ export function formatUsageLine(label: string, usage: CallUsage): string {
     typeof remaining === "number" && Number.isSafeInteger(remaining) && remaining >= 0;
   return readable ? `${base}、残り ${withSeparators(remaining)}` : base;
 }
+
+/** 行に入ったトークンの値を *** に置き換える。空の値は無視する */
+export function maskSecrets(text: string, secrets: readonly string[]): string {
+  return secrets.reduce(
+    (masked, secret) => (secret === "" ? masked : masked.split(secret).join("***")),
+    text,
+  );
+}

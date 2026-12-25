@@ -63,8 +63,8 @@ export async function refetchSources(
     }
     const previous = next.sources[source.key];
     const progress = previous?.refetch ?? null;
+    const meter = new CallMeter();
     try {
-      const meter = new CallMeter();
       const result = await deps.fetchSource(source, lookup.token, {
         since: null,
         meter,
@@ -120,11 +120,12 @@ export async function refetchSources(
         projectName,
         ...(withComments.comments === undefined ? {} : { comments: withComments.comments }),
         ...(result.reviews?.failed === true ? { reviewFailed: true } : {}),
+        usage: meter.usage(),
       });
     } catch (thrown) {
       const error = errorOf(source, thrown);
       gate.register(source.key, error);
-      outcomes.push({ ...failed(source, error), projectName });
+      outcomes.push({ ...failed(source, error, meter.usage()), projectName });
       forgetSourceReviews(next, source.key);
     }
   }

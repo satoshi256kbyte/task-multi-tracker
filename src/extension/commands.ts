@@ -2,7 +2,7 @@
 import * as vscode from "vscode";
 import { fetchComments, fetchSource } from "../adapters";
 import { lookupToken } from "../config/env";
-import type { LoadedSettings } from "../config/settings";
+import type { LoadedSettings, ResolvedSource } from "../config/settings";
 import type { SourceError } from "../core/errors";
 import type { CommentStatus, ViewScope } from "../core/messages";
 import type { CacheFile } from "../core/types";
@@ -11,7 +11,7 @@ import type { SourceErrors } from "../core/view-state";
 import { saveCache } from "../storage/cache";
 import { notificationsForRefetch, refetchSources } from "./refetch";
 import type { RefetchTarget } from "./refetch";
-import { notificationsFor, RateLimitGate, refreshSources } from "./refresh";
+import { notificationsFor, RateLimitGate, refreshSources, usageLines } from "./refresh";
 import type { RefreshDeps, RunLock } from "./refresh";
 import type { RefreshStatus } from "./status-bar";
 
@@ -37,6 +37,16 @@ export interface RefreshContext {
 }
 
 export type SourceErrorEntry = SourceErrors extends ReadonlyMap<string, infer V> ? V : never;
+
+/** 使った環境変数のトークンの値。出力チャネルの行を書く前に、*** に置き換えるために使う */
+function secretsOf(settings: LoadedSettings, sources: readonly ResolvedSource[]): string[] {
+  const values: string[] = [];
+  for (const source of sources) {
+    const lookup = lookupToken(source, settings.credentials);
+    if (lookup.kind === "token") values.push(lookup.token);
+  }
+  return values;
+}
 
 function errorEntry(error: SourceError): SourceErrorEntry {
   const entry: SourceErrorEntry = { kind: error.kind };
@@ -89,6 +99,7 @@ export async function runRefresh(
   });
   ctx.onChanged();
   if (!run.ran) return;
+  for (const line of usageLines(run.value, secretsOf(settings, sources))) ctx.log.appendLine(line);
   // 案件名、取得元の表示名、HTTP の状態の番号だけで作った文(FR-014)
   for (const note of notificationsFor(project.name, run.value)) {
     ctx.log.appendLine(note);
@@ -134,6 +145,8 @@ export async function runRefetchAll(ctx: RefreshContext): Promise<void> {
   });
   ctx.onChanged();
   if (!run.ran) return;
+  const used = targets.map((t) => t.source);
+  for (const line of usageLines(run.value, secretsOf(settings, used))) ctx.log.appendLine(line);
   // 案件名、取得元の表示名、HTTP の状態の番号だけで作った文(FR-014)
   for (const note of notificationsForRefetch(run.value)) {
     ctx.log.appendLine(note);

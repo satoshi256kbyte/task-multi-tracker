@@ -19,7 +19,8 @@ import {
   NEVER_FETCHED,
 } from "../core/merge";
 import type { CommentStatus } from "../core/messages";
-import type { CacheFile, SourceCache, Task } from "../core/types";
+import type { CacheFile, CallUsage, SourceCache, Task } from "../core/types";
+import { formatUsageLine, maskSecrets } from "../core/usage-line";
 
 export interface RefreshDeps {
   fetchSource(source: ResolvedSource, token: string, options: FetchOptions): Promise<FetchResult>;
@@ -43,6 +44,35 @@ export interface SourceOutcome {
   comments?: CommentStatus;
   /** PR と MR の状態を読めなかった(または上限で読めないものがある)とき。課題の結果とは別に持つ(FR-012) */
   reviewFailed?: boolean;
+  /** 呼び出しの数。失敗した取得元でも、数えた分を持つ(FR-008) */
+  usage: CallUsage;
+}
+
+export function emptyUsage(): CallUsage {
+  return { total: 0, byKind: { issues: 0, reviews: 0, comments: 0 }, remaining: null };
+}
+
+/** 取得元ごとに1行。同じ取得元の呼び出しは合計する。トークンの値は *** に置き換える(FR-006、FR-008) */
+export function usageLines(
+  outcomes: readonly SourceOutcome[],
+  secrets: readonly string[],
+): string[] {
+  const sums = new Map<string, { label: string; usage: CallUsage }>();
+  for (const { sourceKey, sourceLabel, usage } of outcomes) {
+    const sum = sums.get(sourceKey);
+    if (sum === undefined) {
+      sums.set(sourceKey, { label: sourceLabel, usage: { ...usage, byKind: { ...usage.byKind } } });
+      continue;
+    }
+    sum.usage.total += usage.total;
+    sum.usage.byKind.issues += usage.byKind.issues;
+    sum.usage.byKind.reviews += usage.byKind.reviews;
+    sum.usage.byKind.comments += usage.byKind.comments;
+    sum.usage.remaining = usage.remaining ?? sum.usage.remaining;
+  }
+  return [...sums.values()].map(({ label, usage }) =>
+    maskSecrets(formatUsageLine(label, usage), secrets),
+  );
 }
 
 /** 状態の読み取りの結果を、控えのタスクの `review` に反映する。結果がなければ(Backlog)、開いている PR/MR はない(FR-016) */
@@ -105,8 +135,12 @@ export interface RefreshResult {
   outcomes: SourceOutcome[];
 }
 
-export function failed(source: ResolvedSource, error: SourceError): SourceOutcome {
-  return { sourceKey: source.key, sourceLabel: source.label, result: "failed", error };
+export function failed(
+  source: ResolvedSource,
+  error: SourceError,
+  usage: CallUsage = emptyUsage(),
+): SourceOutcome {
+  return { sourceKey: source.key, sourceLabel: source.label, result: "failed", error, usage };
 }
 
 /** 失敗は種類だけを取り出す。通信の例外の文には URL やトークンが入りうるので、持ち出さない(R-02) */
@@ -181,8 +215,8 @@ export async function refreshSources(
     }
     const startedAt = deps.now().toISOString();
     const previous = next.sources[source.key];
+    const meter = new CallMeter();
     try {
-      const meter = new CallMeter();
       const result = await deps.fetchSource(source, lookup.token, {
         since: fetchedAtOf(previous),
         meter,
@@ -203,11 +237,12 @@ export async function refreshSources(
         result: result.complete ? "updated" : "incomplete",
         ...(withComments.comments === undefined ? {} : { comments: withComments.comments }),
         ...(result.reviews?.failed === true ? { reviewFailed: true } : {}),
+        usage: meter.usage(),
       });
     } catch (thrown) {
       const error = errorOf(source, thrown);
       gate.register(source.key, error);
-      outcomes.push(failed(source, error));
+      outcomes.push(failed(source, error, meter.usage()));
       forgetSourceReviews(next, source.key);
     }
   }

@@ -8,7 +8,10 @@ import { fetchGithubReviews } from "./review-github";
 import { fetchGitlabReviews } from "./review-gitlab";
 import type { FetchOptions, FetchResult, ReviewResult } from "./types";
 
-/** 残りが 0 なら状態を呼ばず、取れた PR/MR は「不明」、前回から残るものは前回のままにする(FR-004) */
+/**
+ * 残りが 0 なら状態を呼ばない。課題を取りきれていれば、取れた PR/MR は「不明」にする(表の2行目)。
+ * あとのページが残るなら、取れた分も前回のままにする(表の1行目)。前回から残るものは前回のまま(FR-004)
+ */
 async function readReviews(
   result: FetchResult,
   options: FetchOptions,
@@ -19,7 +22,7 @@ async function readReviews(
     states: new Map(),
     failed: true,
     keepMissing: true,
-    forget: new Set(result.tasks.map((task) => task.id)),
+    forget: new Set(result.complete ? result.tasks.map((task) => task.id) : []),
   };
 }
 

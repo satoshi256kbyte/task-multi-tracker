@@ -10,6 +10,7 @@ import {
   RateLimitGate,
   RunLock,
   refreshSources,
+  usageLines,
   type RefreshDeps,
 } from "../../src/extension/refresh";
 
@@ -162,7 +163,14 @@ describe("refreshSources(FR-004、FR-005)", () => {
     ]);
     expect(entry?.fetchedAt).toBe(NOW.toISOString());
     expect(entry?.complete).toBe(true);
-    expect(outcomes).toEqual([{ sourceKey: B.key, sourceLabel: "org/b", result: "updated" }]);
+    expect(outcomes).toEqual([
+      {
+        sourceKey: B.key,
+        sourceLabel: "org/b",
+        result: "updated",
+        usage: expect.anything() as unknown,
+      },
+    ]);
   });
 
   it("一度も取っていない取得元は since なしで全件を取り、項目を作る", async () => {
@@ -187,6 +195,7 @@ describe("refreshSources(FR-004、FR-005)", () => {
       sourceLabel: "org/b",
       result: "failed",
       error: { kind: "auth", sourceLabel: "org/b", status: 401 },
+      usage: expect.anything() as unknown,
     });
     expect(notificationsFor("案件A", outcomes).join("\n")).toContain("期限切れ");
   });
@@ -379,7 +388,13 @@ describe("refreshSources のコメント(FR-003、FR-006、FR-007、SC-006)", ()
     expect(entry?.commentsSince).toBe("p1");
     expect(entry?.fetchedAt).toBe(NOW.toISOString());
     expect(outcomes).toEqual([
-      { sourceKey: B.key, sourceLabel: "org/b", result: "updated", comments: "failed" },
+      {
+        sourceKey: B.key,
+        sourceLabel: "org/b",
+        result: "updated",
+        comments: "failed",
+        usage: expect.anything() as unknown,
+      },
     ]);
   });
 
@@ -576,6 +591,7 @@ describe("refreshSources の呼び出しの上限(FR-002、FR-003、FR-006、SC-
       sourceLabel: "org/b",
       result: "failed",
       error: { kind: "rateLimit", sourceLabel: "org/b", status: 429, waitMinutes: 7 },
+      usage: expect.anything() as unknown,
     });
     expect(notificationsFor("案件A", outcomes).join("\n")).toContain("あと 7 分");
   });
@@ -619,7 +635,12 @@ describe("残り 0 で止まったあとの控え(FR-003、FR-004、SC-002、dat
     expect(entry.complete).toBe(false);
     expect(entry.tasks.map((t) => t.id)).toEqual(["b1", "b2", "b9"]);
     expect(commentCalls).toEqual([]);
-    expect(outcomes[0]).toEqual({ sourceKey: B.key, sourceLabel: "org/b", result: "incomplete" });
+    expect(outcomes[0]).toEqual({
+      sourceKey: B.key,
+      sourceLabel: "org/b",
+      result: "incomplete",
+      usage: expect.anything() as unknown,
+    });
   });
 
   it("課題の最後の呼び出しで残り 0 なら、時刻を進め、コメントを読まず rateLimited にする", async () => {
@@ -712,6 +733,7 @@ describe("RateLimitGate(FR-007、FR-011)", () => {
       sourceLabel: "org/b",
       result: "failed",
       error: { kind: "rateLimit", sourceLabel: "org/b", status: 429, waitMinutes: 6 },
+      usage: expect.anything() as unknown,
     });
     expect(second.cache.sources[B.key]).toEqual(cacheOf().sources[B.key]);
   });
@@ -742,5 +764,63 @@ describe("RateLimitGate(FR-007、FR-011)", () => {
     });
     await refreshSources([B, C], cacheOf(), deps, new RateLimitGate());
     expect(calls.map((c) => c.key)).toEqual([B.key, C.key]);
+  });
+});
+
+describe("SourceOutcome.usage(FR-008、SC-005)", () => {
+  const counted = (s: ResolvedSource, options: FetchOptions): FetchResult => {
+    options.meter?.record("issues");
+    options.meter?.record("issues");
+    options.meter?.observe(4998);
+    if (s.key === C.key) {
+      throw new SourceFailure(createSourceError("http", "g/c", 500));
+    }
+    return done([]);
+  };
+
+  it("失敗した取得元でも、数えた分を持つ", async () => {
+    const { deps } = depsOf(counted);
+    const { outcomes } = await refreshSources([B, C], cacheOf(), deps);
+    expect(outcomes[0]?.usage.byKind.issues).toBe(2);
+    expect(outcomes[1]?.result).toBe("failed");
+    expect(outcomes[1]?.usage).toEqual({
+      total: 2,
+      byKind: { issues: 2, reviews: 0, comments: 0 },
+      remaining: 4998,
+    });
+  });
+
+  it("環境変数がない取得元は「呼び出し 0 回」になる", async () => {
+    const { deps } = depsOf(counted, () => ({ kind: "missing", envName: "NO_SUCH_ENV" }));
+    const { outcomes } = await refreshSources([B], cacheOf(), deps);
+    expect(usageLines(outcomes, [])).toEqual(["org/b: 呼び出し 0 回(課題 0、状態 0、コメント 0)"]);
+  });
+
+  it("同じ取得元の呼び出しの数は合計して1行になる", async () => {
+    const { deps } = depsOf(counted);
+    const first = await refreshSources([B], cacheOf(), deps);
+    const second = await refreshSources([B, C], cacheOf(), deps);
+    const lines = usageLines([...first.outcomes, ...second.outcomes], []);
+    expect(lines).toEqual([
+      "org/b: 呼び出し 4 回(課題 4、状態 0、コメント 0)、残り 4,998",
+      "g/c: 呼び出し 2 回(課題 2、状態 0、コメント 0)、残り 4,998",
+    ]);
+  });
+});
+
+describe("出力チャネルの行にトークンと URL を入れない(FR-006、FR-008、spec US3 受け入れ4)", () => {
+  it("トークンの値は *** に置き換わり、URL のクエリ、ユーザー情報は入らない", async () => {
+    const dirty = source("backlog", "backlog:h.example/projects/A", `A ${TOKEN}`);
+    const { deps } = depsOf((_s, options) => {
+      options.meter?.record("issues");
+      throw new SourceFailure(createSourceError("http", dirty.label, 500));
+    });
+    const { outcomes } = await refreshSources([dirty], cacheOf(), deps);
+    const text = usageLines(outcomes, [TOKEN]).join("\n");
+    expect(text).toContain("***");
+    expect(text).not.toContain(TOKEN);
+    expect(text).not.toContain("apiKey");
+    expect(text).not.toContain("https://");
+    expect(text).not.toContain("user:pass@");
   });
 });
