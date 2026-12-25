@@ -80,7 +80,7 @@ Write "None" in a row when nothing changes.*
 | docs/ | spec.md の DF-1〜DF-5(データ構造.md、外部API.md、セキュリティ.md) | 計画で新しい変更なし。計画は、その行の決まりのとおりに作る | #56 | merged |
 | docs/技術スタック.md | 実行時の依存(新しい行) | CSV の行の切り分けに `csv-parse`(同期版、版を固定)を使うと書く。理由は、引用符の中の改行と `""` の扱いを自作しないため。自作と比べた結果は research R-02 | #56 | merged |
 | docs/全体構成.md | エラーの扱い | CSV の取得元のエラーの種類(`csvUnreadable`、`csvShape`)は、通知の文だけ決まりに足す。文は取得元の名前と「読めない」「形が違う」「n 行を飛ばした」だけにする。2行を表に足す | #56 | merged |
-| product-model/ | scenarios/refresh-from-a-backlog-csv.md の「最後に取った時刻」 | 「CSV を書き出した時刻」を「CSV ファイルの更新時刻」に直す案(FR-004 と合わせる)。`/pdd-ideate` で案を作り、人が承認してから設計 PR に入れる。承認されないときは、spec の FR-004 を書き出した時刻に合わせ直す | #56(人の承認待ち) | proposed |
+| product-model/ | scenarios/refresh-from-a-backlog-csv.md の「最後に取った時刻」 | 「CSV を書き出した時刻」を「CSV ファイルの更新時刻」に直す案(FR-004 と合わせる)。`/pdd-ideate` で案を作り、人が承認してから設計 PR に入れる。承認されないときは、spec の FR-004 を書き出した時刻に合わせ直す | #56 | merged |
 | constitution | None | 変更なし | - | - |
 
 ## Project Structure
