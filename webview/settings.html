@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="{{csp}}" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>設定</title>
+    <style nonce="{{nonce}}">
+      body {
+        color: var(--vscode-foreground);
+        background: var(--vscode-editor-background);
+        font-family: var(--vscode-font-family);
+        padding: 0 16px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+      h1 {
+        font-size: 1.3em;
+        margin-right: auto;
+      }
+      [role="tablist"] {
+        display: flex;
+        gap: 4px;
+        margin: 12px 0 8px;
+      }
+      button[role="tab"][aria-selected="true"] {
+        background: var(--vscode-button-background);
+        color: var(--vscode-button-foreground);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--vscode-panel-border);
+        vertical-align: top;
+      }
+      input,
+      select {
+        color: var(--vscode-input-foreground);
+        background: var(--vscode-input-background);
+        border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+      }
+      .issue,
+      #banner {
+        color: var(--vscode-errorForeground);
+      }
+      #banner:empty {
+        display: none;
+      }
+      #dirty,
+      .note {
+        color: var(--vscode-descriptionForeground);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script nonce="{{nonce}}" src="{{script}}"></script>
+  </body>
+</html>
