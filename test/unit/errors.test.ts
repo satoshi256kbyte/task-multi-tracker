@@ -66,6 +66,28 @@ describe("describeSourceError", () => {
   });
 });
 
+describe("待つ時間(FR-005、FR-006)", () => {
+  it("waitMinutes があるときは、あと n 分と伝える", () => {
+    const error = createSourceError("rateLimit", "PROJ_A", 429, undefined, 5);
+    expect(error.waitMinutes).toBe(5);
+    expect(describeSourceError(error)).toContain("あと 5 分ほど待ってからもう一度押してください");
+  });
+
+  it("waitMinutes がないときは、今の文のままで、項目も付けない", () => {
+    const error = createSourceError("rateLimit", "PROJ_A", 429);
+    expect(error).toEqual({ kind: "rateLimit", sourceLabel: "PROJ_A", status: 429 });
+    expect(describeSourceError(error)).toContain("時間をおいてもう一度押してください");
+    expect(describeSourceError(error)).not.toContain("あと");
+  });
+
+  it("上限の文に、URL とトークンが入らない", () => {
+    const text = describeSourceError(createSourceError("rateLimit", "host/org", 403, undefined, 3));
+    expect(text).not.toMatch(/https?:/);
+    expect(text).not.toContain("apiKey");
+    expect(text).not.toContain("SECRET");
+  });
+});
+
 describe("SourceFailure", () => {
   it("エラーの値を持ち、文は種類だけにする", () => {
     const failure = new SourceFailure(createSourceError("auth", "org/repo", 401));

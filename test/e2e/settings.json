@@ -91,6 +91,18 @@
     {
       "name": "案件U",
       "sources": ["http://127.0.0.1:18081/org/u-repo"]
+    },
+    {
+      "name": "案件V",
+      "sources": ["http://127.0.0.1:18081/org/v-repo"]
+    },
+    {
+      "name": "案件W",
+      "sources": ["http://127.0.0.1:18081/org/v-repo"]
+    },
+    {
+      "name": "案件X",
+      "sources": ["http://127.0.0.1:18081/org/x-repo"]
     }
   ],
   "taskMultiTracker.members": [

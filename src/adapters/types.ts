@@ -1,5 +1,6 @@
 // 4つのアダプターが共有する入口と出口。失敗は SourceFailure で投げる(src/core/errors.ts)。
 import type { ResolvedSource } from "../config/settings";
+import type { CallMeter } from "./http";
 import type { PullRequestState, Task } from "../core/types";
 
 /** GitLab で、課題とマージリクエストのどちらを取っているか */
@@ -10,6 +11,8 @@ export interface FetchOptions {
   since: string | null;
   /** 全部取り直し。古い順に取り、`since` は使わない。`resume` は前回の続きの位置で、最初からなら null */
   refetch?: { resume: string | null; stream?: FetchStream };
+  /** 呼び出しの数と残りの記録。取得元の1回の取得ごとに作って渡す(research R-01) */
+  meter?: CallMeter;
 }
 
 /** 開いている PR/MR の状態の読み取りの結果(docs/外部API.md)。課題の取得とは別に失敗できる */
@@ -20,6 +23,8 @@ export interface ReviewResult {
   failed: boolean;
   /** 今回読んでいない開いているものの前の値を残す(Projects の全部取り直しの途中)。未設定は false */
   keepMissing?: boolean;
+  /** 状態の呼び出しをやめたとき、今回取れた PR/MR の id。前の値を捨てて `null`(不明)にする(FR-004) */
+  forget?: ReadonlySet<string>;
 }
 
 export interface FetchResult {
@@ -54,4 +59,6 @@ export type CommentFetcher = (
   source: ResolvedSource,
   token: string,
   since: string | null,
+  /** 取得元の1回の取得で共有する記録。残りが 0 なら呼ばない(FR-004) */
+  meter?: CallMeter,
 ) => Promise<CommentResult>;

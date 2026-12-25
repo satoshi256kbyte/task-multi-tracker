@@ -4,7 +4,14 @@ import { createSourceError, SourceFailure } from "../core/errors";
 import { normalizePullStatus, normalizeTask } from "../core/normalize";
 import { extractRefs, withRefs } from "../core/refs";
 import type { Task } from "../core/types";
-import { collectPages, PAGE_LIMIT, requestJson, type HttpContext } from "./http";
+import {
+  collectPages,
+  exhaustedOf,
+  PAGE_LIMIT,
+  requestJson,
+  type CallMeter,
+  type HttpContext,
+} from "./http";
 import { addRefs, expectArray, invalidResponse, isRecord, restResume, text, textAt } from "./json";
 import type { CommentResult, FetchOptions, FetchResult } from "./types";
 
@@ -74,6 +81,8 @@ export async function fetchGitlab(
     allowedHost: source.host,
     sourceLabel: source.label,
     headers: { "PRIVATE-TOKEN": token },
+    service: "gitlab",
+    meter: options.meter,
   };
   const projectId = encodeURIComponent(pathname.replace(/^\/+/, ""));
 
@@ -106,6 +115,7 @@ export async function fetchGitlab(
       },
       resume,
       maxPages,
+      exhaustedOf(ctx),
     );
 
   // 課題を取り終えてから、マージリクエストを取る。ページの上限は2つを合わせて数える(FR-006)
@@ -125,7 +135,7 @@ export async function fetchGitlab(
     }
     tasks.push(...issues.items);
     budget -= issues.pages;
-    if (budget <= 0) {
+    if (budget <= 0 || exhaustedOf(ctx)()) {
       // 課題で上限に届いた。続きは、マージリクエストの最初のページから
       const next =
         options.refetch !== undefined ? "1" : String(Number(start ?? "1") + issues.pages);
@@ -176,6 +186,7 @@ export async function fetchGitlabComments(
   source: ResolvedSource,
   token: string,
   since: string | null,
+  meter?: CallMeter,
 ): Promise<CommentResult> {
   const { protocol, pathname } = new URL(source.url);
   const endpoint = `${protocol}//${source.host}/api/graphql`;
@@ -183,10 +194,14 @@ export async function fetchGitlabComments(
     allowedHost: source.host,
     sourceLabel: source.label,
     headers: { "PRIVATE-TOKEN": token },
+    service: "gitlab",
+    meter,
   };
   const path = pathname.replace(/^\/+/, "");
   const base = `gitlab:${source.host}${pathname}`;
   const refs = new Map<string, string[]>();
+  // 残りが 0 なら、始めずに途中として返す(FR-004)
+  if (exhaustedOf(ctx)()) return { refs, next: since, status: "partial" };
 
   const readStream = async (stream: Stream, maxPages: number): Promise<CommentStream> => {
     const mark = stream === "issues" ? "#" : "!";
@@ -201,6 +216,7 @@ export async function fetchGitlabComments(
           method: "POST",
           body,
           headers: { "Content-Type": "application/json" },
+          kind: "comments",
         });
         const data = isRecord(json) ? json["data"] : undefined;
         const project = isRecord(data) ? data["project"] : undefined;
@@ -232,11 +248,16 @@ export async function fetchGitlabComments(
       },
       null,
       maxPages,
+      exhaustedOf(ctx),
     );
     return { complete: pages.complete, last, pages: pages.pages };
   };
 
   const issues = await readStream("issues", PAGE_LIMIT - 1);
+  // 課題で残りが 0 になったら、マージリクエストは読まない。続きは前回の位置のまま(FR-004)
+  if (exhaustedOf(ctx)()) {
+    return { refs, next: issues.complete ? since : (issues.last ?? since), status: "partial" };
+  }
   const merges = await readStream("merge_requests", PAGE_LIMIT - issues.pages);
   const stopped = [issues, merges].filter((s) => !s.complete).flatMap((s) => s.last ?? []);
   const lasts = [issues, merges].flatMap((s) => s.last ?? []);

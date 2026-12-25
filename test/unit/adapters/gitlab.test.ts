@@ -402,3 +402,39 @@ describe("GitLab の参照(FR-001)", () => {
     expect(tasks[0]?.refs).toEqual([]);
   });
 });
+
+describe("GitLab の呼び出しの上限(FR-002、FR-005、FR-010)", () => {
+  it("429 は rateLimit で、retry-after の秒数から待つ分を付ける", async () => {
+    server.use(
+      http.get(BASE, () =>
+        HttpResponse.json({}, { status: 429, headers: { "retry-after": "61" } }),
+      ),
+    );
+    const failure = await failureOf(fetchGitlab(source, TOKEN, { since: null }));
+    expect(failure.error).toMatchObject({ kind: "rateLimit", status: 429, waitMinutes: 2 });
+  });
+
+  it("403 で ratelimit-remaining が 0 なら rateLimit。retry-after は上限にしない", async () => {
+    server.use(
+      http.get(BASE, () =>
+        HttpResponse.json(
+          {},
+          { status: 403, headers: { "ratelimit-remaining": "0", "retry-after": "600" } },
+        ),
+      ),
+    );
+    const failure = await failureOf(fetchGitlab(source, TOKEN, { since: null }));
+    expect(failure.error.kind).toBe("rateLimit");
+    expect(failure.error.waitMinutes).toBeUndefined();
+  });
+
+  it("retry-after だけの 403 は auth のまま", async () => {
+    server.use(
+      http.get(BASE, () =>
+        HttpResponse.json({}, { status: 403, headers: { "retry-after": "60" } }),
+      ),
+    );
+    const failure = await failureOf(fetchGitlab(source, TOKEN, { since: null }));
+    expect(failure.error.kind).toBe("auth");
+  });
+});

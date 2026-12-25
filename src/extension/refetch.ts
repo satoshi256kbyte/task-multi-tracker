@@ -1,8 +1,10 @@
 // 全部取り直しの流れ(docs/全体構成.md「全部取り直す」)。VS Code に依存しないので、ユニットテストで確かめる。
 // 更新と同じ流れで、前回の時刻を使わずに古い順に取る。取りきれなかった取得元は、続きの位置を控えに覚える。
+import { CallMeter } from "../adapters/http";
 import type { RefreshDeps, SourceOutcome } from "./refresh";
 import {
   applyComments,
+  RateLimitGate,
   errorOf,
   failed,
   forgetSourceReviews,
@@ -10,7 +12,7 @@ import {
   withReviews,
 } from "./refresh";
 import type { ResolvedSource } from "../config/settings";
-import { describeSourceError } from "../core/errors";
+import { createSourceError, describeSourceError } from "../core/errors";
 import { mergeFull, NEVER_FETCHED } from "../core/merge";
 import type { CacheFile, RefetchProgress, SourceCache } from "../core/types";
 
@@ -38,6 +40,7 @@ export async function refetchSources(
   targets: readonly RefetchTarget[],
   cache: CacheFile,
   deps: RefetchDeps,
+  gate: RateLimitGate = new RateLimitGate(),
 ): Promise<RefetchResult> {
   const next: CacheFile = { version: 4, sources: { ...cache.sources } };
   const outcomes: RefetchOutcome[] = [];
@@ -52,11 +55,19 @@ export async function refetchSources(
       forgetSourceReviews(next, source.key);
       continue;
     }
+    const blocked = gate.get(source.key);
+    if (blocked !== undefined) {
+      outcomes.push({ ...failed(source, blocked), projectName });
+      forgetSourceReviews(next, source.key);
+      continue;
+    }
     const previous = next.sources[source.key];
     const progress = previous?.refetch ?? null;
     try {
+      const meter = new CallMeter();
       const result = await deps.fetchSource(source, lookup.token, {
         since: null,
+        meter,
         refetch: { resume: progress?.next ?? null, stream: progress?.stream ?? "issues" },
       });
       // 1回目を始めた時刻を使う。その後の更新が、取り直しの間に変わった課題を飛ばさないため
@@ -96,10 +107,12 @@ export async function refetchSources(
       const first = progress === null;
       const withComments = await applyComments(
         entry,
-        () => deps.fetchComments(source, lookup.token, first ? null : entry.commentsSince),
+        () => deps.fetchComments(source, lookup.token, first ? null : entry.commentsSince, meter),
         first,
+        meter,
       );
       next.sources[source.key] = withComments.entry;
+      if (meter.exhausted) gate.register(source.key, createSourceError("rateLimit", source.label));
       outcomes.push({
         sourceKey: source.key,
         sourceLabel: source.label,
@@ -109,7 +122,9 @@ export async function refetchSources(
         ...(result.reviews?.failed === true ? { reviewFailed: true } : {}),
       });
     } catch (thrown) {
-      outcomes.push({ ...failed(source, errorOf(source, thrown)), projectName });
+      const error = errorOf(source, thrown);
+      gate.register(source.key, error);
+      outcomes.push({ ...failed(source, error), projectName });
       forgetSourceReviews(next, source.key);
     }
   }

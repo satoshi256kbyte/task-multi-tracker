@@ -1,5 +1,6 @@
 // 更新の流れ(docs/全体構成.md「更新」)。VS Code に依存しないので、ユニットテストで確かめる。
 // 取得元を1つずつ順に呼び、結果を控えに反映する。失敗の文は種類から作り、URL と例外の文は持たない。
+import { CallMeter } from "../adapters/http";
 import type { CommentResult, FetchOptions, FetchResult, ReviewResult } from "../adapters/types";
 import type { TokenLookup } from "../config/env";
 import type { ResolvedSource } from "../config/settings";
@@ -27,6 +28,7 @@ export interface RefreshDeps {
     source: ResolvedSource,
     token: string,
     since: string | null,
+    meter?: CallMeter,
   ): Promise<CommentResult>;
   lookupToken(source: ResolvedSource): TokenLookup;
   now(): Date;
@@ -45,7 +47,12 @@ export interface SourceOutcome {
 
 /** 状態の読み取りの結果を、控えのタスクの `review` に反映する。結果がなければ(Backlog)、開いている PR/MR はない(FR-016) */
 export function withReviews(tasks: Task[], reviews: ReviewResult | undefined): Task[] {
-  return applyReviews(tasks, reviews?.states ?? null, reviews?.keepMissing === true);
+  return applyReviews(
+    tasks,
+    reviews?.states ?? null,
+    reviews?.keepMissing === true,
+    reviews?.forget,
+  );
 }
 
 /** 課題の取得が成功した取得元のコメントを読み、控えの項目に反映する。失敗しても課題は残し、位置は進めない */
@@ -53,13 +60,19 @@ export async function applyComments(
   entry: SourceCache,
   read: () => Promise<CommentResult>,
   reset = false,
+  meter?: CallMeter,
 ): Promise<{ entry: SourceCache; comments?: CommentStatus }> {
+  // 残りが 0 なら読まない。課題を取りきれていれば rateLimited、あとのページが残るなら画面の「取りきれていない」だけ(FR-004)
+  if (meter?.exhausted === true) {
+    return entry.complete ? { entry, comments: "rateLimited" } : { entry };
+  }
   let result: CommentResult;
   try {
     result = await read();
-  } catch {
-    // 失敗の種類も文も持たない。課題の結果はそのまま、位置は前のまま(R-05)
-    return { entry, comments: "failed" };
+  } catch (thrown) {
+    // 失敗の種類も文も持たない。課題の結果はそのまま、位置は前のまま(R-05)。上限は failed と区別する
+    const limited = thrown instanceof SourceFailure && thrown.error.kind === "rateLimit";
+    return { entry, comments: limited ? "rateLimited" : "failed" };
   }
   const tasks = reset ? entry.tasks.map((t) => ({ ...t, commentRefs: [] })) : entry.tasks;
   const next: SourceCache = {
@@ -68,6 +81,23 @@ export async function applyComments(
     commentsSince: result.next,
   };
   return result.status === "partial" ? { entry: next, comments: "partial" } : { entry: next };
+}
+
+/**
+ * 同じ更新(または全部取り直し)の中で、上限に当たった取得元を覚える。メモリだけで、次の更新では空から始める。
+ * 2回目以降の同じ取得元は、通信せずに登録した失敗を返す(FR-011)。待つ時間が残っていても、更新を押せば呼ぶ(FR-007)
+ */
+export class RateLimitGate {
+  private readonly errors = new Map<string, SourceError>();
+
+  get(key: string): SourceError | undefined {
+    return this.errors.get(key);
+  }
+
+  /** 上限の失敗だけを登録する。登録済みの値は変えない */
+  register(key: string, error: SourceError): void {
+    if (error.kind === "rateLimit" && !this.errors.has(key)) this.errors.set(key, error);
+  }
 }
 
 export interface RefreshResult {
@@ -131,6 +161,7 @@ export async function refreshSources(
   sources: readonly ResolvedSource[],
   cache: CacheFile,
   deps: RefreshDeps,
+  gate: RateLimitGate = new RateLimitGate(),
 ): Promise<RefreshResult> {
   const next: CacheFile = { version: 4, sources: { ...cache.sources } };
   const outcomes: SourceOutcome[] = [];
@@ -142,18 +173,30 @@ export async function refreshSources(
       forgetSourceReviews(next, source.key);
       continue;
     }
+    const blocked = gate.get(source.key);
+    if (blocked !== undefined) {
+      outcomes.push(failed(source, blocked));
+      forgetSourceReviews(next, source.key);
+      continue;
+    }
     const startedAt = deps.now().toISOString();
     const previous = next.sources[source.key];
     try {
+      const meter = new CallMeter();
       const result = await deps.fetchSource(source, lookup.token, {
         since: fetchedAtOf(previous),
+        meter,
       });
       const applied = applyResult(previous, result, startedAt);
       // 課題が成功した取得元だけ、コメントを読む(FR-003)
-      const withComments = await applyComments(applied, () =>
-        deps.fetchComments(source, lookup.token, applied.commentsSince),
+      const withComments = await applyComments(
+        applied,
+        () => deps.fetchComments(source, lookup.token, applied.commentsSince, meter),
+        false,
+        meter,
       );
       next.sources[source.key] = withComments.entry;
+      if (meter.exhausted) gate.register(source.key, createSourceError("rateLimit", source.label));
       outcomes.push({
         sourceKey: source.key,
         sourceLabel: source.label,
@@ -162,7 +205,9 @@ export async function refreshSources(
         ...(result.reviews?.failed === true ? { reviewFailed: true } : {}),
       });
     } catch (thrown) {
-      outcomes.push(failed(source, errorOf(source, thrown)));
+      const error = errorOf(source, thrown);
+      gate.register(source.key, error);
+      outcomes.push(failed(source, error));
       forgetSourceReviews(next, source.key);
     }
   }

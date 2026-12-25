@@ -11,7 +11,7 @@ import type { SourceErrors } from "../core/view-state";
 import { saveCache } from "../storage/cache";
 import { notificationsForRefetch, refetchSources } from "./refetch";
 import type { RefetchTarget } from "./refetch";
-import { notificationsFor, refreshSources } from "./refresh";
+import { notificationsFor, RateLimitGate, refreshSources } from "./refresh";
 import type { RefreshDeps, RunLock } from "./refresh";
 import type { RefreshStatus } from "./status-bar";
 
@@ -42,6 +42,7 @@ function errorEntry(error: SourceError): SourceErrorEntry {
   const entry: SourceErrorEntry = { kind: error.kind };
   if (error.status !== undefined) entry.status = error.status;
   if (error.envName !== undefined) entry.envName = error.envName;
+  if (error.waitMinutes !== undefined) entry.waitMinutes = error.waitMinutes;
   return entry;
 }
 
@@ -66,7 +67,7 @@ export async function runRefresh(
     ctx.status.show();
     ctx.onChanged();
     try {
-      const result = await refreshSources(sources, ctx.getCache(), deps);
+      const result = await refreshSources(sources, ctx.getCache(), deps, new RateLimitGate());
       ctx.setCache(result.cache);
       for (const outcome of result.outcomes) {
         if (outcome.error === undefined) ctx.errors.delete(outcome.sourceKey);
@@ -111,7 +112,7 @@ export async function runRefetchAll(ctx: RefreshContext): Promise<void> {
     ctx.status.show();
     ctx.onChanged();
     try {
-      const result = await refetchSources(targets, ctx.getCache(), deps);
+      const result = await refetchSources(targets, ctx.getCache(), deps, new RateLimitGate());
       ctx.setCache(result.cache);
       for (const outcome of result.outcomes) {
         if (outcome.error === undefined) ctx.errors.delete(outcome.sourceKey);

@@ -319,7 +319,9 @@ function commentStatusLines(sources: readonly SourceStatus[]): HTMLElement[] {
           el(
             "p",
             "comment-status-note",
-            `${source.sourceLabel}: コメントを取りきれていません。もう一度更新を押すと、続きから読みます`,
+            source.comments === "rateLimited"
+              ? `${source.sourceLabel}: コメントを取りきれていません。時間をおいてから、もう一度更新を押してください`
+              : `${source.sourceLabel}: コメントを取りきれていません。もう一度更新を押すと、続きから読みます`,
           ),
         ],
   );

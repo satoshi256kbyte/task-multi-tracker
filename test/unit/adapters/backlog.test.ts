@@ -211,3 +211,39 @@ describe("Backlog の参照(FR-001)", () => {
     expect(tasks[0]?.commentRefs).toEqual([]);
   });
 });
+
+describe("Backlog の呼び出しの上限(FR-002、FR-005、FR-010)", () => {
+  const PROJECT = "https://example.backlog.com/api/v2/projects/PROJ_A";
+
+  it("429 は rateLimit で、x-ratelimit-reset の時刻から待つ分を付ける", async () => {
+    const reset = String(Math.floor(Date.now() / 1000) + 290);
+    server.use(
+      http.get(PROJECT, () =>
+        HttpResponse.json({}, { status: 429, headers: { "x-ratelimit-reset": reset } }),
+      ),
+    );
+    const failure = await failureOf(fetchBacklog(source, KEY, { since: null }));
+    expect(failure.error).toMatchObject({ kind: "rateLimit", status: 429, waitMinutes: 5 });
+  });
+
+  it("403 で x-ratelimit-remaining が 0 なら rateLimit。戻る時刻がなければ待つ分は付けない", async () => {
+    server.use(
+      http.get(PROJECT, () =>
+        HttpResponse.json({}, { status: 403, headers: { "x-ratelimit-remaining": "0" } }),
+      ),
+    );
+    const failure = await failureOf(fetchBacklog(source, KEY, { since: null }));
+    expect(failure.error.kind).toBe("rateLimit");
+    expect(failure.error.waitMinutes).toBeUndefined();
+  });
+
+  it("残りがある 403 は auth のまま", async () => {
+    server.use(
+      http.get(PROJECT, () =>
+        HttpResponse.json({}, { status: 403, headers: { "x-ratelimit-remaining": "10" } }),
+      ),
+    );
+    const failure = await failureOf(fetchBacklog(source, KEY, { since: null }));
+    expect(failure.error.kind).toBe("auth");
+  });
+});

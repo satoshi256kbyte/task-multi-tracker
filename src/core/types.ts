@@ -2,6 +2,17 @@
 
 export type Service = "backlog" | "github" | "gitlab";
 
+/** 呼び出しの種類。課題(PR と MR を含む)、状態、コメント */
+export type CallKind = "issues" | "reviews" | "comments";
+
+/** 取得元の1回の取得で出した呼び出しの数。メモリの中だけで持つ(data-model.md) */
+export interface CallUsage {
+  total: number;
+  byKind: Record<CallKind, number>;
+  /** 最後に読めた残り。読めなければ null */
+  remaining: number | null;
+}
+
 export type TaskKind = "issue" | "pull_request" | "merge_request";
 
 export interface Task {

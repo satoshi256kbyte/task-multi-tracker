@@ -7,6 +7,7 @@ import { sourcesInScope } from "../../src/core/view-state";
 import type { CacheFile, SourceCache, Service, Task } from "../../src/core/types";
 import {
   notificationsFor,
+  RateLimitGate,
   RunLock,
   refreshSources,
   type RefreshDeps,
@@ -362,7 +363,7 @@ describe("refreshSources のコメント(FR-003、FR-006、FR-007、SC-006)", ()
       () => done([task("b1", "github", { title: "新しい題名" })]),
       undefined,
       () => {
-        throw new SourceFailure(createSourceError("rateLimit", "org/b", 429));
+        throw new SourceFailure(createSourceError("network", "org/b"));
       },
     );
     const before = cacheOf();
@@ -554,5 +555,192 @@ describe("PR/MR の状態の読み直し(FR-009、FR-012、FR-016)", () => {
     const entry = entryOf(cache, B.key);
     expect(entry.fetchedAt).toBe(OLD);
     expect(entry.tasks.map((t) => t.review)).toEqual([null, null]);
+  });
+});
+
+describe("refreshSources の呼び出しの上限(FR-002、FR-003、FR-006、SC-006)", () => {
+  it("最初の呼び出しから 429 で断られた取得元は前回のまま、待つ分が入り、他は新しくなる", async () => {
+    const { deps } = depsOf((s) => {
+      if (s.key === B.key) {
+        throw new SourceFailure(createSourceError("rateLimit", "org/b", 429, undefined, 7));
+      }
+      return done([task("c9", "gitlab")]);
+    });
+    const before = cacheOf();
+    const { cache, outcomes } = await refreshSources([B, C], before, deps);
+    expect(cache.sources[B.key]).toEqual(before.sources[B.key]);
+    expect(cache.sources[B.key]?.fetchedAt).toBe(OLD);
+    expect(cache.sources[C.key]?.fetchedAt).toBe(NOW.toISOString());
+    expect(outcomes[0]).toEqual({
+      sourceKey: B.key,
+      sourceLabel: "org/b",
+      result: "failed",
+      error: { kind: "rateLimit", sourceLabel: "org/b", status: 429, waitMinutes: 7 },
+    });
+    expect(notificationsFor("案件A", outcomes).join("\n")).toContain("あと 7 分");
+  });
+
+  it("待つ時間が分からない上限は waitMinutes なし。上限でない 403 は auth のまま", async () => {
+    const { deps } = depsOf((s) => {
+      if (s.key === B.key) {
+        throw new SourceFailure(createSourceError("rateLimit", "org/b", 403));
+      }
+      throw new SourceFailure(createSourceError("auth", "g/c", 403));
+    });
+    const { outcomes } = await refreshSources([B, C], cacheOf(), deps);
+    expect(outcomes[0]?.error).toEqual({ kind: "rateLimit", sourceLabel: "org/b", status: 403 });
+    expect(outcomes[1]?.error).toEqual({ kind: "auth", sourceLabel: "g/c", status: 403 });
+  });
+});
+
+describe("残り 0 で止まったあとの控え(FR-003、FR-004、SC-002、data-model の表)", () => {
+  const stopAfter =
+    (tasks: Task[], complete: boolean) =>
+    (_s: ResolvedSource, options: FetchOptions): FetchResult => {
+      options.meter?.observe(0);
+      return { tasks, complete, next: complete ? null : "3" };
+    };
+
+  it("取得ごとに CallMeter を渡す", async () => {
+    let meter: unknown;
+    const { deps } = depsOf((_s, options) => {
+      meter = options.meter;
+      return done([]);
+    });
+    await refreshSources([B], cacheOf(), deps);
+    expect(meter).toBeDefined();
+  });
+
+  it("課題があとのページを残して止まったら、取れた分を統合し、時刻を進めず、コメントを読まない", async () => {
+    const { deps, commentCalls } = depsOf(stopAfter([task("b9", "github")], false));
+    const { cache, outcomes } = await refreshSources([B], cacheOf(), deps);
+    const entry = entryOf(cache, B.key);
+    expect(entry.fetchedAt).toBe(OLD);
+    expect(entry.complete).toBe(false);
+    expect(entry.tasks.map((t) => t.id)).toEqual(["b1", "b2", "b9"]);
+    expect(commentCalls).toEqual([]);
+    expect(outcomes[0]).toEqual({ sourceKey: B.key, sourceLabel: "org/b", result: "incomplete" });
+  });
+
+  it("課題の最後の呼び出しで残り 0 なら、時刻を進め、コメントを読まず rateLimited にする", async () => {
+    const before = cacheOf();
+    const { deps, commentCalls } = depsOf(stopAfter([task("b9", "github")], true));
+    const { cache, outcomes } = await refreshSources([B], before, deps);
+    const entry = entryOf(cache, B.key);
+    expect(entry.fetchedAt).toBe(NOW.toISOString());
+    expect(entry.commentsSince).toBe(before.sources[B.key]?.commentsSince);
+    expect(commentCalls).toEqual([]);
+    expect(outcomes[0]).toMatchObject({ result: "updated", comments: "rateLimited" });
+  });
+
+  it("コメントが 429 か上限の 403 なら、位置と参照を前回のままにし、rateLimited にする", async () => {
+    const before = cacheOf();
+    const b1 = before.sources[B.key];
+    if (b1 === undefined) throw new Error("控えがありません");
+    before.sources[B.key] = {
+      ...b1,
+      commentsSince: "5",
+      tasks: [task("b1", "github", { commentRefs: ["x"] }), task("b2", "github")],
+    };
+    const { deps } = depsOf(
+      () => done([task("b2", "github", { updatedAt: "2026-12-05T00:00:00Z" })]),
+      undefined,
+      () => {
+        throw new SourceFailure(createSourceError("rateLimit", "org/b", 429, undefined, 3));
+      },
+    );
+    const { cache, outcomes } = await refreshSources([B], before, deps);
+    const entry = entryOf(cache, B.key);
+    expect(entry.fetchedAt).toBe(NOW.toISOString());
+    expect(entry.commentsSince).toBe("5");
+    expect(entry.tasks.find((t) => t.id === "b1")?.commentRefs).toEqual(["x"]);
+    expect(outcomes[0]).toMatchObject({ result: "updated", comments: "rateLimited" });
+  });
+
+  it("コメントが上限以外で失敗したら、今までどおり failed", async () => {
+    const { deps } = depsOf(
+      () => done([]),
+      undefined,
+      () => {
+        throw new SourceFailure(createSourceError("network", "org/b"));
+      },
+    );
+    const { outcomes } = await refreshSources([B], cacheOf(), deps);
+    expect(outcomes[0]).toMatchObject({ comments: "failed" });
+  });
+
+  it("状態を呼ばなかったとき、取れた PR は null、前回から残る PR は前回のまま", async () => {
+    const open = { approval: "approved", ci: "success", conflict: false } as const;
+    const before = cacheOf();
+    const b1 = before.sources[B.key];
+    if (b1 === undefined) throw new Error("控えがありません");
+    before.sources[B.key] = {
+      ...b1,
+      tasks: [
+        task("p1", "github", { kind: "pull_request", review: open }),
+        task("p2", "github", { kind: "pull_request", review: open }),
+      ],
+    };
+    const { deps } = depsOf((_s, options) => {
+      options.meter?.observe(0);
+      return {
+        tasks: [task("p1", "github", { kind: "pull_request" })],
+        complete: true,
+        next: null,
+        reviews: { states: new Map(), failed: true, keepMissing: true, forget: new Set(["p1"]) },
+      };
+    });
+    const { cache } = await refreshSources([B], before, deps);
+    const reviews = Object.fromEntries(entryOf(cache, B.key).tasks.map((t) => [t.id, t.review]));
+    expect(reviews).toEqual({ p1: null, p2: open });
+  });
+});
+
+describe("RateLimitGate(FR-007、FR-011)", () => {
+  const limited = () => {
+    throw new SourceFailure(createSourceError("rateLimit", "org/b", 429, undefined, 6));
+  };
+
+  it("同じ更新の中の同じ取得元の2回目は、通信せず、登録した失敗を返す", async () => {
+    const { deps, calls } = depsOf(limited);
+    const gate = new RateLimitGate();
+    const first = await refreshSources([B], cacheOf(), deps, gate);
+    const second = await refreshSources([B, C], first.cache, deps, gate);
+    expect(calls.map((c) => c.key)).toEqual([B.key, C.key]);
+    expect(second.outcomes[0]).toEqual({
+      sourceKey: B.key,
+      sourceLabel: "org/b",
+      result: "failed",
+      error: { kind: "rateLimit", sourceLabel: "org/b", status: 429, waitMinutes: 6 },
+    });
+    expect(second.cache.sources[B.key]).toEqual(cacheOf().sources[B.key]);
+  });
+
+  it("残り 0 で止まった取得元も登録し、待つ分は付けない", async () => {
+    const { deps, calls } = depsOf((_s, options) => {
+      options.meter?.observe(0);
+      return { tasks: [], complete: false, next: "2" };
+    });
+    const gate = new RateLimitGate();
+    await refreshSources([B], cacheOf(), deps, gate);
+    const second = await refreshSources([B], cacheOf(), deps, gate);
+    expect(calls).toHaveLength(1);
+    expect(second.outcomes[0]?.error).toEqual({ kind: "rateLimit", sourceLabel: "org/b" });
+  });
+
+  it("次の更新(新しい門)では、待つ時間が残っていても呼ぶ", async () => {
+    const { deps, calls } = depsOf(limited);
+    await refreshSources([B], cacheOf(), deps, new RateLimitGate());
+    await refreshSources([B], cacheOf(), deps, new RateLimitGate());
+    expect(calls).toHaveLength(2);
+  });
+
+  it("ほかの取得元は止めない", async () => {
+    const { deps, calls } = depsOf((s) => {
+      if (s.key === B.key) return limited();
+      return done([]);
+    });
+    await refreshSources([B, C], cacheOf(), deps, new RateLimitGate());
+    expect(calls.map((c) => c.key)).toEqual([B.key, C.key]);
   });
 });

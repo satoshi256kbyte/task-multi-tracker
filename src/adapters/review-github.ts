@@ -3,7 +3,14 @@
 import type { ResolvedSource } from "../config/settings";
 import type { PullRequestState } from "../core/types";
 import { githubGraphqlEndpoint, githubHeaders } from "./github";
-import { collectPages, requestJson, type HttpContext } from "./http";
+import {
+  collectPages,
+  exhaustedOf,
+  PAGE_LIMIT,
+  requestJson,
+  type CallMeter,
+  type HttpContext,
+} from "./http";
 import { isRecord, text } from "./json";
 import type { ReviewResult } from "./types";
 
@@ -62,37 +69,49 @@ export function toGithubReview(node: unknown): PullRequestState | null {
 export async function fetchGithubReviews(
   source: ResolvedSource,
   token: string,
+  meter?: CallMeter,
 ): Promise<ReviewResult> {
   const endpoint = githubGraphqlEndpoint(source);
   const ctx: HttpContext = {
     allowedHost: new URL(endpoint).host,
     sourceLabel: source.label,
     headers: githubHeaders(token),
+    service: "github",
+    meter,
   };
   const [owner = "", name = ""] = new URL(source.url).pathname.split("/").filter((s) => s !== "");
   const base = `github:${source.host}${new URL(source.url).pathname}`;
   const states = new Map<string, PullRequestState>();
   try {
-    const pages = await collectPages<never>(async (cursor) => {
-      const body = JSON.stringify({ query: QUERY, variables: { owner, name, cursor } });
-      const { json } = await requestJson(ctx, endpoint, { method: "POST", body });
-      // HTTP 200 でも errors に失敗が入る。文面は使わない(FR-012)
-      if (!isRecord(json) || json["errors"] !== undefined) throw new Error("graphql");
-      const data = json["data"];
-      const repository = isRecord(data) ? data["repository"] : undefined;
-      const connection = isRecord(repository) ? repository["pullRequests"] : undefined;
-      if (!isRecord(connection) || !Array.isArray(connection["nodes"])) throw new Error("shape");
-      for (const node of connection["nodes"] as unknown[]) {
-        const review = toGithubReview(node);
-        const number = isRecord(node) ? node["number"] : undefined;
-        if (review !== null && typeof number === "number") {
-          states.set(`${base}#${String(number)}`, review);
+    const pages = await collectPages<never>(
+      async (cursor) => {
+        const body = JSON.stringify({ query: QUERY, variables: { owner, name, cursor } });
+        const { json } = await requestJson(ctx, endpoint, {
+          method: "POST",
+          body,
+          kind: "reviews",
+        });
+        // HTTP 200 でも errors に失敗が入る。文面は使わない(FR-012)
+        if (!isRecord(json) || json["errors"] !== undefined) throw new Error("graphql");
+        const data = json["data"];
+        const repository = isRecord(data) ? data["repository"] : undefined;
+        const connection = isRecord(repository) ? repository["pullRequests"] : undefined;
+        if (!isRecord(connection) || !Array.isArray(connection["nodes"])) throw new Error("shape");
+        for (const node of connection["nodes"] as unknown[]) {
+          const review = toGithubReview(node);
+          const number = isRecord(node) ? node["number"] : undefined;
+          if (review !== null && typeof number === "number") {
+            states.set(`${base}#${String(number)}`, review);
+          }
         }
-      }
-      const info = connection["pageInfo"];
-      const end = isRecord(info) && info["hasNextPage"] === true ? text(info["endCursor"]) : null;
-      return { items: [], next: end };
-    }, null);
+        const info = connection["pageInfo"];
+        const end = isRecord(info) && info["hasNextPage"] === true ? text(info["endCursor"]) : null;
+        return { items: [], next: end };
+      },
+      null,
+      PAGE_LIMIT,
+      exhaustedOf(ctx),
+    );
     return { states, failed: !pages.complete };
   } catch {
     // 失敗の種類も文も持たない。課題は成功のまま、開いているものは「不明」になる

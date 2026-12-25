@@ -27,7 +27,7 @@ export type TaskView = Omit<Task, "url" | "assignee" | "refs" | "commentRefs"> &
 };
 
 /** コメントを取りきれなかった印。メモリの中だけで持ち、控えには入れない(research R-05) */
-export type CommentStatus = "partial" | "failed";
+export type CommentStatus = "partial" | "failed" | "rateLimited";
 
 export interface SourceStatus {
   sourceKey: string;
@@ -36,7 +36,7 @@ export interface SourceStatus {
   /** 一度も取っていなければ null */
   fetchedAt: string | null;
   /** 失敗の種類と HTTP の状態の番号だけ。URL と例外の文は持たない(FR-014) */
-  error: { kind: SourceErrorKind; status?: number; envName?: string } | null;
+  error: { kind: SourceErrorKind; status?: number; envName?: string; waitMinutes?: number } | null;
   /** ページの上限に届いて取りきれていない(FR-016)。未設定は取りきれている */
   incomplete?: boolean;
   /** コメントを取りきれていない(FR-006、FR-007)。未設定は取りきれている */
