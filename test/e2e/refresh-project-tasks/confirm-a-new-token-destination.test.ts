@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { ModalDialog, VSBrowser } from "vscode-extension-tester";
+import { By, VSBrowser } from "vscode-extension-tester";
 import { githubIssue, startFakeApi } from "../../fake-api/server";
 import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
@@ -32,24 +32,41 @@ describe("refresh-project-tasks/confirm-a-new-token-destination", () => {
     await board.close();
   }
 
+  // 確かめのダイアログ(window.dialogStyle は custom)を、画面の外の文書から探して答える
   async function answer(button: string): Promise<string> {
     const driver = VSBrowser.instance.driver;
-    await driver.wait(
-      async () => {
-        try {
-          await new ModalDialog().getMessage();
-          return true;
-        } catch {
-          return false;
-        }
-      },
-      20000,
-      "確かめのダイアログが出ませんでした",
+    await driver.switchTo().defaultContent();
+    let last = "";
+    const message: string = await driver
+      .wait<string>(
+        async () => {
+          try {
+            const found = await driver.findElements(
+              By.css(".monaco-dialog-box .dialog-message-text"),
+            );
+            const first = found[0];
+            return first === undefined ? false : await first.getText();
+          } catch (error) {
+            last = String(error);
+            return false;
+          }
+        },
+        20000,
+        "確かめのダイアログが出ませんでした",
+      )
+      .catch((error: unknown) => {
+        throw new Error(`${String(error)} ${last}`);
+      });
+    const buttons = await driver.findElements(
+      By.css(".monaco-dialog-box .dialog-buttons-row .monaco-button"),
     );
-    const dialog = new ModalDialog();
-    const message = await dialog.getMessage();
-    await dialog.pushButton(button);
-    return message;
+    for (const candidate of buttons) {
+      if ((await candidate.getText()).trim() === button) {
+        await candidate.click();
+        return message;
+      }
+    }
+    throw new Error(`ボタンが見つかりません: ${button}`);
   }
 
   it("「送らない」では通信せず、「送る」で取り、次の更新では聞かない", async () => {
