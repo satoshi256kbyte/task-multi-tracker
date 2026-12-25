@@ -87,6 +87,32 @@ describe("refresh-project-tasks/refresh-from-a-backlog-csv", () => {
     await rm(TMP_DIR, { recursive: true, force: true });
   });
 
+  // 起動時の設定の検査の通知は、ほかの通知に埋もれる前に、最初に読む
+  it("末尾が .csv でない、Backlog 以外の URL、ユーザー設定の相対パスの案件は出ず、通知に場所が出ない(US4-1、US4-6、US4-8、FR-012)", async () => {
+    const labels = await projectLabels();
+    for (const name of ["案件CSV場所-拡張子", "案件CSV場所-GitHub", "案件CSV場所-相対"]) {
+      assert.ok(!labels.includes(name), `${name} が一覧に出ています`);
+    }
+    // 通知は起動の少しあとに出るので、3つそろうまで待つ
+    const expected = ["案件CSV場所-拡張子", "案件CSV場所-GitHub", "案件CSV場所-相対"].map(
+      (name) => `案件「${name}」の sources[0] の形が違います`,
+    );
+    let messages: string[] = [];
+    await VSBrowser.instance.driver
+      .wait(async () => {
+        messages = await notificationMessages();
+        return expected.every((line) => messages.some((text) => text.includes(line)));
+      }, 15_000)
+      .catch(() => undefined);
+    for (const name of ["案件CSV場所-拡張子", "案件CSV場所-GitHub", "案件CSV場所-相対"]) {
+      assert.ok(
+        messages.some((text) => text.includes(`案件「${name}」の sources[0] の形が違います`)),
+        `${name} の通知がありません`,
+      );
+    }
+    assert.ok(messages.every((text) => !text.includes("upper.txt") && !text.includes("relative")));
+  });
+
   it("csv の取得元は、通信もトークンもなしで更新でき、CSV にない課題が外れ、更新時刻はファイルのものになる(FR-001〜FR-004、FR-016)", async () => {
     await selectRow("案件CSV");
     const board = await enterBoard("案件CSV");
@@ -230,21 +256,6 @@ describe("refresh-project-tasks/refresh-from-a-backlog-csv", () => {
     const output = await readOutput();
     assert.ok(output.includes("案件CSV混在: MIXC(127.0.0.1:18080): CSV を読めません"));
     assert.ok(!output.includes(TMP_DIR));
-  });
-
-  it("末尾が .csv でない、Backlog 以外の URL、ユーザー設定の相対パスの案件は出ず、通知に場所が出ない(US4-1、US4-6、US4-8、FR-012)", async () => {
-    const labels = await projectLabels();
-    for (const name of ["案件CSV場所-拡張子", "案件CSV場所-GitHub", "案件CSV場所-相対"]) {
-      assert.ok(!labels.includes(name), `${name} が一覧に出ています`);
-    }
-    const messages = await notificationMessages();
-    for (const name of ["案件CSV場所-拡張子", "案件CSV場所-GitHub", "案件CSV場所-相対"]) {
-      assert.ok(
-        messages.some((text) => text.includes(`案件「${name}」の sources[0] の形が違います`)),
-        `${name} の通知がありません`,
-      );
-    }
-    assert.ok(messages.every((text) => !text.includes("upper.txt") && !text.includes("relative")));
   });
 
   it("末尾が .CSV でも読める(US4-2)", async () => {

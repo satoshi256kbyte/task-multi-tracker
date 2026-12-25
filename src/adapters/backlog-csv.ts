@@ -1,7 +1,7 @@
 // Backlog の CSV の取得元(contracts/csv-source.md)。通信はしない。ファイルを読むだけで、書き込みも移動もしない。
 // 失敗の種類だけを投げる。パス、値、例外の文は持たない(FR-012)。
 import { constants } from "node:fs";
-import { lstat, open } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import type { ResolvedSource } from "../config/settings";
 import { decodeCsv, parseBacklogCsv } from "../core/backlog-csv";
@@ -37,8 +37,7 @@ export async function fetchBacklogCsv(source: ResolvedSource): Promise<CsvFetchR
   let bytes: Buffer;
   let modifiedAt: string;
   try {
-    if (!(await lstat(source.csv)).isFile()) throw failure(source, "csvUnreadable");
-    // 検査のあとに差し替えられても、リンクは辿らず、パイプで止まらない
+    // 検査は開いたあとの1回だけ。リンクは辿らず、パイプで止まらない
     const handle = await open(
       source.csv,
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,

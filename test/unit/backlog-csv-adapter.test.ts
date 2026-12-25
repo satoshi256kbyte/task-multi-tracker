@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
-  readFile,
+  open,
+  readdir,
   rmdir,
-  stat,
   symlink,
   unlink,
   utimes,
@@ -69,12 +69,20 @@ describe("fetchBacklogCsv(FR-003、FR-004、FR-016)", () => {
   });
 
   it("ファイルの書き込み、移動、削除をしない", async () => {
-    const before = await stat(file);
-    await fetchBacklogCsv(sourceOf(file));
-    const after = await stat(file);
-    expect(after.mtimeMs).toBe(before.mtimeMs);
-    expect(after.size).toBe(before.size);
-    expect(await readFile(file, "utf8")).toBe(CSV);
+    // 比べる時刻、大きさ、中身は、先に開いた同じファイルから読む
+    const handle = await open(file);
+    try {
+      const before = await handle.stat();
+      await fetchBacklogCsv(sourceOf(file));
+      const after = await handle.stat();
+      expect(after.mtimeMs).toBe(before.mtimeMs);
+      expect(after.size).toBe(before.size);
+      expect(after.nlink).toBe(before.nlink);
+      expect(await handle.readFile("utf8")).toBe(CSV);
+      expect(await readdir(path.dirname(file))).toContain(path.basename(file));
+    } finally {
+      await handle.close();
+    }
   });
 
   it("source.csv がなければ、読めない扱いにする", async () => {
