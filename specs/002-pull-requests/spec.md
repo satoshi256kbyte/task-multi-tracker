@@ -214,7 +214,7 @@
   マージ済みか下書きかも状態で分かる。
 - **控え**: 取得元ごとの保存内容。版 2 で種類を持ち、GitLab の続きは、課題かマージリクエストのどちらの途中かも持つ。
 
-詳細は [product-model/entities/task.md](../../product-model/entities/task.md) を参照する。
+詳細は [docs/製品のデータ.md](../../docs/製品のデータ.md) を参照する。
 
 ## Success Criteria *(mandatory)*
 

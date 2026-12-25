@@ -9,7 +9,7 @@
 [001-mvp-task-board](../001-mvp-task-board/plan.md) の課題の一覧の「担当」に、名寄せした名前を出す。
 名寄せは見せるときの処理にする。控えは変えず、通信もしない。
 
-- 製品の決まり: [match-assignees](../../product-model/capabilities/match-assignees/capability.md)
+- 製品の決まり: [match-assignees](../../docs/機能-担当者の名寄せ.md)
 - 決め方、設定: [docs/データ構造.md](../../docs/データ構造.md#担当者の名寄せ)
 - コマンド、一覧: [docs/画面構成.md](../../docs/画面構成.md#課題の画面)
 

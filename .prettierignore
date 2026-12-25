@@ -9,7 +9,6 @@ pnpm-lock.yaml
 # Markdown は markdownlint-cli2 で検査する
 *.md
 docs
-product-model
 specs
 .specify
 .kiro

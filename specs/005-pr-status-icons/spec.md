@@ -13,9 +13,9 @@
 製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は
 [docs/](../../docs/README.md) に従い、この文書には書かない。対象のシナリオは次の3つ。
 
-- [see-pull-request-states-at-a-glance](../../product-model/capabilities/switch-task-view/scenarios/see-pull-request-states-at-a-glance.md)
-- [refresh-pull-request-states](../../product-model/capabilities/refresh-project-tasks/scenarios/refresh-pull-request-states.md)
-- [filter-and-sort-by-pull-request-states](../../product-model/capabilities/switch-task-view/scenarios/filter-and-sort-by-pull-request-states.md)
+- [see-pull-request-states-at-a-glance](../../docs/機能-見せ方の切り替え.md)
+- [refresh-pull-request-states](../../docs/機能-案件の課題の更新.md)
+- [filter-and-sort-by-pull-request-states](../../docs/機能-見せ方の切り替え.md)
 
 決まりは [docs/画面構成.md](../../docs/画面構成.md#課題の画面)、[docs/外部API.md](../../docs/外部API.md)、
 [docs/データ構造.md](../../docs/データ構造.md)、[docs/全体構成.md](../../docs/全体構成.md)、
@@ -289,7 +289,7 @@
 - **札**: PR/MR の状態を、文字と色で小さく示す印。保存しない。札の種類は、下書き、承認済み、要修正、未承認、不明、
   CI ✓、CI ✗、CI …、競合。
 
-詳細は [product-model/entities/task.md](../../product-model/entities/task.md) を参照する。
+詳細は [docs/製品のデータ.md](../../docs/製品のデータ.md) を参照する。
 
 ## Success Criteria *(mandatory)*
 

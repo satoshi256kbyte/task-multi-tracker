@@ -14,9 +14,9 @@ Issue #30 の採用の施策。見送りの施策(ETag、取得元ごとの間�
 製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は
 [docs/](../../docs/README.md) に従い、この文書には書かない。対象のシナリオは次の2つ。
 
-- [stop-before-all-changes-arrive](../../product-model/capabilities/refresh-project-tasks/scenarios/stop-before-all-changes-arrive.md)
+- [stop-before-all-changes-arrive](../../docs/機能-案件の課題の更新.md)
   (上限に届く、断られる、最後に取った時刻を進めない、待つ時間を伝える)
-- [keep-tasks-when-a-service-fails](../../product-model/capabilities/refresh-project-tasks/scenarios/keep-tasks-when-a-service-fails.md)
+- [keep-tasks-when-a-service-fails](../../docs/機能-案件の課題の更新.md)
   (上限でない 403 を、トークンの期限切れか権限不足として出す)
 
 出力チャネルの呼び出し数の行(FR-008)と、上限の判定と待つ時間の純粋な処理(FR-009)、ヘッダーの読み方(FR-010)は、
@@ -198,7 +198,7 @@ URL とトークンが含まれないことを確かめる。
 - **取得元**: 呼び出しの数と、残りの数を持つ。上限で止まると、`fetchedAt` を進めない。
 - **上限の判定の結果**: 上限か否か、待つ分(`null` か 1〜1,440)。保存しない。
 
-詳細は [product-model/entities/project.md](../../product-model/entities/project.md) を参照する。
+詳細は [docs/製品のデータ.md](../../docs/製品のデータ.md) を参照する。
 
 ## Design Feedback
 

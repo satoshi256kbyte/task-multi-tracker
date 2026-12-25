@@ -51,7 +51,7 @@ corepack pnpm install
    `/speckit.specify`、`/speckit.clarify`、`/speckit.plan`、`/speckit.checklist`、
    `/speckit.tasks`、`/speckit.analyze`、`/speckit.implement`。
 2. 作業ブランチを切り、main への PR で取り込みます。main へ直接 push しません。
-3. 製品の振る舞いを変えるときは、先に `product-model/` を変えます。
+3. 製品の振る舞いを変えるときは、先に `docs/` の製品の記述を変えます。
    Spec Kit の途中で基本設計書を変えるべき内容が出たら、[AGENTS.md](AGENTS.md) の決まりで、機能と別の設計の PR で直します。
 4. テストを先に書き、失敗(赤)を確かめてから実装します。
 5. 実装が終わったら、`/speckit.analyze` で仕様と計画を突き合わせます。
@@ -62,7 +62,7 @@ corepack pnpm install
 | 文書 | 中身 |
 | --- | --- |
 | [docs/プロダクト概要.md](docs/プロダクト概要.md) | 製品が何か |
-| [product-model/](product-model/README.md) | 製品が何をするか(シナリオ) |
+| `docs/機能-*.md` | 機能ごとの、何をするか(シナリオ) |
 | [docs/](docs/README.md) | 基本設計書。どう作るか |
 | `specs/` | 機能ごとの仕様、計画、タスク。Spec Kit が作る |
 
