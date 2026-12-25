@@ -62,4 +62,4 @@ fetchBacklogCsv(source: ResolvedSource): Promise<FetchResult & { skipped: number
 | --- | --- |
 | `csvUnreadable` | 「{名前}: CSV を読めません」 |
 | `csvShape` | 「{名前}: CSV の形が違います」 |
-| 飛ばした行あり | 「{名前}: CSV の {n} 行を読めず、飛ばしました」 |
+| 飛ばした行あり | 「{名前}: CSV の {n} 行を飛ばしました」 |

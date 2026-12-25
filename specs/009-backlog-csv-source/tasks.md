@@ -11,7 +11,7 @@
 US2 は US1 の読み込みが使う純粋な部品(文字の形、行の変換)を作るので、US1 より先に置く(どちらも P1)。
 
 **Gate**: 設計 PR #53 はマージ済み。設計 PR #56 は spec.md の Design Feedback 5行(DF-1〜DF-5)を引き受ける。
-plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類の文、最後に取った時刻の定義)も、設計 PR #56 に入れた。
+plan.md の Design Feedback のうち、`csv-parse` の追加とエラーの種類の文の2行も、設計 PR #56 に入れた。空の `更新日` の行(proposed)は、設計 PR がまだない。
 実装中に `product-model/`、`docs/`、constitution は書き換えない。食い違いを見つけたら止めて人に聞く。
 製品のコードに、テストのための分岐は入れない。
 
@@ -23,7 +23,8 @@ plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類�
 ## Phase 1: Setup
 
 - [ ] T001 `pnpm install --frozen-lockfile` が終了コード0で通ることを確かめ、`test/fixtures/csv/` を作る(plan Project Structure)
-- [ ] T002 `package.json` の `dependencies` に `csv-parse` を、版を固定して足し、`pnpm-lock.yaml` を更新する(research R-02)。
+- [ ] T002 `package.json` の `dependencies` に `csv-parse` を、版 7.0.3 に固定して足し
+  (docs/技術スタック.md と一致することを確かめ)、`pnpm-lock.yaml` を更新する(research R-02)。
   あわせて `contributes.configuration` の `taskMultiTracker.projects` の `sources` の項目に、`csv`(文字列)を足す。
   前提: `docs/技術スタック.md` の依存の行を足す設計 PR が出ていること(Gate)
 
@@ -34,7 +35,7 @@ plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類�
 **⚠ CRITICAL**: このフェーズが終わるまで、ストーリーの作業を始めない。
 
 - [ ] T003 [P] ユニットテスト `test/unit/errors.test.ts` に、`csvUnreadable`(「{名前}: CSV を読めません」)、
-  `csvShape`(「{名前}: CSV の形が違います」)、飛ばした行あり(「{名前}: CSV の {n} 行を読めず、飛ばしました」)の文を足す。
+  `csvShape`(「{名前}: CSV の形が違います」)、飛ばした行あり(「{名前}: CSV の {n} 行を飛ばしました」。docs/全体構成.md と同じ文)の文を足す。
   文にパス、値、`errno` の文が入らないこと(FR-012)。赤を確認する
 - [ ] T004 `src/core/errors.ts` の `SourceErrorKind` に `csvUnreadable`、`csvShape` を足し、T003 の文を作る(T003 を通す。data-model.md)
 - [ ] T005 [P] ユニットテスト `test/unit/usage-line.test.ts` に、CSV 用の行「{取得元の名前}: CSV を読みました({n} 件)」を足す。
@@ -101,7 +102,7 @@ plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類�
 - [ ] T018 [P] [US1] ユニットテスト `test/unit/refresh.test.ts` と `test/unit/refetch.test.ts` に、`source.csv` がある取得元で、
   トークンの確認、送り先の確認、通信の層、`CallMeter` を通らないこと、環境変数がなくても環境変数の通知が出ないこと、
   更新と全部取り直すのどちらでも読み直して丸ごと置き換え、CSV にない課題が外れ、`fetchedAt` がファイルの更新時刻になり、
-  PR と MR の状態の取得とコメントのまとめ読みが呼ばれないことを足す(FR-001〜FR-004、FR-016。US1-1〜5)。赤を確認する
+  PR と MR の状態の取得とコメントのまとめ読みが呼ばれないことを足す(FR-001〜FR-004、FR-016。US1-1〜5。テストの名前は `refresh-from-a-backlog-csv` と `refetch-every-task`)。赤を確認する
 - [ ] T019 [US1] `src/adapters/index.ts` で、`source.csv` があれば `fetchBacklogCsv` を選ぶ。`src/extension/refresh.ts` と
   `src/extension/refetch.ts` で、`source.csv` があれば `lookupToken` と `confirmBeforeSend` を飛ばす(T018 を通す。
   続きの位置を持たず、複数回の取り直しの対象にならない。FR-001、FR-002、FR-003)
@@ -109,7 +110,7 @@ plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類�
   (T006 を使う。ファイルの場所は出さない。FR-016。US1-6)
 - [ ] T021 [US1] E2E `test/e2e/refresh-project-tasks/refresh-from-a-backlog-csv.test.ts` に、US1 の6つの受け入れシナリオを書く
   (偽の API の呼び出しが0回、課題が CSV の件数、CSV にない課題が外れる、環境変数なしでも通知が出ない、更新と全部取り直す、更新時刻、
-  呼び出し数の行)。CSV は `test/fixtures/csv/` の作り物だけ。先に赤を確認する。
+  呼び出し数の行)。更新と全部取り直すのテストの名前は `refetch-every-task` も拾えるようにする。CSV は `test/fixtures/csv/` の作り物だけ。先に赤を確認する。
   `src/webview/render.ts` が値を `textContent` で出すことも確かめる(FR-017)。実行は `pnpm test:e2e`
 
 **Checkpoint**: US1 と US2 だけで、CSV から更新できる。MVP の範囲はここまで。
@@ -123,7 +124,8 @@ plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類�
 **Independent Test**: US3 の11の受け入れシナリオの CSV を置き、前回の課題が残り、通知にファイルの中身と場所が出ない。
 
 - [ ] T022 [P] [US3] ユニットテスト `test/unit/backlog-csv.test.ts` に、飛ばす行を足す(FR-009、FR-010)。`キー` が空か `^{キー}-[0-9]+$` に合わない
-  (`PROJ-1/../x`、`PROJ-1?a=b`、別のプロジェクトのキー)、`件名` が空、`状態ID` が整数でない、`更新日` が空か `YYYY/MM/DD HH:MM` でない、
+  (`PROJ-1/../x`、`PROJ-1?a=b`、別のプロジェクトのキー)、`件名` が空、`状態ID` が整数でない、`更新日` が空か `YYYY/MM/DD HH:MM` でない
+  (空の `更新日` は plan.md の proposed 行しだい)、
   `開始日` か `期限日` が空でないのに `YYYY/MM/DD` でない行は飛ばし、飛ばした数だけを返すこと。空の日付は null にすること。
   同じ `キー` が2行なら `更新日` が新しい方を使い、外れた古い方は飛ばした数に数えないこと。
   データ行が0件なら `tasks: []`、1行目の列が足りないか使う行が0件なら形の違いになること(FR-006、FR-011)。
@@ -136,7 +138,7 @@ plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類�
 - [ ] T025 [US3] `src/adapters/backlog-csv.ts` に、`lstat` で通常のファイルかの検査、10 MB + 1 バイトまでの読み込み、開いたファイルの `fstat` の再検査を足す。
   失敗は `SourceFailure`(`csvUnreadable`、`csvShape`)にし、データ行の数の上限(T023)も `csvUnreadable` にする(T024 を通す)
 - [ ] T026 [P] [US3] ユニットテスト `test/unit/refresh.test.ts` に、`csvUnreadable` と `csvShape` のとき、その取得元の課題と `fetchedAt` が
-  前回のままで、通知に取得元の名前と文だけが出ること、飛ばした行があれば読めた課題で置き換えて「n 行を読めず、飛ばしました」を出すこと、
+  前回のままで、通知に取得元の名前と文だけが出ること、飛ばした行があれば読めた課題で置き換えて「{名前}: CSV の n 行を飛ばしました」を出すこと、
   1つの案件に `csv` の取得元と API の取得元があるとき、API の取得元は取れることを足す(US3-1、2、4、11)。赤を確認する
 - [ ] T027 [US3] `src/extension/refresh.ts` と `src/extension/refetch.ts` で、T026 のとおりに結果を控えと通知に反映する(T026 を通す。
   PR と MR の札は「不明」にしない。`cache.json` は版 4 のまま変えない)
@@ -179,8 +181,9 @@ plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類�
   `pnpm test:mutation` が基準点を超えることを確かめる(plan Testing)
 - [ ] T035 [P] `README.md` の「案件の設定」に、`csv` の書き方、API キーを渡さずに読めること、文字の形、ファイルの場所の決め、読めないときの動きを、
   利用者の言葉で書く(FR-019。開発者向けの内容は書かない)。`npm run lint:md` 相当の `pnpm lint:md` を通す
-- [ ] T036 [docs/品質.md](../../docs/品質.md) の品質ゲート14項目をすべて通す。`pnpm run format:check`、`pnpm run lint`、`pnpm run check:read-only`、
-  `pnpm run typecheck`、markdownlint-cli2、`pnpm exec pdd-kit lint`、`pnpm run test:coverage`、
+- [ ] T036 [docs/品質.md](../../docs/品質.md) の品質ゲート13項目をすべて通す。`pnpm run format:check`、`pnpm run lint`、`pnpm run check:read-only`、
+  `pnpm run typecheck`、markdownlint-cli2、
+  `pnpm run test:coverage`、
   `pnpm run test:mutation`、`pnpm run package`、
   `pnpm run test:e2e`、gitleaks、actionlint、OSV-Scanner(`csv-parse` が対象に入る)。
   CodeQL は CI で動く。判定は終了コードで行う([quickstart.md](quickstart.md))
@@ -188,15 +191,15 @@ plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類�
   テストの CSV に実物の中身がないことも確かめる(SC-006)
 - [ ] T038 利用者が自分の本物の CSV を決めた場所に置き、更新を押して、課題が出ることを手で確かめる([quickstart.md](quickstart.md))。
   結果にファイルの中身を書かない。この確認は利用者の手を待つ
-- [ ] T039 PR を出す前に `pdd-verify` で製品モデルと実装を突き合わせる(AGENTS.md)。食い違いは止めて人に聞く
+- [ ] T039 製品モデルとの対応は、各要件にシナリオの id のリンクがあることだけを、人のレビューで確かめる([docs/品質.md](../../docs/品質.md))
 
 ---
 
 ## Gate の確認
 
 - spec.md の DF-1〜DF-5: 設計 PR #56(merged)。マージを機能 PR のマージの前に済ませる
-- plan.md の3行(`csv-parse`、エラーの種類の文、最後に取った時刻の定義): 設計 PR #56(merged)。利用者の承認済み。
-  承認されないときは、FR-004 を直す
+- plan.md の `csv-parse`、エラーの種類の文の2行: 設計 PR #56(merged)。製品モデルの更新時刻は変更不要
+- plan.md の空の `更新日` の行: 状態 proposed。設計 PR がまだない。T022 の前に人が決める
 - 設計 PR のマージ後に `/speckit.analyze` をもう一度動かす
 
 ## Dependencies & Execution Order
@@ -218,4 +221,4 @@ plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類�
 
 1. MVP は US2 + US1(T001〜T021)。作り物の CSV から更新でき、偽の API が0回しか呼ばれない。
 2. 次に US3(読めないときも前回を失わない)。US4(場所の決め)は、US1 の `csv` の読み取りを足したあと、いつでも足せる。
-3. Polish で、品質ゲートと `pdd-verify` を通す。T038 は利用者の手が要る。
+3. Polish で、品質ゲートを通す。T038 は利用者の手が要る。

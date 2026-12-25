@@ -9,7 +9,7 @@
 
 ## 手順
 
-1. ユニットとプロパティ: `pnpm test:unit`(文字の形、改行、列の対応、飛ばす行、重複、10,000 行の境界、場所の解決)
+1. ユニットとプロパティ: `pnpm test`(文字の形、改行、列の対応、飛ばす行、重複、10,000 行の境界、場所の解決)
 2. 型、リンター、フォーマッター: `pnpm typecheck`、`pnpm lint`、`pnpm format:check`
 3. E2E: `pnpm test:e2e`(`refresh-from-a-backlog-csv.test.ts`)
 4. ミューテーション: `pnpm test:mutation`(`src/core/backlog-csv.ts` を範囲に入れる)

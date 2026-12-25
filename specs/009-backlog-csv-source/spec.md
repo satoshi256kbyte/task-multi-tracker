@@ -10,10 +10,11 @@
 トークン不要、ファイルの中身で丸ごと置き換える、fetchedAt はファイルの更新時刻、文字の形は UTF-8 で読めなければ Shift_JIS。
 E2E と単体テストの CSV は、作り物の値だけで作る(実物の中身を写さない)。"
 
-製品が何をするかは [product-model/](../../product-model/product.md) が正である。作り方は [docs/](../../docs/README.md) に従い、
-この文書には書かない。対象のシナリオは次の1つ。
+製品が何をするかは [product-model/](../../product-model/README.md) が正である。作り方は [docs/](../../docs/README.md) に従い、
+この文書には書かない。対象のシナリオは次の2つ。
 
 - [refresh-from-a-backlog-csv](../../product-model/capabilities/refresh-project-tasks/scenarios/refresh-from-a-backlog-csv.md)
+- [refetch-every-task](../../product-model/capabilities/refetch-all-tasks/scenarios/refetch-every-task.md)
 
 決まりは次の節にある。
 
@@ -64,7 +65,7 @@ E2E と単体テストの CSV は、作り物の値だけで作る(実物の中�
 3. **Given** `csv` を書いた取得元で、トークンの環境変数がない, **When** 更新を押す, **Then** 環境変数がないという通知は出ず、
    CSV から取れる(`refresh-from-a-backlog-csv`)
 4. **Given** CSV を置き換えた, **When** 更新と全部取り直すのそれぞれを押す, **Then** どちらも、ファイルを読み直して
-   中身で置き換える(`refresh-from-a-backlog-csv`)
+   中身で置き換える(`refresh-from-a-backlog-csv`、`refetch-every-task`)
 5. **Given** CSV を読めた, **When** 取得元の最後に取った時刻を見る, **Then** ファイルの更新時刻になっている
    (`refresh-from-a-backlog-csv`)
 6. **Given** CSV を読めた, **When** 呼び出しの数の行を見る, **Then** 「CSV を読みました(n 件)」が出て、ファイルの場所は出ない
@@ -183,14 +184,14 @@ E2E と単体テストの CSV は、作り物の値だけで作る(実物の中�
 ### Functional Requirements
 
 - **FR-001**: `csv` を書いた Backlog の取得元は、更新と全部取り直すのどちらでも、Backlog へ通信せず、そのファイルを読み直さなければならない。
-  ([docs/全体構成.md](../../docs/全体構成.md#csv-の取得元)、`refresh-from-a-backlog-csv`)
+  ([docs/全体構成.md](../../docs/全体構成.md#csv-の取得元)、`refresh-from-a-backlog-csv`、`refetch-every-task`)
 - **FR-002**: `csv` を書いた取得元には、トークンも `credentials` も環境変数も使ってはならない。環境変数がなくても、
   環境変数がないという通知を出してはならない。([docs/データ構造.md](../../docs/データ構造.md#taskmultitrackerprojects)、
   [constitution I](../../.specify/memory/constitution.md)、`refresh-from-a-backlog-csv`)
 - **FR-003**: ファイルの中身で、その取得元の課題を丸ごと置き換え、CSV にない課題は外さなければならない。差分も続きの位置も持たない。
   全部取り直すの取得元の結果([docs/全体構成.md](../../docs/全体構成.md#csv-の取得元))では、読めたときは「最後まで取れた」(取れた課題だけで
   置き換わる)、読めないときは「前回のまま」に当たる。続きの位置を持たず、複数回に分ける取り直し(`refetch-in-several-rounds`)の
-  対象にならない。(`refresh-from-a-backlog-csv`)
+  対象にならない。(`refresh-from-a-backlog-csv`、`refetch-every-task`)
 - **FR-004**: 読めたときの取得元の最後に取った時刻(`fetchedAt`)は、ファイルの更新時刻にしなければならない。読めないときは進めない。
   (`refresh-from-a-backlog-csv`)
 - **FR-005**: 文字は、まず UTF-8(先頭の BOM は外す)で読み、正しく読めなければ Shift_JIS(cp932)で読まなければならない。
@@ -208,13 +209,17 @@ E2E と単体テストの CSV は、作り物の値だけで作る(実物の中�
 - **FR-009**: `キー` のプロジェクトキーが設定の URL のプロジェクトキーと違う行(FR-007 の形に合わない行)は使わず、
   同じ `キー` が2行あれば `更新日` が新しい方を使わなければならない。形が合わなくて使わなかった行は、飛ばした行の数に数える。
   重複で外れた古い方は読めた行なので、飛ばした行の数に数えない。(`refresh-from-a-backlog-csv`)
-- **FR-010**: 次のどれかに当たる行は飛ばし、飛ばした行の数だけを通知しなければならない。値は通知に入れない。
+- **FR-010**: 次のどれかに当たる行は飛ばし、飛ばした行の数だけを通知しなければならない。値は通知に入れない。([docs/外部API.md](../../docs/外部API.md#backlog-の-csv))
   `キー` が空か FR-007 の形に合わない、`件名` が空、`状態ID` が整数でない、`更新日` が空か `YYYY/MM/DD HH:MM` の形でない、
-  `開始日` か `期限日` が空でないのに `YYYY/MM/DD` の形でない。`開始日` と `期限日` が空の行は飛ばさず、null にする。(`refresh-from-a-backlog-csv`)
+  `開始日` か `期限日` が空でないのに `YYYY/MM/DD` の形でない。`開始日` と `期限日` が空の行は飛ばさず、null にする。
+  空の `更新日` は、docs/外部API.md が「空の日付は null にする」と書く一方、docs/データ構造.md の `updatedAt` は `string` で null がなく、
+  docs の中で食い違う。この文書は、重複の新旧を決めるのに要るため、飛ばす案で書く。決めは plan.md の Design Feedback の proposed の行に出し、
+  設計 PR がマージされたら、この文を合わせる。(`refresh-from-a-backlog-csv`)
 - **FR-011**: ファイルがない、読めない、通常のファイルでない、ファイルの形が違う、10 MB を超える、データ行が 10,000 件を超える、
   データ行はあるのに1行も使えない(別のプロジェクトの CSV など)ときは、読まず(または結果を使わず)、
   その取得元を前回のまま残し、取得元ごとに1行で通知しなければならない。ほかの取得元の取得は続ける。データ行が0件のときだけ、課題を0件で置き換える。
-  (`refresh-from-a-backlog-csv`)
+  ([docs/外部API.md](../../docs/外部API.md#backlog-の-csv)、[docs/セキュリティ.md](../../docs/セキュリティ.md#csv-のファイル))
+  (`keep-tasks-when-a-service-fails`、`refresh-from-a-backlog-csv`)
 - **FR-012**: 通知とログには、ファイルの中身と場所を入れず、取得元の名前と、何が違うか(列が足りない、など)だけを出さなければならない。
   ([docs/セキュリティ.md](../../docs/セキュリティ.md#csv-のファイル)、[constitution I](../../.specify/memory/constitution.md)、`refresh-from-a-backlog-csv`)
 - **FR-013**: `csv` の場所は、絶対パスか `~/` で始まるパスとし、ワークスペースの設定ではワークスペースのフォルダーからの相対パスも
@@ -234,8 +239,8 @@ E2E と単体テストの CSV は、作り物の値だけで作る(実物の中�
 - **FR-017**: CSV の値は、画面に `textContent` で出し、HTML として解釈させない。
   ([docs/セキュリティ.md](../../docs/セキュリティ.md#csv-のファイル)、`refresh-from-a-backlog-csv`)
 - **FR-018**: E2E と単体テストで使う CSV は、作り物の値だけで作り、実物のファイルの中身(件名、人名、ホスト、キー)を写してはならない。
-  (テストの資産の決めで、振る舞いの要件ではない。`refresh-from-a-backlog-csv` のシナリオを確かめるテストに使う)
-  (対応する製品モデルのシナリオはない。テスト資産の決めで、[constitution I](../../.specify/memory/constitution.md) の秘密を持ち込まない方針による)
+  (振る舞いの要件ではなく、テストの資産の決め。検証の対象は `refresh-from-a-backlog-csv` のシナリオで、
+  [constitution I](../../.specify/memory/constitution.md) の秘密を持ち込まない方針による。`refresh-from-a-backlog-csv`)
 - **FR-019**: README の「案件の設定」に、`csv` の書き方、API キーを渡さずに読めること、文字の形、ファイルの場所の決め、読めないときの
   動きを、利用者の言葉で書かなければならない。(`refresh-from-a-backlog-csv`)
 

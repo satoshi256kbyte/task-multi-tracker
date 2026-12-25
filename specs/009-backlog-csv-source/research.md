@@ -12,7 +12,7 @@
 
 ## R-02: CSV の行の切り分け
 
-- Decision: `csv-parse` の同期版(`csv-parse/sync`)を使う。版を固定し、`pnpm-lock.yaml` で OSV-Scanner の対象にする。
+- Decision: `csv-parse` の同期版(`csv-parse/sync`)を使う。版は 7.0.3 に固定し(docs/技術スタック.md)、`pnpm-lock.yaml` で OSV-Scanner の対象にする。
   設定は `relax_column_count: true`、`skip_empty_lines: true`、`bom: false`(BOM は R-01 で外す)。行の区切りは自動で LF と CRLF を受ける
 - Rationale: 引用符の中の改行と `""` の扱いは、境界の場合が多い。10,000 行の数え方は「引用符の中の改行は1件」(spec の Edge Cases)なので、
   レコード単位で数える必要がある。一般的なライブラリがあるので、自作しない(グローバルの決まり「一般的なツールを優先」)
@@ -59,7 +59,7 @@
 ## R-08: 通知の種類
 
 - Decision: `SourceErrorKind` に `csvUnreadable`(ない、読めない、通常のファイルでない、10 MB 超、行数超)と `csvShape`(列が足りない、
-  使える行が0件、飛ばした行がある)を足す。飛ばした行があるが読めたときは、課題を置き換えたうえで、「n 行を飛ばしました」と1行で通知する。
+  データ行はあるのに使える行が0件)を足す。飛ばした行があるが読めたときは、形の違いではなく、読めた結果の通知として、課題を置き換えたうえで、「{名前}: CSV の n 行を飛ばしました」と1行で通知する(docs/全体構成.md と同じ文)。
   文には、取得元の名前と数だけを入れる(FR-012)
 - Rationale: 既存の `http` などに混ぜると、画面の文が「通信」を指してしまう。種類を分ければ、文を種類から作る既存の決めに合う
 - Alternatives considered: 汎用の `invalidResponse` を使い回す(文が合わない)
