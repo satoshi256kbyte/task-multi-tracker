@@ -47,6 +47,12 @@ describe("edit-settings/save-settings-to-the-folder", () => {
       { name: "フォルダーの案件", sources: [URL_A] },
     ]);
     assert.equal(JSON.stringify(await readUserSettings()), userBefore);
-    assert.equal(api.requests.length, 0);
+    // 保存しても、足した案件を取りに行かない。
+    // 同じ回の前のテスト(送り先の確かめ)のコメントの読み取りが遅れて届くことがあるので、足した取得元への要求だけを数える
+    const toNew = api.requests.filter((r) => r.url.includes("/org/ws-new"));
+    assert.deepEqual(
+      toNew.map((r) => r.url),
+      [],
+    );
   });
 });
