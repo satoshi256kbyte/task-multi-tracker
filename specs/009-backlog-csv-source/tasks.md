@@ -194,8 +194,8 @@ plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類�
 
 ## Gate の確認
 
-- spec.md の DF-1〜DF-5: 設計 PR #56(proposed)。マージを機能 PR のマージの前に済ませる
-- plan.md の3行(`csv-parse`、エラーの種類の文、最後に取った時刻の定義): 設計 PR #56(proposed)。利用者の承認済み。
+- spec.md の DF-1〜DF-5: 設計 PR #56(merged)。マージを機能 PR のマージの前に済ませる
+- plan.md の3行(`csv-parse`、エラーの種類の文、最後に取った時刻の定義): 設計 PR #56(merged)。利用者の承認済み。
   承認されないときは、FR-004 を直す
 - 設計 PR のマージ後に `/speckit.analyze` をもう一度動かす
 
