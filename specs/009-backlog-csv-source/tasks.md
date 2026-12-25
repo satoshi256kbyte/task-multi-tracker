@@ -11,8 +11,7 @@
 US2 は US1 の読み込みが使う純粋な部品(文字の形、行の変換)を作るので、US1 より先に置く(どちらも P1)。
 
 **Gate**: 設計 PR #53 はマージ済み。設計 PR #56 は spec.md の Design Feedback 5行(DF-1〜DF-5)を引き受ける。
-plan.md の Design Feedback の2行(`csv-parse` の追加、エラーの種類の文)は設計 PR が未作成なので、
-T002 と T003 の前に、設計 PR にまとめる(下の「Gate の確認」)。
+plan.md の Design Feedback の3行(`csv-parse` の追加、エラーの種類の文、最後に取った時刻の定義)も、設計 PR #56 に入れた。
 実装中に `product-model/`、`docs/`、constitution は書き換えない。食い違いを見つけたら止めて人に聞く。
 製品のコードに、テストのための分岐は入れない。
 
@@ -196,9 +195,7 @@ T002 と T003 の前に、設計 PR にまとめる(下の「Gate の確認」)�
 ## Gate の確認
 
 - spec.md の DF-1〜DF-5: 設計 PR #56(proposed)。マージを機能 PR のマージの前に済ませる
-- plan.md の2行(`docs/技術スタック.md` の `csv-parse`、`docs/全体構成.md` のエラーの種類の文): 設計 PR が未作成。
-  設計の PR は main から切る別のブランチ(`design/<中身>`)で出し、機能の PR の本文に `Depends on #<番号>` を書く
-- plan.md の product-model 1行(最後に取った時刻の定義): `/pdd-ideate` の案を人が承認してから、設計 PR に入れる。
+- plan.md の3行(`csv-parse`、エラーの種類の文、最後に取った時刻の定義): 設計 PR #56(proposed)。利用者の承認済み。
   承認されないときは、FR-004 を直す
 - 設計 PR のマージ後に `/speckit.analyze` をもう一度動かす
 
