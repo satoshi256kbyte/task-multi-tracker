@@ -777,7 +777,7 @@ describe("コメントの表示(US2、FR-006、FR-007、FR-012)", () => {
     expect(root.querySelector(".error")).toBeNull();
   });
 
-  it("rateLimited は、時間をおいて押す案内を textContent で出す", () => {
+  it("rateLimited も、ほかと同じ案内を textContent で出す(docs/画面構成.md)", () => {
     const base = state();
     const sources = [
       { ...at(base.sources, 0), comments: "rateLimited" as const },
@@ -785,7 +785,7 @@ describe("コメントの表示(US2、FR-006、FR-007、FR-012)", () => {
     ];
     mountBoard(root).update({ ...base, sources });
     expect(root.querySelector(".comment-status-note")?.textContent).toBe(
-      "PROJ_A: コメントを取りきれていません。時間をおいてから、もう一度更新を押してください",
+      "PROJ_A: コメントを取りきれていません。もう一度更新を押すと、続きから読みます",
     );
   });
 

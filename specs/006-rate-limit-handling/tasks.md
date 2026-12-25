@@ -160,7 +160,7 @@
 
 - [x] T028 [P] `stryker.conf.json` の範囲に `src/core/rate-limit.ts` と `src/core/usage-line.ts` を入れる(plan Technical Context)
 - [x] T029 [P] `pnpm run check:read-only` が、新しい呼び出しを止めないことと、書き込み系の呼び出しがないことを確かめる(constitution II)
-- [ ] T030 docs/品質.md の品質ゲートを順に動かす
+- [x] T030 docs/品質.md の品質ゲートを順に動かす
   (`pnpm run format:check && pnpm run lint && pnpm run check:read-only && pnpm run typecheck`、`pnpm run test:coverage`、
   `pnpm run test:mutation --incremental`、`pnpm run package`、`pnpm run test:e2e`)。合否は終了コードで決める。
   [quickstart.md](quickstart.md) の対応表のシナリオ2つがすべて通ることを確かめる

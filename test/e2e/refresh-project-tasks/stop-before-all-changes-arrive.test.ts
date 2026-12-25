@@ -117,6 +117,8 @@ describe("refresh-project-tasks/stop-before-all-changes-arrive", () => {
   it("残り 0 の返事は中身を使い、次のページ、コメント、状態を呼ばず、時刻が進まない(FR-004)", async () => {
     await selectRow("案件V");
     const board = await enterBoard("案件V");
+    // 偽の API は前のテストと共有なので、この更新の前からの増え方だけを見る
+    const graphqlBefore = api.count((r) => r.url.startsWith("/api/graphql"));
     await board.click("button.refresh");
     await board.waitUntil(
       async () => await board.has(".incomplete"),
@@ -136,7 +138,7 @@ describe("refresh-project-tasks/stop-before-all-changes-arrive", () => {
     );
     assert.equal(
       api.count((r) => r.url.startsWith("/api/graphql")),
-      0,
+      graphqlBefore,
     );
     assert.ok((await board.text(".last-updated")).includes("2026/12/1 "));
     await board.close();
