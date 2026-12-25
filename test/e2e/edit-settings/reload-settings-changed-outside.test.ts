@@ -7,6 +7,7 @@ import {
   openSettingsScreen,
   readUserSettings,
   writeUserSettings,
+  closeSettingsScreen,
 } from "../support/settings-ui";
 
 // 画面を開いたまま設定を外から変える(FR-020。シナリオ edit-settings/reload-settings-changed-outside)
@@ -20,6 +21,7 @@ describe("edit-settings/reload-settings-changed-outside", () => {
   });
 
   it("変更がなければ読み直す。あれば選ぶまで入れた内容が消えない。自分の保存では出ない", async () => {
+    await closeSettingsScreen();
     await openSettingsScreen();
     const screen = await enterSettings();
     await screen.click("[role=tab]", 2);
@@ -27,7 +29,9 @@ describe("edit-settings/reload-settings-changed-outside", () => {
     // 変更がなければ、自動で読み直す
     await writeUserSettings({ "taskMultiTracker.members": [{ name: "外A", accounts: ["a"] }] });
     await screen.waitUntil(
-      async () => await screen.has("tr.member input.name"),
+      async () =>
+        (await screen.has("tr.member input.name")) &&
+        (await screen.attribute("tr.member input.name", "value")) === "外A",
       "外での変更が反映されませんでした",
     );
     assert.equal(await screen.attribute("tr.member input.name", "value"), "外A");

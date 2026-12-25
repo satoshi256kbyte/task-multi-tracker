@@ -25,6 +25,16 @@ export async function openSettingsScreen(): Promise<void> {
   }
 }
 
+/** 前のテストの設定の画面と、閉じたときの知らせを消して、保存済みの中身から始める */
+export async function closeSettingsScreen(): Promise<void> {
+  if ((await openTitles()).includes(SETTINGS_TITLE)) {
+    await new EditorView().closeEditor(SETTINGS_TITLE);
+  }
+  for (const notification of await new Workbench().getNotifications()) {
+    await notification.dismiss();
+  }
+}
+
 export async function openTitles(): Promise<string[]> {
   await backToWorkbench();
   return new EditorView().getOpenEditorTitles();

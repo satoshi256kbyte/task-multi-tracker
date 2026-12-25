@@ -3,7 +3,12 @@ import { VSBrowser } from "vscode-extension-tester";
 import { startFakeApi } from "../../fake-api/server";
 import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
-import { enterSettings, openSettingsScreen, readUserSettings } from "../support/settings-ui";
+import {
+  enterSettings,
+  openSettingsScreen,
+  readUserSettings,
+  closeSettingsScreen,
+} from "../support/settings-ui";
 
 // 設定の回にはトークンの割り当てがないので、サービスがホストで決まる URL にする(保存では通信しない)
 const GOOD_URL = "https://github.com/org/front";
@@ -21,15 +26,17 @@ describe("edit-settings/refuse-invalid-settings", () => {
 
   it("形の違う URL、重なる名前、重なるキーでは何も書かれず、横に理由が出る。直すと保存できる", async () => {
     const before = await readUserSettings();
+    await closeSettingsScreen();
     await openSettingsScreen();
     const screen = await enterSettings();
+    await screen.click("[role=tab]", 0);
     const first = (await screen.texts("tr.project")).length;
     await screen.click("#add-project");
     await screen.click("#add-project");
     await screen.type("tr.project input.name", "重なる案件", first);
     await screen.type("tr.project input.name", "重なる案件", first + 1);
-    await screen.type("tr.project input.key", "dup", first);
-    await screen.type("tr.project input.key", "dup", first + 1);
+    await screen.type("tr.project input.key", "DUP", first);
+    await screen.type("tr.project input.key", "DUP", first + 1);
     await screen.type("tr.project input.url", "これはURLではありません", first);
     await screen.type("tr.project input.url", GOOD_URL, first + 1);
 
@@ -52,7 +59,7 @@ describe("edit-settings/refuse-invalid-settings", () => {
 
     // 直すと保存できる
     await screen.type("tr.project input.name", "直した案件", first + 1);
-    await screen.type("tr.project input.key", "fixed", first + 1);
+    await screen.type("tr.project input.key", "FIXED", first + 1);
     await screen.type("tr.project input.url", GOOD_URL, first);
     await screen.click("#save");
     await screen.waitUntil(
