@@ -41,11 +41,17 @@ describe("refresh-project-tasks/confirm-a-new-token-destination", () => {
       .wait<string>(
         async () => {
           try {
-            const found = await driver.findElements(
-              By.css(".monaco-dialog-box .dialog-message-text"),
+            const text = await driver.executeScript<string>(
+              "const e = document.querySelector('.monaco-dialog-box .dialog-message-text');" +
+                " return e === null ? '' : e.textContent;",
             );
-            const first = found[0];
-            return first === undefined ? false : await first.getText();
+            if (text !== "") return text;
+            last = await driver.executeScript<string>(
+              "const d = document.querySelector('.monaco-dialog-box');" +
+                " return (d === null ? 'no dialog box' : d.outerHTML.slice(0, 2000)) +" +
+                " ' frames=' + document.querySelectorAll('iframe').length + ' url=' + location.href;",
+            );
+            return false;
           } catch (error) {
             last = String(error);
             return false;
@@ -61,7 +67,11 @@ describe("refresh-project-tasks/confirm-a-new-token-destination", () => {
       By.css(".monaco-dialog-box .dialog-buttons-row .monaco-button"),
     );
     for (const candidate of buttons) {
-      if ((await candidate.getText()).trim() === button) {
+      const label = await driver.executeScript<string>(
+        "return arguments[0].textContent;",
+        candidate,
+      );
+      if (label.trim() === button) {
         await candidate.click();
         return message;
       }
