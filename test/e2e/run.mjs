@@ -31,6 +31,8 @@ const FOLDER_TESTS = new Set([
   "ignore-projects-of-an-untrusted-folder.test.js",
   "confirm-a-new-token-destination.test.js",
   "ignore-csv-of-an-untrusted-folder.test.js",
+  // CSV の取得元の回。案件が多いと画面の外に出て選べないので、CSV の案件だけの設定で別の回にする
+  "refresh-from-a-backlog-csv.test.js",
 ]);
 const scenarioFiles = [
   "view-project-tasks",
@@ -55,6 +57,8 @@ const SUITES = {
     "out/e2e/test/e2e/view-project-tasks/view-projects-of-a-folder.test.js",
     "out/e2e/test/e2e/refresh-project-tasks/confirm-a-new-token-destination.test.js",
   ],
+  // CSV の取得元の案件だけの設定で動かす回
+  csv: ["out/e2e/test/e2e/refresh-project-tasks/refresh-from-a-backlog-csv.test.js"],
   // 信頼の確認を入れた回。信頼していないフォルダー(制限モード)を確かめる
   untrusted: [
     "out/e2e/test/e2e/view-project-tasks/ignore-projects-of-an-untrusted-folder.test.js",
@@ -78,6 +82,22 @@ const baseSettings = readFileSync(path.join(root, "test/e2e/settings.json"), "ut
 mkdirSync(storage, { recursive: true });
 let settingsFile = path.join(storage, "settings-scenarios.json");
 writeFileSync(settingsFile, baseSettings);
+const CSV_PROJECT = /^案件CSV/;
+if (suite === "csv") {
+  // CSV の案件だけを残す。ほかの回の設定には、CSV の案件を入れない
+  const base = JSON.parse(baseSettings);
+  base["taskMultiTracker.projects"] = base["taskMultiTracker.projects"].filter((p) =>
+    CSV_PROJECT.test(p.name),
+  );
+  settingsFile = path.join(storage, "settings-csv.json");
+  writeFileSync(settingsFile, JSON.stringify(base));
+} else {
+  const base = JSON.parse(baseSettings);
+  base["taskMultiTracker.projects"] = base["taskMultiTracker.projects"].filter(
+    (p) => !CSV_PROJECT.test(p.name),
+  );
+  writeFileSync(settingsFile, JSON.stringify(base));
+}
 if (suite === "untrusted") {
   // 信頼の確認を入れ、起動時の確認の画面を出さない(制限モードのまま始める)
   const base = JSON.parse(baseSettings);

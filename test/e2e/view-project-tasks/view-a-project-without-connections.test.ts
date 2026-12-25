@@ -13,7 +13,8 @@ describe("view-project-tasks/view-a-project-without-connections", () => {
     const messages = await Promise.all(
       (await center.getNotifications(NotificationType.Any)).map((n) => n.getMessage()),
     );
-    const issue = messages.find((m) => m.includes("案件C"));
+    // 「案件CSV…」の案件の通知もあるので、「案件C」のあとに続く文字で見分ける
+    const issue = messages.find((m) => /案件C(?!SV)/.test(m));
     assert.equal(typeof issue, "string");
     assert.ok(issue?.includes("取得元"));
     // URL や設定の値は入らない

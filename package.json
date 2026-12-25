@@ -229,7 +229,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:mutation": "stryker run",
-    "test:e2e": "tsc -p test/e2e/tsconfig.json && node test/e2e/run.mjs scenarios && node test/e2e/run.mjs legacy && node test/e2e/run.mjs guards && node test/e2e/run.mjs folders && node test/e2e/run.mjs untrusted",
+    "test:e2e": "tsc -p test/e2e/tsconfig.json && node test/e2e/run.mjs scenarios && node test/e2e/run.mjs legacy && node test/e2e/run.mjs guards && node test/e2e/run.mjs folders && node test/e2e/run.mjs untrusted && node test/e2e/run.mjs csv",
     "build:extension": "esbuild src/extension/activate.ts --bundle --platform=node --format=cjs --target=node22 --external:vscode --sourcemap --outfile=dist/extension.js",
     "build:webview": "esbuild src/webview/main.ts --bundle --platform=browser --format=iife --target=es2023 --sourcemap --outfile=dist/webview.js",
     "build": "pnpm run build:extension && pnpm run build:webview",

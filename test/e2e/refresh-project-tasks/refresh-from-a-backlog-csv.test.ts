@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { statSync } from "node:fs";
-import { copyFile, mkdir, rmdir, unlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rm, rmdir, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -73,6 +73,8 @@ describe("refresh-project-tasks/refresh-from-a-backlog-csv", () => {
     await writeFile(path.join(TMP_DIR, "big.csv"), csvOfSize("BIG", 10 * 1024 * 1024 + 1));
     await writeFile(path.join(TMP_DIR, "rows-10001.csv"), rowsCsv("ROWS", 10_001));
     await writeFile(path.join(TMP_DIR, "rows-10000.csv"), rowsCsv("TENK", 10_000));
+    // 前の回の残りがあると mkfifo が失敗するので、先に消す
+    await rm(path.join(TMP_DIR, "pipe.csv"), { force: true });
     execFileSync("mkfifo", [path.join(TMP_DIR, "pipe.csv")]);
     // `~/` の場所の確認用。終わったら消す
     await mkdir(HOME_DIR, { recursive: true });
@@ -82,6 +84,7 @@ describe("refresh-project-tasks/refresh-from-a-backlog-csv", () => {
     await api.close();
     await unlink(HOME_CSV).catch(() => undefined);
     await rmdir(HOME_DIR).catch(() => undefined);
+    await rm(TMP_DIR, { recursive: true, force: true });
   });
 
   it("csv の取得元は、通信もトークンもなしで更新でき、CSV にない課題が外れ、更新時刻はファイルのものになる(FR-001〜FR-004、FR-016)", async () => {
