@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { readMembers } from "../../src/config/settings";
 
-function read(value: unknown, workspace?: unknown) {
-  return readMembers({
-    inspect: () => ({ globalValue: value, workspaceValue: workspace }),
-  });
+function read(value: unknown, workspace?: unknown, trusted = false) {
+  return readMembers(
+    { inspect: () => ({ globalValue: value, workspaceValue: workspace }) },
+    trusted,
+  );
 }
 
 describe("readMembers", () => {
@@ -17,8 +18,18 @@ describe("readMembers", () => {
     expect(read(undefined)).toEqual({ members: [], issues: [] });
   });
 
-  it("ワークスペースの設定は読まない", () => {
+  it("信頼していなければ、ワークスペースの設定は読まない(FR-010)", () => {
     expect(read(undefined, [{ name: "悪い", accounts: ["x"] }]).members).toEqual([]);
+    const rows = [{ name: "山田", accounts: ["a"] }];
+    expect(read(rows, [{ name: "悪い", accounts: ["x"] }]).members).toEqual(rows);
+  });
+
+  it("信頼していれば、ワークスペースの設定だけを使う(空の配列も「ある」)", () => {
+    const rows = [{ name: "山田", accounts: ["a"] }];
+    const ws = [{ name: "佐藤", accounts: ["b"] }];
+    expect(read(rows, ws, true).members).toEqual(ws);
+    expect(read(rows, [], true).members).toEqual([]);
+    expect(read(rows, undefined, true).members).toEqual(rows);
   });
 
   it("配列でなければ空にして、場所だけ通知する", () => {

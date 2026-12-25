@@ -1,9 +1,12 @@
 // 全部取り直しの流れ(docs/全体構成.md「全部取り直す」)。VS Code に依存しないので、ユニットテストで確かめる。
 // 更新と同じ流れで、前回の時刻を使わずに古い順に取る。取りきれなかった取得元は、続きの位置を控えに覚える。
 import { CallMeter } from "../adapters/http";
-import type { RefreshDeps, SourceOutcome } from "./refresh";
+import type { DestinationAnswers, RefreshDeps, SourceOutcome } from "./refresh";
 import {
   applyComments,
+  confirmBeforeSend,
+  declinedNotes,
+  declinedOutcome,
   RateLimitGate,
   errorOf,
   failed,
@@ -21,6 +24,8 @@ export type RefetchDeps = RefreshDeps;
 export interface RefetchTarget {
   projectName: string;
   source: ResolvedSource;
+  /** 案件のキー。なければ付けない */
+  projectKey?: string;
 }
 
 export interface RefetchOutcome extends SourceOutcome {
@@ -45,10 +50,11 @@ export async function refetchSources(
   const next: CacheFile = { version: 4, sources: { ...cache.sources } };
   const outcomes: RefetchOutcome[] = [];
   const done = new Set<string>();
-  for (const { projectName, source } of targets) {
+  const answers: DestinationAnswers = new Map();
+  for (const { projectName, source, projectKey } of targets) {
     if (done.has(source.key)) continue;
     done.add(source.key);
-    const lookup = deps.lookupToken(source);
+    const lookup = deps.lookupToken(source, projectKey);
     const missing = tokenFailure(source, lookup);
     if (missing !== null || lookup.kind !== "token") {
       if (missing !== null) outcomes.push({ ...missing, projectName });
@@ -58,6 +64,12 @@ export async function refetchSources(
     const blocked = gate.get(source.key);
     if (blocked !== undefined) {
       outcomes.push({ ...failed(source, blocked), projectName });
+      forgetSourceReviews(next, source.key);
+      continue;
+    }
+    const declined = await confirmBeforeSend(source, lookup, deps, answers);
+    if (declined !== null) {
+      outcomes.push({ ...declinedOutcome(source, declined), projectName });
       forgetSourceReviews(next, source.key);
       continue;
     }
@@ -141,8 +153,9 @@ export async function refetchSources(
 
 /** 利用者へ出す通知の文。案件名、取得元の表示名、HTTP の状態の番号だけで作る(FR-014) */
 export function notificationsForRefetch(outcomes: readonly RefetchOutcome[]): string[] {
-  const notes: string[] = [];
+  const notes = declinedNotes(outcomes);
   for (const outcome of outcomes) {
+    if (outcome.declined !== undefined) continue;
     if (outcome.result === "failed" && outcome.error !== undefined) {
       notes.push(`${outcome.projectName}: ${describeSourceError(outcome.error)}。${AGAIN}`);
     } else if (outcome.result === "incomplete") {

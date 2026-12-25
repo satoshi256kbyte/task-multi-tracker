@@ -47,13 +47,22 @@ describe("describeSourceError", () => {
   });
 
   it("足りない環境変数の名前を文に入れる", () => {
-    const error = createSourceError("missingToken", "org/repo", undefined, "GITHUB_TOKEN");
+    const error = createSourceError("missingToken", "org/repo", undefined, ["GITHUB_TOKEN"]);
     expect(error).toEqual({
       kind: "missingToken",
       sourceLabel: "org/repo",
-      envName: "GITHUB_TOKEN",
+      envNames: ["GITHUB_TOKEN"],
     });
     expect(describeSourceError(error)).toContain("GITHUB_TOKEN");
+  });
+
+  it("探した名前が2つなら「A と B」の形で文に入れる。値は入らない", () => {
+    const error = createSourceError("missingToken", "org/repo", undefined, [
+      "GITHUB_TOKEN_ACME",
+      "GITHUB_TOKEN",
+    ]);
+    expect(describeSourceError(error)).toContain("GITHUB_TOKEN_ACME と GITHUB_TOKEN");
+    expect(JSON.stringify(error)).not.toMatch(/secret/);
   });
 
   it("エラーの値は、種類と表示名と番号だけを持つ", () => {

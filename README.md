@@ -75,7 +75,12 @@ setx GITLAB_TOKEN "<トークン>"
 
 ## 案件の設定
 
-VS Code のユーザーの `settings.json` に書きます。ワークスペースの `.vscode/settings.json` に書いても使われません。
+ユーザーの `settings.json`、フォルダーの `.vscode/settings.json`、`.code-workspace` のどれにも書けます。
+
+- `projects` と `members` は、ワークスペース(`.vscode/settings.json` か `.code-workspace`)に書いてあれば、それだけを使います。なければユーザーの設定を使います。
+- `credentials` は足し合わせます。同じ `urlPrefix` はワークスペースの行を使います。
+- 複数のフォルダーを開いているときは、`.code-workspace` の値だけを使います。
+- 制限モード(信頼していないフォルダー)では、ワークスペースの設定を使わず、ユーザーの設定だけを使います。「このフォルダーを信頼する」を押すと切り替わります。
 
 取得元は、ブラウザで開いたときのページの URL をそのまま貼ります。
 
@@ -136,6 +141,22 @@ GitHub Projects の日付は、`Start date` と `Target date` という名前の
 | `*.backlog.com`、`*.backlog.jp` | `BACKLOG_API_KEY` |
 | `github.com` | `GITHUB_TOKEN` |
 | `gitlab.com` | `GITLAB_TOKEN` |
+
+### 案件ごとのトークン
+
+案件に `key`(大文字、数字、`_` で32文字まで)を書くと、環境変数の名前の後ろに `_<key>` を付けた名前を先に探します。
+なければ元の名前を使います。例: `key` が `ACME` の案件は、`GITHUB_TOKEN_ACME`、なければ `GITHUB_TOKEN`。
+`credentials` の `tokenEnv` も同じです(`BACKLOG_API_KEY_OTHER_ACME`)。`key` がない案件は元の名前だけを使います。
+
+```json
+{ "name": "案件A", "key": "ACME", "sources": ["https://github.com/org/front"] }
+```
+
+### 新しい送り先の確かめ
+
+ワークスペースの設定だけで決まった、新しい「ホストと環境変数」の組へトークンを送る前に、ダイアログで確かめます。
+「送る」を選ぶと、次からは聞きません。「送らない」か閉じると、その取得元は取りません。ユーザーの設定と、
+上の表のホスト(`github.com`、`gitlab.com`、`*.backlog.com`、`*.backlog.jp`)は聞きません。
 
 ## 操作
 

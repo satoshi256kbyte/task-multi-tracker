@@ -25,8 +25,10 @@ export function makeSource(
   over: Partial<ResolvedSource> = {},
 ): ResolvedSource {
   const parsed = new URL(url);
+  const sourceId = `${service}:${parsed.host}${parsed.pathname}`;
   return {
-    key: `${service}:${parsed.host}${parsed.pathname}`,
+    sourceId,
+    key: sourceId,
     service,
     host: parsed.host,
     url,

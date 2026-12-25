@@ -3,12 +3,14 @@ import * as vscode from "vscode";
 import { fetchComments, fetchSource } from "../adapters";
 import { lookupToken } from "../config/env";
 import type { LoadedSettings, ResolvedSource } from "../config/settings";
+import { destinationOf, needsConfirmation } from "../core/destinations";
 import type { SourceError } from "../core/errors";
 import type { CommentStatus, ViewScope } from "../core/messages";
 import type { CacheFile } from "../core/types";
 import { sourcesInScope } from "../core/view-state";
 import type { SourceErrors } from "../core/view-state";
 import { saveCache } from "../storage/cache";
+import { confirmDestination, isConfirmed } from "./confirm";
 import { notificationsForRefetch, refetchSources } from "./refetch";
 import type { RefetchTarget } from "./refetch";
 import { notificationsFor, RateLimitGate, refreshSources, usageLines } from "./refresh";
@@ -31,6 +33,8 @@ export interface RefreshContext {
   incompleteWaits: Map<string, number>;
   /** PR と MR の状態を読めなかった取得元。メモリの中だけで持ち、控えに入れない(設計 PR #41) */
   reviewFailed: Set<string>;
+  /** 「送る」と答えた組を覚える(フォルダーごと) */
+  state: vscode.Memento;
   lock: RunLock;
   status: RefreshStatus;
   log: vscode.OutputChannel;
@@ -40,11 +44,18 @@ export interface RefreshContext {
 
 export type SourceErrorEntry = SourceErrors extends ReadonlyMap<string, infer V> ? V : never;
 
+function keyOf(project: { key?: string }): { projectKey?: string } {
+  return project.key === undefined ? {} : { projectKey: project.key };
+}
+
 /** 使った環境変数のトークンの値。出力チャネルの行を書く前に、*** に置き換えるために使う */
-function secretsOf(settings: LoadedSettings, sources: readonly ResolvedSource[]): string[] {
+function secretsOf(
+  settings: LoadedSettings,
+  items: readonly { source: ResolvedSource; projectKey?: string }[],
+): string[] {
   const values: string[] = [];
-  for (const source of sources) {
-    const lookup = lookupToken(source, settings.credentials);
+  for (const { source, projectKey } of items) {
+    const lookup = lookupToken(source, settings.credentials, projectKey);
     if (lookup.kind === "token") values.push(lookup.token);
   }
   return values;
@@ -53,9 +64,23 @@ function secretsOf(settings: LoadedSettings, sources: readonly ResolvedSource[])
 function errorEntry(error: SourceError): SourceErrorEntry {
   const entry: SourceErrorEntry = { kind: error.kind };
   if (error.status !== undefined) entry.status = error.status;
-  if (error.envName !== undefined) entry.envName = error.envName;
+  if (error.envNames !== undefined) entry.envNames = error.envNames;
   if (error.waitMinutes !== undefined) entry.waitMinutes = error.waitMinutes;
   return entry;
+}
+
+/** 更新を始めた時点の設定で作る。返事を待つ間に設定が変わっても、その更新は同じ設定で進める(FR-014) */
+function depsOf(ctx: RefreshContext, settings: LoadedSettings): RefreshDeps {
+  return {
+    fetchSource,
+    fetchComments,
+    lookupToken: (source, projectKey) => lookupToken(source, settings.credentials, projectKey),
+    needsConfirmation: (source, lookup) =>
+      needsConfirmation(source, lookup, settings) &&
+      !(lookup.kind === "token" && isConfirmed(ctx.state, destinationOf(source, lookup))),
+    confirmDestination: (destination) => confirmDestination(ctx.state, destination),
+    now: () => new Date(),
+  };
 }
 
 /** 見せている範囲の取得元だけを更新する。実行中の2回目は何もしない */
@@ -69,17 +94,18 @@ export async function runRefresh(
   if (project === undefined) return;
   const sources = sourcesInScope(project.sources, scope);
 
-  const deps: RefreshDeps = {
-    fetchSource,
-    fetchComments,
-    lookupToken: (source) => lookupToken(source, settings.credentials),
-    now: () => new Date(),
-  };
+  const deps = depsOf(ctx, settings);
   const run = await ctx.lock.tryRun(async () => {
     ctx.status.show();
     ctx.onChanged();
     try {
-      const result = await refreshSources(sources, ctx.getCache(), deps, new RateLimitGate());
+      const result = await refreshSources(
+        sources,
+        ctx.getCache(),
+        deps,
+        new RateLimitGate(),
+        project.key,
+      );
       ctx.setCache(result.cache);
       for (const outcome of result.outcomes) {
         if (outcome.error === undefined) ctx.errors.delete(outcome.sourceKey);
@@ -103,7 +129,14 @@ export async function runRefresh(
   });
   ctx.onChanged();
   if (!run.ran) return;
-  for (const line of usageLines(run.value, secretsOf(settings, sources))) ctx.log.appendLine(line);
+  for (const line of usageLines(
+    run.value,
+    secretsOf(
+      settings,
+      sources.map((source) => ({ source, ...keyOf(project) })),
+    ),
+  ))
+    ctx.log.appendLine(line);
   // 案件名、取得元の表示名、HTTP の状態の番号だけで作った文(FR-014)
   for (const note of notificationsFor(project.name, run.value)) {
     ctx.log.appendLine(note);
@@ -115,14 +148,13 @@ export async function runRefresh(
 export async function runRefetchAll(ctx: RefreshContext): Promise<void> {
   const settings = ctx.getSettings();
   const targets: RefetchTarget[] = settings.projects.flatMap((project) =>
-    project.sources.map((source) => ({ projectName: project.name, source })),
+    project.sources.map((source) => ({
+      projectName: project.name,
+      source,
+      ...keyOf(project),
+    })),
   );
-  const deps: RefreshDeps = {
-    fetchSource,
-    fetchComments,
-    lookupToken: (source) => lookupToken(source, settings.credentials),
-    now: () => new Date(),
-  };
+  const deps = depsOf(ctx, settings);
   const run = await ctx.lock.tryRun(async () => {
     ctx.status.show();
     ctx.onChanged();
@@ -151,8 +183,7 @@ export async function runRefetchAll(ctx: RefreshContext): Promise<void> {
   });
   ctx.onChanged();
   if (!run.ran) return;
-  const used = targets.map((t) => t.source);
-  for (const line of usageLines(run.value, secretsOf(settings, used))) ctx.log.appendLine(line);
+  for (const line of usageLines(run.value, secretsOf(settings, targets))) ctx.log.appendLine(line);
   // 案件名、取得元の表示名、HTTP の状態の番号だけで作った文(FR-014)
   for (const note of notificationsForRefetch(run.value)) {
     ctx.log.appendLine(note);
