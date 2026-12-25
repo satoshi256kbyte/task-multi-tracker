@@ -94,6 +94,7 @@ export function buildState(
   members: readonly Member[] = [],
   comments: ReadonlyMap<string, CommentStatus> = new Map(),
   reviewFailed: ReadonlySet<string> = new Set(),
+  incompleteWaits: ReadonlyMap<string, number> = new Map(),
 ): StateMessage {
   const index = indexOf(cache, members);
   const views: TaskView[] = [];
@@ -109,7 +110,11 @@ export function buildState(
       fetchedAt: fetchedAtOf(entry),
       error: error ?? null,
     };
-    if (entry?.complete === false) status.incomplete = true;
+    if (entry?.complete === false) {
+      status.incomplete = true;
+      const wait = incompleteWaits.get(source.key);
+      if (wait !== undefined) status.incompleteWaitMinutes = wait;
+    }
     const commentStatus = comments.get(source.key);
     if (commentStatus !== undefined) status.comments = commentStatus;
     if (reviewFailed.has(source.key)) status.reviewFailed = true;

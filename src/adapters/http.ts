@@ -1,7 +1,7 @@
 // 4つのアダプターが共有する通信の入口。通信先の検査、リダイレクトの拒否、ページの上限、
 // HTTP の状態から SourceError への変換を、ここ1か所に置く(research R-01、docs/セキュリティ.md「通信先」)。
 import { createSourceError, SourceFailure, type SourceErrorKind } from "../core/errors";
-import { classifyRateLimit, parseRemaining } from "../core/rate-limit";
+import { classifyRateLimit, exhaustedWaitMinutes, parseRemaining } from "../core/rate-limit";
 import type { CallKind, CallUsage, Service } from "../core/types";
 
 /** 1回の取得で、取得元ごとに送るページの上限(docs/外部API.md) */
@@ -16,6 +16,7 @@ export class CallMeter {
   private readonly counts: Record<CallKind, number> = { issues: 0, reviews: 0, comments: 0 };
   private remaining: number | null = null;
   private stopped = false;
+  private wait: number | null = null;
 
   /** 残りが 0 になったか、上限に当たった。一度立ったら戻さない */
   get exhausted(): boolean {
@@ -26,11 +27,18 @@ export class CallMeter {
     this.counts[kind] += 1;
   }
 
-  /** 読めた残りで上書きする。読めなければ前の値を残す */
-  observe(remaining: number | null): void {
+  /** 残りが 0 の返事から読めた、待つ分(1〜1,440)。読めなければ null(FR-006) */
+  waitMinutes(): number | null {
+    return this.wait;
+  }
+
+  /** 読めた残りで上書きする。読めなければ前の値を残す。残りが 0 のとき、読めた待つ分を覚える */
+  observe(remaining: number | null, waitMinutes: number | null = null): void {
     if (remaining === null) return;
     this.remaining = remaining;
-    if (remaining === 0) this.stopped = true;
+    if (remaining !== 0) return;
+    this.stopped = true;
+    if (waitMinutes !== null) this.wait = waitMinutes;
   }
 
   stop(): void {
@@ -122,7 +130,15 @@ function kindForStatus(status: number): SourceErrorKind {
 function inspectResponse(ctx: HttpContext, response: Response): void {
   const headers = headerMap(response.headers);
   const service = ctx.service;
-  if (service !== undefined) ctx.meter?.observe(parseRemaining(service, headers));
+  if (service !== undefined && ctx.meter !== undefined) {
+    const remaining = parseRemaining(service, headers);
+    // 残り 0 の返事だけ、戻る時刻などから待つ分を読む(FR-006)
+    const wait =
+      remaining === 0 && response.status < 400
+        ? exhaustedWaitMinutes(service, headers, (ctx.now ?? Date.now)())
+        : null;
+    ctx.meter.observe(remaining, wait);
+  }
   if (response.status < 400) return;
   if (service === undefined) {
     if (response.status === 429) ctx.meter?.stop();

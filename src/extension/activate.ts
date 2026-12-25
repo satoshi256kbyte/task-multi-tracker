@@ -46,6 +46,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const errors = new Map<string, SourceErrorEntry>();
   const comments = new Map<string, CommentStatus>();
   const reviewFailed = new Set<string>();
+  const incompleteWaits = new Map<string, number>();
   const status = new RefreshStatus();
   const log = vscode.window.createOutputChannel("Task Multi Tracker");
   const tree = new ProjectTree();
@@ -65,6 +66,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             members,
             comments,
             reviewFailed,
+            incompleteWaits,
           );
     },
     onRefresh(projectName, scope) {
@@ -110,6 +112,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     errors,
     comments,
     reviewFailed,
+    incompleteWaits,
     lock,
     status,
     log,

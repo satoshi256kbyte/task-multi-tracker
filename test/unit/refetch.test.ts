@@ -608,6 +608,22 @@ describe("全部取り直しの上限(FR-003、FR-004、User Story 2 の受け�
     expect(second.calls[0]?.options.refetch).toEqual({ resume: "19", stream: "issues" });
   });
 
+  it("残り 0 で止まって待つ分が読めたら、登録と結果に付ける", async () => {
+    const { deps } = depsOf((_s, options) => {
+      options.meter?.observe(0, 8);
+      return stopped([task("b1", "github")], "19");
+    });
+    const gate = new RateLimitGate();
+    const one = await refetchSources([B_ONLY], cacheOf(), deps, gate);
+    expect(one.outcomes[0]).toMatchObject({ result: "incomplete", waitMinutes: 8 });
+    const two = await refetchSources([B_ONLY], one.cache, deps, gate);
+    expect(two.outcomes[0]?.error).toEqual({
+      kind: "rateLimit",
+      sourceLabel: "org/b",
+      waitMinutes: 8,
+    });
+  });
+
   it("最後の呼び出しで残り 0 なら、取りきれたとして時刻を進め、コメントは rateLimited", async () => {
     const { deps, commentCalls } = depsOf((_s, options) => {
       options.meter?.observe(0);

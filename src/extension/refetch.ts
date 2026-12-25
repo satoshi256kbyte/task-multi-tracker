@@ -112,11 +112,18 @@ export async function refetchSources(
         meter,
       );
       next.sources[source.key] = withComments.entry;
-      if (meter.exhausted) gate.register(source.key, createSourceError("rateLimit", source.label));
+      const waitMinutes = meter.waitMinutes() ?? undefined;
+      if (meter.exhausted) {
+        gate.register(
+          source.key,
+          createSourceError("rateLimit", source.label, undefined, undefined, waitMinutes),
+        );
+      }
       outcomes.push({
         sourceKey: source.key,
         sourceLabel: source.label,
         result: result.complete ? "updated" : "incomplete",
+        ...(!result.complete && waitMinutes !== undefined ? { waitMinutes } : {}),
         projectName,
         ...(withComments.comments === undefined ? {} : { comments: withComments.comments }),
         ...(result.reviews?.failed === true ? { reviewFailed: true } : {}),

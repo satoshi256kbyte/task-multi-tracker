@@ -27,6 +27,8 @@ export interface RefreshContext {
   errors: Map<string, SourceErrorEntry>;
   /** 取得元ごとの、コメントを取りきれていない印。メモリの中だけで持ち、控えに入れない(R-05) */
   comments: Map<string, CommentStatus>;
+  /** 取得元ごとの、取りきれていない理由が残り 0 のときの待つ分。メモリの中だけで持つ(FR-006) */
+  incompleteWaits: Map<string, number>;
   /** PR と MR の状態を読めなかった取得元。メモリの中だけで持ち、控えに入れない(設計 PR #41) */
   reviewFailed: Set<string>;
   lock: RunLock;
@@ -86,6 +88,8 @@ export async function runRefresh(
         if (outcome.result !== "failed") {
           if (outcome.comments === undefined) ctx.comments.delete(outcome.sourceKey);
           else ctx.comments.set(outcome.sourceKey, outcome.comments);
+          if (outcome.waitMinutes === undefined) ctx.incompleteWaits.delete(outcome.sourceKey);
+          else ctx.incompleteWaits.set(outcome.sourceKey, outcome.waitMinutes);
           if (outcome.reviewFailed === true) ctx.reviewFailed.add(outcome.sourceKey);
           else ctx.reviewFailed.delete(outcome.sourceKey);
         }
@@ -132,6 +136,8 @@ export async function runRefetchAll(ctx: RefreshContext): Promise<void> {
         if (outcome.result !== "failed") {
           if (outcome.comments === undefined) ctx.comments.delete(outcome.sourceKey);
           else ctx.comments.set(outcome.sourceKey, outcome.comments);
+          if (outcome.waitMinutes === undefined) ctx.incompleteWaits.delete(outcome.sourceKey);
+          else ctx.incompleteWaits.set(outcome.sourceKey, outcome.waitMinutes);
           if (outcome.reviewFailed === true) ctx.reviewFailed.add(outcome.sourceKey);
           else ctx.reviewFailed.delete(outcome.sourceKey);
         }

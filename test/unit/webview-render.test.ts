@@ -285,6 +285,17 @@ describe("更新ボタンと失敗の表示(FR-004、FR-005、FR-016)", () => {
     expect(root.querySelector(".incomplete")?.textContent).toContain("全部取り直す");
   });
 
+  it("取りきれていなくて待つ分が分かるときは、あと n 分を伝える", () => {
+    const base = state();
+    const sources = base.sources.map((s, i) =>
+      i === 0 ? { ...s, incomplete: true, incompleteWaitMinutes: 12 } : s,
+    );
+    mountBoard(root).update({ ...base, sources });
+    expect(root.querySelector(".incomplete")?.textContent).toBe(
+      "PROJ_A: 取りきれていません。あと 12 分ほど待って更新を押すか、全部取り直すを押してください",
+    );
+  });
+
   it("見せていない範囲の取得元の失敗は出さない", () => {
     const base = state({ scope: { kind: "service", service: "github" } });
     const sources = base.sources.map((s, i) =>

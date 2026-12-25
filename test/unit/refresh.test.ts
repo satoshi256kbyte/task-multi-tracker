@@ -573,6 +573,43 @@ describe("PR/MR の状態の読み直し(FR-009、FR-012、FR-016)", () => {
   });
 });
 
+describe("残り 0 で取りきれなかったときの待つ分(FR-006)", () => {
+  it("incomplete の結果に待つ分が入り、通知に「あと n 分」を出す", async () => {
+    const { deps } = depsOf((_s, options) => {
+      options.meter?.observe(0, 12);
+      return { tasks: [], complete: false, next: "2" };
+    });
+    const { outcomes } = await refreshSources([B], cacheOf(), deps);
+    expect(outcomes[0]).toMatchObject({ result: "incomplete", waitMinutes: 12 });
+    expect(notificationsFor("案件A", outcomes)).toEqual([
+      "案件A: org/b: 取りきれていません。まだ変わった課題が残っています。あと 12 分ほど待って更新を押すか、全部取り直すを押してください",
+    ]);
+  });
+
+  it("待つ分が読めないときは、入れず、今の文のまま", async () => {
+    const { deps } = depsOf((_s, options) => {
+      options.meter?.observe(0);
+      return { tasks: [], complete: false, next: "2" };
+    });
+    const { outcomes } = await refreshSources([B], cacheOf(), deps);
+    expect(outcomes[0]).not.toHaveProperty("waitMinutes");
+    expect(notificationsFor("案件A", outcomes)).toEqual([
+      "案件A: org/b: 取りきれていません。まだ変わった課題が残っています。全部取り直すを押すと、最後まで取れます",
+    ]);
+  });
+
+  it("課題を取りきれて、コメントが残り 0 で止まったときは、待つ分を入れず通知も出さない", async () => {
+    const { deps } = depsOf((_s, options) => {
+      options.meter?.observe(0, 12);
+      return done([task("b1", "github")]);
+    });
+    const { outcomes } = await refreshSources([B], cacheOf(), deps);
+    expect(outcomes[0]).toMatchObject({ result: "updated", comments: "rateLimited" });
+    expect(outcomes[0]).not.toHaveProperty("waitMinutes");
+    expect(notificationsFor("案件A", outcomes)).toEqual([]);
+  });
+});
+
 describe("refreshSources の呼び出しの上限(FR-002、FR-003、FR-006、SC-006)", () => {
   it("最初の呼び出しから 429 で断られた取得元は前回のまま、待つ分が入り、他は新しくなる", async () => {
     const { deps } = depsOf((s) => {
@@ -738,15 +775,30 @@ describe("RateLimitGate(FR-007、FR-011)", () => {
     expect(second.cache.sources[B.key]).toEqual(cacheOf().sources[B.key]);
   });
 
-  it("残り 0 で止まった取得元も登録し、待つ分は付けない", async () => {
+  it("残り 0 で止まった取得元も、返事から読めた待つ分を付けて登録する", async () => {
     const { deps, calls } = depsOf((_s, options) => {
-      options.meter?.observe(0);
+      options.meter?.observe(0, 9);
       return { tasks: [], complete: false, next: "2" };
     });
     const gate = new RateLimitGate();
     await refreshSources([B], cacheOf(), deps, gate);
     const second = await refreshSources([B], cacheOf(), deps, gate);
     expect(calls).toHaveLength(1);
+    expect(second.outcomes[0]?.error).toEqual({
+      kind: "rateLimit",
+      sourceLabel: "org/b",
+      waitMinutes: 9,
+    });
+  });
+
+  it("残り 0 で待つ分が読めないときは、待つ分を付けない", async () => {
+    const { deps } = depsOf((_s, options) => {
+      options.meter?.observe(0);
+      return { tasks: [], complete: false, next: "2" };
+    });
+    const gate = new RateLimitGate();
+    await refreshSources([B], cacheOf(), deps, gate);
+    const second = await refreshSources([B], cacheOf(), deps, gate);
     expect(second.outcomes[0]?.error).toEqual({ kind: "rateLimit", sourceLabel: "org/b" });
   });
 

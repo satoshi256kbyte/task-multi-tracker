@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyRateLimit, parseRemaining } from "../../src/core/rate-limit";
+import { classifyRateLimit, exhaustedWaitMinutes, parseRemaining } from "../../src/core/rate-limit";
 
 const NOW = Date.parse("2026-12-24T00:00:00Z");
 const NOW_SEC = NOW / 1000;
@@ -137,4 +137,41 @@ describe("parseRemaining", () => {
       expect(parseRemaining("github", { "x-ratelimit-remaining": value })).toBeNull();
     },
   );
+});
+
+describe("exhaustedWaitMinutes(残り 0 の成功の返事、FR-005)", () => {
+  it("待つ秒数があればそれ、なければ戻る時刻との差を、分に切り上げる", () => {
+    expect(exhaustedWaitMinutes("github", { "retry-after": "61" }, NOW)).toBe(2);
+    expect(exhaustedWaitMinutes("github", { "x-ratelimit-reset": String(NOW_SEC + 90) }, NOW)).toBe(
+      2,
+    );
+    expect(exhaustedWaitMinutes("gitlab", { "ratelimit-reset": String(NOW_SEC + 10) }, NOW)).toBe(
+      1,
+    );
+    expect(
+      exhaustedWaitMinutes("backlog", { "x-ratelimit-reset": String(NOW_SEC + 600) }, NOW),
+    ).toBe(10);
+  });
+
+  it("GitLab の待つ秒数は、429 以外では読まない", () => {
+    expect(exhaustedWaitMinutes("gitlab", { "retry-after": "60" }, NOW)).toBeNull();
+    expect(
+      exhaustedWaitMinutes(
+        "gitlab",
+        { "retry-after": "60", "ratelimit-reset": String(NOW_SEC + 300) },
+        NOW,
+      ),
+    ).toBe(5);
+  });
+
+  it("読めない、過去、24時間より先は null", () => {
+    expect(exhaustedWaitMinutes("github", {}, NOW)).toBeNull();
+    expect(
+      exhaustedWaitMinutes("github", { "x-ratelimit-reset": String(NOW_SEC - 1) }, NOW),
+    ).toBeNull();
+    expect(exhaustedWaitMinutes("github", { "x-ratelimit-reset": "soon" }, NOW)).toBeNull();
+    expect(
+      exhaustedWaitMinutes("github", { "x-ratelimit-reset": String(NOW_SEC + 90_000) }, NOW),
+    ).toBeNull();
+  });
 });

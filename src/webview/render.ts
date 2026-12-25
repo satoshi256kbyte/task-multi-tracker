@@ -348,7 +348,9 @@ function problemLines(sources: readonly SourceStatus[]): HTMLElement[] {
         el(
           "p",
           "incomplete",
-          `${source.sourceLabel}: 取りきれていません。全部取り直すを押すと、最後まで取れます`,
+          source.incompleteWaitMinutes === undefined
+            ? `${source.sourceLabel}: 取りきれていません。全部取り直すを押すと、最後まで取れます`
+            : `${source.sourceLabel}: 取りきれていません。あと ${String(source.incompleteWaitMinutes)} 分ほど待って更新を押すか、全部取り直すを押してください`,
         ),
       );
     }

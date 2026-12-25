@@ -39,6 +39,8 @@ export interface SourceStatus {
   error: { kind: SourceErrorKind; status?: number; envName?: string; waitMinutes?: number } | null;
   /** ページの上限に届いて取りきれていない(FR-016)。未設定は取りきれている */
   incomplete?: boolean;
+  /** 取りきれていない理由が残り 0 で、戻るまでの分が分かるとき(FR-006)。1〜1,440 */
+  incompleteWaitMinutes?: number;
   /** コメントを取りきれていない(FR-006、FR-007)。未設定は取りきれている */
   comments?: CommentStatus;
   /** PR と MR の状態を読めなかった取得元がある。Webview へ送るだけで、控えには入れない(設計 PR #41)。未設定は false */

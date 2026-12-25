@@ -376,3 +376,33 @@ describe("buildState の担当者の名寄せ", () => {
     ]);
   });
 });
+
+describe("buildState の待つ分(FR-006)", () => {
+  const entry = (complete: boolean) => ({
+    fetchedAt: "2026-12-01T00:00:00Z",
+    complete,
+    tasks: [],
+    commentsSince: null,
+    refetch: null,
+  });
+  const source = { key: "github:github.com/org/a", label: "org/a", service: "github" as const };
+
+  it("取りきれていない取得元にだけ、待つ分を入れる", () => {
+    const waits = new Map([[source.key, 7]]);
+    const make = (complete: boolean) =>
+      buildState(
+        "案件",
+        { kind: "project" },
+        [source],
+        { version: 4, sources: { [source.key]: entry(complete) } },
+        false,
+        new Map(),
+        [],
+        new Map(),
+        new Set(),
+        waits,
+      ).sources[0];
+    expect(make(false)).toMatchObject({ incomplete: true, incompleteWaitMinutes: 7 });
+    expect(make(true)).not.toHaveProperty("incompleteWaitMinutes");
+  });
+});

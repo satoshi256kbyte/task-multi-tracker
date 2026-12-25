@@ -247,6 +247,38 @@ describe("呼び出しの数と残り(FR-004、data-model)", () => {
     expect(meter.exhausted).toBe(true);
   });
 
+  it("残り 0 の成功の返事では、戻る時刻から待つ分を覚える。読めなければ null", async () => {
+    const reset = String(Date.parse("2026-12-24T00:00:00Z") / 1000 + 600);
+    record(url, () =>
+      HttpResponse.json([], {
+        headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset },
+      }),
+    );
+    const meter = new CallMeter();
+    expect(meter.waitMinutes()).toBeNull();
+    await requestJson(github(meter), url);
+    expect(meter.exhausted).toBe(true);
+    expect(meter.waitMinutes()).toBe(10);
+
+    record(url, () => HttpResponse.json([], { headers: { "x-ratelimit-remaining": "0" } }));
+    const unknown = new CallMeter();
+    await requestJson(github(unknown), url);
+    expect(unknown.exhausted).toBe(true);
+    expect(unknown.waitMinutes()).toBeNull();
+  });
+
+  it("残りがあるときは、戻る時刻があっても待つ分を覚えない", async () => {
+    const reset = String(Date.parse("2026-12-24T00:00:00Z") / 1000 + 600);
+    record(url, () =>
+      HttpResponse.json([], {
+        headers: { "x-ratelimit-remaining": "5", "x-ratelimit-reset": reset },
+      }),
+    );
+    const meter = new CallMeter();
+    await requestJson(github(meter), url);
+    expect(meter.waitMinutes()).toBeNull();
+  });
+
   it("読めない返事では、前の残りを残す", async () => {
     let value = "10";
     record(url, () => HttpResponse.json([], { headers: { "x-ratelimit-remaining": value } }));

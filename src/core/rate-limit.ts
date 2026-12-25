@@ -55,6 +55,15 @@ function waitFor(service: Service, status: number, headers: HeaderMap, now: numb
   return diff > 0 ? toMinutes(diff) : null;
 }
 
+/** 残り 0 の成功の返事(2xx)から、待つ分を読む。読めなければ null(FR-006)。`now` はミリ秒 */
+export function exhaustedWaitMinutes(
+  service: Service,
+  headers: HeaderMap,
+  now: number,
+): number | null {
+  return waitFor(service, 200, headers, now);
+}
+
 /** FR-002 の表のとおりに上限かを決め、待つ分(1〜1,440 か null)を出す。`now` はミリ秒 */
 export function classifyRateLimit(
   service: Service,

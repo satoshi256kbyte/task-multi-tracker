@@ -40,6 +40,8 @@ export interface SourceOutcome {
   sourceLabel: string;
   result: "updated" | "incomplete" | "failed";
   error?: SourceError;
+  /** 残り 0 で取りきれなかったときの、待つ分(1〜1,440)。読めたときだけ(FR-006) */
+  waitMinutes?: number;
   /** コメントを取りきれなかったとき。課題の結果とは別に持つ(FR-006、FR-007) */
   comments?: CommentStatus;
   /** PR と MR の状態を読めなかった(または上限で読めないものがある)とき。課題の結果とは別に持つ(FR-012) */
@@ -230,11 +232,18 @@ export async function refreshSources(
         meter,
       );
       next.sources[source.key] = withComments.entry;
-      if (meter.exhausted) gate.register(source.key, createSourceError("rateLimit", source.label));
+      const waitMinutes = meter.waitMinutes() ?? undefined;
+      if (meter.exhausted) {
+        gate.register(
+          source.key,
+          createSourceError("rateLimit", source.label, undefined, undefined, waitMinutes),
+        );
+      }
       outcomes.push({
         sourceKey: source.key,
         sourceLabel: source.label,
         result: result.complete ? "updated" : "incomplete",
+        ...(!result.complete && waitMinutes !== undefined ? { waitMinutes } : {}),
         ...(withComments.comments === undefined ? {} : { comments: withComments.comments }),
         ...(result.reviews?.failed === true ? { reviewFailed: true } : {}),
         usage: meter.usage(),
@@ -259,8 +268,12 @@ export function notificationsFor(
     if (outcome.result === "failed" && outcome.error !== undefined) {
       notes.push(`${projectName}: ${describeSourceError(outcome.error)}`);
     } else if (outcome.result === "incomplete") {
+      const advice =
+        outcome.waitMinutes === undefined
+          ? "全部取り直すを押すと、最後まで取れます"
+          : `あと ${String(outcome.waitMinutes)} 分ほど待って更新を押すか、全部取り直すを押してください`;
       notes.push(
-        `${projectName}: ${outcome.sourceLabel}: 取りきれていません。まだ変わった課題が残っています。全部取り直すを押すと、最後まで取れます`,
+        `${projectName}: ${outcome.sourceLabel}: 取りきれていません。まだ変わった課題が残っています。${advice}`,
       );
     }
   }
