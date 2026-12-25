@@ -47,7 +47,7 @@
 **Constraints**: 読むだけ。通信しない。通知、ログ、控えにファイルの中身と場所を入れない。コメントの文を控えに入れない。
 製品のコードにテスト用の分岐を入れない
 
-**Scale/Scope**: 要件 FR-001〜FR-019、シナリオ1つ。受け入れシナリオ31件。001〜007 の画面、取得、札、設定の読み分けは変えない。
+**Scale/Scope**: 要件 FR-001〜FR-019、シナリオ2つ(`refresh-project-tasks/refresh-from-a-backlog-csv`、`refetch-all-tasks/refetch-every-task`)。受け入れシナリオ31件。001〜007 の画面、取得、札、設定の読み分けは変えない。
 設定の画面(008)は変えない
 
 ## Constitution Check
@@ -60,7 +60,7 @@
 | II 読み取り専用 | 合格 | ファイルは読むだけで、書かない、動かさない、消さない。通信は0回 |
 | III 更新を押したときだけ | 合格 | ファイルを読むのは、更新と全部取り直すを押したときだけ。起動時と画面を開いたときには読まない |
 | IV テスト | 合格 | 変換、文字の形、行の飛ばし方はユニットとプロパティ。シナリオ1つに E2E を1つ。テスト用の分岐なし。文書や CSV の書式を読む検査用シェルは作らない |
-| V 品質ゲート | 合格 | `docs/品質.md` の品質ゲートの検査(13項目)をそのまま通す。製品モデルとの対応は、要件にシナリオの id のリンクを張ること(docs/品質.md)。Markdown は markdownlint-cli2。`csv-parse`(7.0.3)は OSV-Scanner の対象に入る |
+| V 品質ゲート | 合格 | `docs/品質.md` の品質ゲートの検査(13項目)をそのまま通す。製品の記述との対応は、要件にシナリオの id のリンクを張ること(docs/品質.md)。Markdown は markdownlint-cli2。`csv-parse`(7.0.3)は OSV-Scanner の対象に入る |
 | VI シンプルさ | 合格 | サーバーなし、控えの項目の追加0。依存は1つだけ。研究 R-02 で、自作との比較を記録した |
 | 技術スタックの制約 | 要確認 → 合格 | 「実行時の依存」の一覧が docs/技術スタック.md にないため、依存の追加は設計フィードバック行1として設計 PR に出す(下) |
 
@@ -80,10 +80,9 @@ Write "None" in a row when nothing changes.*
 | docs/ | spec.md の DF-1〜DF-5(データ構造.md、外部API.md、セキュリティ.md) | 計画で新しい変更なし。計画は、その行の決まりのとおりに作る | #56 | merged |
 | docs/技術スタック.md | 実行時の依存(新しい行) | CSV の行の切り分けに `csv-parse`(同期版、7.0.3 に固定)を使うと書く。理由は、引用符の中の改行と `""` の扱いを自作しないため。自作と比べた結果は research R-02 | #56 | merged |
 | docs/全体構成.md | エラーの扱い | CSV の取得元のエラーの種類(`csvUnreadable`、`csvShape`)は、通知の文だけ決まりに足す。文は取得元の名前と「読めない」「形が違う」「n 行を飛ばしました」だけにする。2行を表に足す | #56 | merged |
-| product-model/ | scenarios/refresh-from-a-backlog-csv.md の「最後に取った時刻」 | 製品モデルは「CSV ファイルの更新時刻」と書いてあり、FR-004 と合っている。変更なし | #56 | merged |
-| docs/外部API.md、docs/データ構造.md | Backlog の CSV の行を飛ばす条件、`updatedAt` | docs/外部API.md は「`開始日`、`期限日`、`更新日` が、空でなく、決まった形でもない」を飛ばす行とし、「空の日付は `null` にする」と書く。つまり空の `更新日` は飛ばさない側に読める。一方 docs/データ構造.md の `updatedAt` は `string` で null がなく、重複の新旧も `updatedAt` で決める。docs の中の食い違いなので、空の `更新日` を飛ばすのか(`updatedAt` は string のまま)、null にして重複の新旧を別に決めるのかを、`design/<中身>` の設計 PR で決める。spec の FR-010 は、飛ばす案で書いてある | #57 | merged |
-| product-model/README.md | `npx pdd-toolkit lint` と pdd-verify の記述 | PR #55 でツールとスキルが外れたのに、人が管理するこの文書に記述が残っている。消す(人の承認のあと、設計 PR で) | - | 対象外(PR #55 の続きで、この機能の範囲ではない) |
-| product-model/ | scenarios/refresh-from-a-backlog-csv.md | データ行0件、全行が飛ばす行、10 MB、10,000 行、場所の決めが書かれていない。docs が決めているので必須ではない。足すなら人が承認する | - | 見送り(docs で足りる) |
+| docs/機能-案件の課題の更新.md | refresh-project-tasks/refresh-from-a-backlog-csv の「最後に取った時刻」 | 製品の記述は「CSV ファイルの更新時刻」と書いてあり、FR-004 と合っている。変更なし | #56 | merged |
+| docs/外部API.md、docs/データ構造.md | Backlog の CSV の行を飛ばす条件、`updatedAt` | 空の `更新日` の行は飛ばし、飛ばした行の数に数える(`updatedAt` は空にできないため)。空の `開始日`、`期限日` は `null` | #57 | merged |
+| docs/機能-案件の課題の更新.md | refresh-project-tasks/refresh-from-a-backlog-csv | データ行0件、全行が飛ばす行、10 MB、10,000 行、場所の決めが書かれていない。docs が決めているので必須ではない。足すなら人が承認する | - | 見送り(docs で足りる) |
 | constitution | None | 変更なし | - | - |
 
 ## Project Structure
