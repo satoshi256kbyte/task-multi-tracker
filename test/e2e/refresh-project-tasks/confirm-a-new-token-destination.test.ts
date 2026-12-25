@@ -41,17 +41,12 @@ describe("refresh-project-tasks/confirm-a-new-token-destination", () => {
       .wait<string>(
         async () => {
           try {
+            // VS Code は、ダイアログの文を detail の欄に入れる
             const text = await driver.executeScript<string>(
-              "const e = document.querySelector('.monaco-dialog-box .dialog-message-text');" +
+              "const e = document.querySelector('.monaco-dialog-box .dialog-message-detail');" +
                 " return e === null ? '' : e.textContent;",
             );
-            if (text !== "") return text;
-            last = await driver.executeScript<string>(
-              "const d = document.querySelector('.monaco-dialog-box');" +
-                " return (d === null ? 'no dialog box' : d.outerHTML.slice(0, 2000)) +" +
-                " ' frames=' + document.querySelectorAll('iframe').length + ' url=' + location.href;",
-            );
-            return false;
+            return text === "" ? false : text;
           } catch (error) {
             last = String(error);
             return false;
