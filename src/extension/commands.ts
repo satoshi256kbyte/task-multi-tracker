@@ -2,7 +2,7 @@
 import * as vscode from "vscode";
 import { fetchComments, fetchSource } from "../adapters";
 import { lookupToken } from "../config/env";
-import type { LoadedSettings } from "../config/settings";
+import type { LoadedSettings, ResolvedSource } from "../config/settings";
 import type { SourceError } from "../core/errors";
 import type { CommentStatus, ViewScope } from "../core/messages";
 import type { CacheFile } from "../core/types";
@@ -11,7 +11,7 @@ import type { SourceErrors } from "../core/view-state";
 import { saveCache } from "../storage/cache";
 import { notificationsForRefetch, refetchSources } from "./refetch";
 import type { RefetchTarget } from "./refetch";
-import { notificationsFor, refreshSources } from "./refresh";
+import { notificationsFor, RateLimitGate, refreshSources, usageLines } from "./refresh";
 import type { RefreshDeps, RunLock } from "./refresh";
 import type { RefreshStatus } from "./status-bar";
 
@@ -27,6 +27,8 @@ export interface RefreshContext {
   errors: Map<string, SourceErrorEntry>;
   /** 取得元ごとの、コメントを取りきれていない印。メモリの中だけで持ち、控えに入れない(R-05) */
   comments: Map<string, CommentStatus>;
+  /** 取得元ごとの、取りきれていない理由が残り 0 のときの待つ分。メモリの中だけで持つ(FR-006) */
+  incompleteWaits: Map<string, number>;
   /** PR と MR の状態を読めなかった取得元。メモリの中だけで持ち、控えに入れない(設計 PR #41) */
   reviewFailed: Set<string>;
   lock: RunLock;
@@ -38,10 +40,21 @@ export interface RefreshContext {
 
 export type SourceErrorEntry = SourceErrors extends ReadonlyMap<string, infer V> ? V : never;
 
+/** 使った環境変数のトークンの値。出力チャネルの行を書く前に、*** に置き換えるために使う */
+function secretsOf(settings: LoadedSettings, sources: readonly ResolvedSource[]): string[] {
+  const values: string[] = [];
+  for (const source of sources) {
+    const lookup = lookupToken(source, settings.credentials);
+    if (lookup.kind === "token") values.push(lookup.token);
+  }
+  return values;
+}
+
 function errorEntry(error: SourceError): SourceErrorEntry {
   const entry: SourceErrorEntry = { kind: error.kind };
   if (error.status !== undefined) entry.status = error.status;
   if (error.envName !== undefined) entry.envName = error.envName;
+  if (error.waitMinutes !== undefined) entry.waitMinutes = error.waitMinutes;
   return entry;
 }
 
@@ -66,7 +79,7 @@ export async function runRefresh(
     ctx.status.show();
     ctx.onChanged();
     try {
-      const result = await refreshSources(sources, ctx.getCache(), deps);
+      const result = await refreshSources(sources, ctx.getCache(), deps, new RateLimitGate());
       ctx.setCache(result.cache);
       for (const outcome of result.outcomes) {
         if (outcome.error === undefined) ctx.errors.delete(outcome.sourceKey);
@@ -75,6 +88,8 @@ export async function runRefresh(
         if (outcome.result !== "failed") {
           if (outcome.comments === undefined) ctx.comments.delete(outcome.sourceKey);
           else ctx.comments.set(outcome.sourceKey, outcome.comments);
+          if (outcome.waitMinutes === undefined) ctx.incompleteWaits.delete(outcome.sourceKey);
+          else ctx.incompleteWaits.set(outcome.sourceKey, outcome.waitMinutes);
           if (outcome.reviewFailed === true) ctx.reviewFailed.add(outcome.sourceKey);
           else ctx.reviewFailed.delete(outcome.sourceKey);
         }
@@ -88,6 +103,7 @@ export async function runRefresh(
   });
   ctx.onChanged();
   if (!run.ran) return;
+  for (const line of usageLines(run.value, secretsOf(settings, sources))) ctx.log.appendLine(line);
   // 案件名、取得元の表示名、HTTP の状態の番号だけで作った文(FR-014)
   for (const note of notificationsFor(project.name, run.value)) {
     ctx.log.appendLine(note);
@@ -111,7 +127,7 @@ export async function runRefetchAll(ctx: RefreshContext): Promise<void> {
     ctx.status.show();
     ctx.onChanged();
     try {
-      const result = await refetchSources(targets, ctx.getCache(), deps);
+      const result = await refetchSources(targets, ctx.getCache(), deps, new RateLimitGate());
       ctx.setCache(result.cache);
       for (const outcome of result.outcomes) {
         if (outcome.error === undefined) ctx.errors.delete(outcome.sourceKey);
@@ -120,6 +136,8 @@ export async function runRefetchAll(ctx: RefreshContext): Promise<void> {
         if (outcome.result !== "failed") {
           if (outcome.comments === undefined) ctx.comments.delete(outcome.sourceKey);
           else ctx.comments.set(outcome.sourceKey, outcome.comments);
+          if (outcome.waitMinutes === undefined) ctx.incompleteWaits.delete(outcome.sourceKey);
+          else ctx.incompleteWaits.set(outcome.sourceKey, outcome.waitMinutes);
           if (outcome.reviewFailed === true) ctx.reviewFailed.add(outcome.sourceKey);
           else ctx.reviewFailed.delete(outcome.sourceKey);
         }
@@ -133,6 +151,8 @@ export async function runRefetchAll(ctx: RefreshContext): Promise<void> {
   });
   ctx.onChanged();
   if (!run.ran) return;
+  const used = targets.map((t) => t.source);
+  for (const line of usageLines(run.value, secretsOf(settings, used))) ctx.log.appendLine(line);
   // 案件名、取得元の表示名、HTTP の状態の番号だけで作った文(FR-014)
   for (const note of notificationsForRefetch(run.value)) {
     ctx.log.appendLine(note);

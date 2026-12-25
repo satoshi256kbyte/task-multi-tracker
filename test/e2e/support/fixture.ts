@@ -146,6 +146,13 @@ export const FIXTURE_CACHE: CacheFile = {
     "gitlab:127.0.0.1:18082/group/f-limit": cached(OLD_FETCH, [
       task("gitlab:127.0.0.1:18082/group/f-limit#7", "gitlab", "F GitLab 前回の課題"),
     ]),
+    // 残り 0 で止まる E2E 用。案件V と案件W は同じ取得元を使う。案件X は 429 を繰り返し押す
+    "github:127.0.0.1:18081/org/v-repo": cached(OLD_FETCH, [
+      task("github:127.0.0.1:18081/org/v-repo#99", "github", "V 前回の課題"),
+    ]),
+    "github:127.0.0.1:18081/org/x-repo": cached(OLD_FETCH, [
+      task("github:127.0.0.1:18081/org/x-repo#99", "github", "X 前回の課題"),
+    ]),
     "github:127.0.0.1:18081/org/g-repo": cached(OLD_FETCH, [
       task("github:127.0.0.1:18081/org/g-repo#1", "github", "G 前回の課題"),
     ]),

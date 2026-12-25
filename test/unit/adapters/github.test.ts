@@ -293,3 +293,36 @@ describe("GitHub の参照(FR-001)", () => {
     expect(tasks[1]?.refs).toEqual([]);
   });
 });
+
+describe("GitHub の呼び出しの上限(FR-002、FR-005、FR-010)", () => {
+  it("429 は rateLimit で、retry-after の秒数から待つ分を付ける", async () => {
+    server.use(
+      http.get(ISSUES, () =>
+        HttpResponse.json({}, { status: 429, headers: { "retry-after": "120" } }),
+      ),
+    );
+    const failure = await failureOf(fetchGithub(source, TOKEN, { since: null }));
+    expect(failure.error).toMatchObject({ kind: "rateLimit", status: 429, waitMinutes: 2 });
+  });
+
+  it("403 で残りが 0 なら rateLimit。戻る時刻から待つ分を付ける", async () => {
+    const reset = String(Math.floor(Date.now() / 1000) + 290);
+    server.use(
+      http.get(ISSUES, () =>
+        HttpResponse.json(
+          {},
+          { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset } },
+        ),
+      ),
+    );
+    const failure = await failureOf(fetchGithub(source, TOKEN, { since: null }));
+    expect(failure.error).toMatchObject({ kind: "rateLimit", status: 403, waitMinutes: 5 });
+  });
+
+  it("残りも待つ秒数もない 403 は auth のまま", async () => {
+    server.use(http.get(ISSUES, () => HttpResponse.json({}, { status: 403 })));
+    const failure = await failureOf(fetchGithub(source, TOKEN, { since: null }));
+    expect(failure.error.kind).toBe("auth");
+    expect(failure.error.waitMinutes).toBeUndefined();
+  });
+});

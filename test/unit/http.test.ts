@@ -2,7 +2,7 @@ import { delay, http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { SourceFailure, type SourceErrorKind } from "../../src/core/errors";
-import { requestJson, type HttpContext } from "../../src/adapters/http";
+import { CallMeter, collectPages, requestJson, type HttpContext } from "../../src/adapters/http";
 
 const server = setupServer();
 beforeAll(() => {
@@ -206,5 +206,206 @@ describe("HTTP の状態から SourceError への変換", () => {
     expect(text).not.toContain(TOKEN);
     expect(text).not.toContain("KEY123");
     expect(text).not.toContain("example.test");
+  });
+});
+
+describe("呼び出しの数と残り(FR-004、data-model)", () => {
+  const github = (
+    meter: CallMeter,
+    now = () => Date.parse("2026-12-24T00:00:00Z"),
+  ): HttpContext => ({
+    ...ctx,
+    service: "github",
+    meter,
+    now,
+  });
+  const url = "https://api.example.test/x";
+
+  it("成功の返事の残りを読み、呼び出しを種類ごとに数える", async () => {
+    record(url, () => HttpResponse.json([], { headers: { "x-ratelimit-remaining": "4998" } }));
+    const meter = new CallMeter();
+    await requestJson(github(meter), url, { kind: "comments" });
+    await requestJson(github(meter), url);
+    expect(meter.usage()).toEqual({
+      total: 2,
+      byKind: { issues: 1, reviews: 0, comments: 1 },
+      remaining: 4998,
+    });
+    expect(meter.exhausted).toBe(false);
+  });
+
+  it("残りが 0 なら exhausted が立ち、返事の中身は返る。立ったら戻らない", async () => {
+    let remaining = "0";
+    record(url, () => HttpResponse.json([1], { headers: { "x-ratelimit-remaining": remaining } }));
+    const meter = new CallMeter();
+    const result = await requestJson(github(meter), url);
+    expect(result.json).toEqual([1]);
+    expect(meter.exhausted).toBe(true);
+    remaining = "50";
+    await requestJson(github(meter), url);
+    expect(meter.usage().remaining).toBe(50);
+    expect(meter.exhausted).toBe(true);
+  });
+
+  it("残り 0 の成功の返事では、戻る時刻から待つ分を覚える。読めなければ null", async () => {
+    const reset = String(Date.parse("2026-12-24T00:00:00Z") / 1000 + 600);
+    record(url, () =>
+      HttpResponse.json([], {
+        headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset },
+      }),
+    );
+    const meter = new CallMeter();
+    expect(meter.waitMinutes()).toBeNull();
+    await requestJson(github(meter), url);
+    expect(meter.exhausted).toBe(true);
+    expect(meter.waitMinutes()).toBe(10);
+
+    record(url, () => HttpResponse.json([], { headers: { "x-ratelimit-remaining": "0" } }));
+    const unknown = new CallMeter();
+    await requestJson(github(unknown), url);
+    expect(unknown.exhausted).toBe(true);
+    expect(unknown.waitMinutes()).toBeNull();
+  });
+
+  it("残りがあるときは、戻る時刻があっても待つ分を覚えない", async () => {
+    const reset = String(Date.parse("2026-12-24T00:00:00Z") / 1000 + 600);
+    record(url, () =>
+      HttpResponse.json([], {
+        headers: { "x-ratelimit-remaining": "5", "x-ratelimit-reset": reset },
+      }),
+    );
+    const meter = new CallMeter();
+    await requestJson(github(meter), url);
+    expect(meter.waitMinutes()).toBeNull();
+  });
+
+  it("読めない返事では、前の残りを残す", async () => {
+    let value = "10";
+    record(url, () => HttpResponse.json([], { headers: { "x-ratelimit-remaining": value } }));
+    const meter = new CallMeter();
+    await requestJson(github(meter), url);
+    value = "abc";
+    await requestJson(github(meter), url);
+    expect(meter.usage().remaining).toBe(10);
+  });
+});
+
+describe("上限の変換(FR-001、FR-002)", () => {
+  const url = "https://api.example.test/x";
+  const at = () => Date.parse("2026-12-24T00:00:00Z");
+
+  it("429 は rateLimit になり、待つ秒数から waitMinutes を付ける", async () => {
+    record(url, () => HttpResponse.json({}, { status: 429, headers: { "retry-after": "120" } }));
+    const meter = new CallMeter();
+    const failure = await failureOf(
+      requestJson({ ...ctx, service: "github", meter, now: at }, url),
+    );
+    expect(failure.error).toEqual({
+      kind: "rateLimit",
+      sourceLabel: "org/repo",
+      status: 429,
+      waitMinutes: 2,
+    });
+    expect(meter.exhausted).toBe(true);
+  });
+
+  it("403 で残りが 0 なら rateLimit。戻る時刻から待つ時間を出す", async () => {
+    const reset = String(at() / 1000 + 600);
+    record(url, () =>
+      HttpResponse.json(
+        {},
+        { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset } },
+      ),
+    );
+    const failure = await failureOf(
+      requestJson({ ...ctx, service: "backlog", meter: new CallMeter(), now: at }, url),
+    );
+    expect(failure.error.kind).toBe("rateLimit");
+    expect(failure.error.waitMinutes).toBe(10);
+  });
+
+  it("待つ時間が分からなければ、waitMinutes を付けない", async () => {
+    record(url, () => HttpResponse.json({}, { status: 429 }));
+    const failure = await failureOf(requestJson({ ...ctx, service: "gitlab", now: at }, url));
+    expect(failure.error).toEqual({ kind: "rateLimit", sourceLabel: "org/repo", status: 429 });
+  });
+
+  it("GitHub の 403 と待つ秒数は rateLimit。GitLab の 403 と待つ秒数は auth", async () => {
+    record(url, () => HttpResponse.json({}, { status: 403, headers: { "retry-after": "30" } }));
+    const gh = await failureOf(requestJson({ ...ctx, service: "github", now: at }, url));
+    expect(gh.error.kind).toBe("rateLimit");
+    const gl = await failureOf(requestJson({ ...ctx, service: "gitlab", now: at }, url));
+    expect(gl.error.kind).toBe("auth");
+  });
+
+  it("上限でない 401 と 403 は、今のまま auth", async () => {
+    for (const status of [401, 403]) {
+      record(url, () =>
+        HttpResponse.json({}, { status, headers: { "x-ratelimit-remaining": "9" } }),
+      );
+      const failure = await failureOf(requestJson({ ...ctx, service: "github", now: at }, url));
+      expect(failure.error.kind).toBe("auth");
+    }
+  });
+});
+
+describe("呼び出しの数え方(FR-008)", () => {
+  const url = "https://api.example.test/x";
+
+  it("通信の例外も数える", async () => {
+    record(url, () => HttpResponse.error());
+    const meter = new CallMeter();
+    await failureOf(requestJson({ ...ctx, service: "github", meter }, url));
+    expect(meter.usage().total).toBe(1);
+  });
+
+  it("URL の検査で拒否したものは数えない", async () => {
+    const meter = new CallMeter();
+    await failureOf(requestJson({ ...ctx, service: "github", meter }, "https://evil.test/x"));
+    expect(meter.usage().total).toBe(0);
+  });
+
+  it("失敗の返事も数える", async () => {
+    record(url, () => HttpResponse.json({}, { status: 500 }));
+    const meter = new CallMeter();
+    await failureOf(requestJson({ ...ctx, service: "github", meter }, url, { kind: "reviews" }));
+    expect(meter.usage().byKind.reviews).toBe(1);
+  });
+});
+
+describe("collectPages の shouldStop(FR-004)", () => {
+  const pages = (calls: string[]) => (position: string | null) => {
+    calls.push(position ?? "start");
+    const n = position === null ? 1 : Number(position);
+    return Promise.resolve({ items: [n], next: String(n + 1) });
+  };
+
+  it("立ったら、そのページの中身を使って止まり、next を返す", async () => {
+    const calls: string[] = [];
+    let stop = false;
+    const result = await collectPages(
+      async (position) => {
+        const page = await pages(calls)(position);
+        if (page.items[0] === 2) stop = true;
+        return page;
+      },
+      null,
+      20,
+      () => stop,
+    );
+    expect(result.items).toEqual([1, 2]);
+    expect(result.next).toBe("3");
+    expect(result.complete).toBe(false);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("最後のページ(next が null)なら、止まっても取りきれた", async () => {
+    const result = await collectPages(
+      () => Promise.resolve({ items: [1], next: null }),
+      null,
+      20,
+      () => true,
+    );
+    expect(result).toMatchObject({ next: null, complete: true });
   });
 });

@@ -21,6 +21,8 @@ export interface SourceError {
   status?: number;
   /** 足りない環境変数の名前。値ではなく名前だけ(FR-015) */
   envName?: string;
+  /** 待つ時間(分、1〜1,440 の整数)。伝えないときは付けない(FR-005) */
+  waitMinutes?: number;
 }
 
 export function createSourceError(
@@ -28,10 +30,12 @@ export function createSourceError(
   sourceLabel: string,
   status?: number,
   envName?: string,
+  waitMinutes?: number,
 ): SourceError {
   const error: SourceError = { kind, sourceLabel };
   if (status !== undefined) error.status = status;
   if (envName !== undefined) error.envName = envName;
+  if (waitMinutes !== undefined) error.waitMinutes = waitMinutes;
   return error;
 }
 
@@ -55,7 +59,11 @@ const reasons: Record<SourceErrorKind, string> = {
 
 export function describeSourceError(error: SourceError): string {
   const env = error.envName === undefined ? "" : `(${error.envName})`;
-  return `${error.sourceLabel}: ${reasons[error.kind]}${env}${statusText(error.status)}`;
+  const reason =
+    error.kind === "rateLimit" && error.waitMinutes !== undefined
+      ? `呼び出しの上限に届きました。あと ${String(error.waitMinutes)} 分ほど待ってからもう一度押してください`
+      : reasons[error.kind];
+  return `${error.sourceLabel}: ${reason}${env}${statusText(error.status)}`;
 }
 
 /** 取得の途中で投げる例外。文は種類だけで、URL も通信の例外の文も持たない */

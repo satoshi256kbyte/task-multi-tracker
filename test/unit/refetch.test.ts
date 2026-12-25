@@ -10,7 +10,7 @@ import {
   type RefetchDeps,
   type RefetchTarget,
 } from "../../src/extension/refetch";
-import { refreshSources } from "../../src/extension/refresh";
+import { RateLimitGate, refreshSources, usageLines } from "../../src/extension/refresh";
 
 const SECRET = "super-secret-token";
 const NOW = new Date("2026-12-22T10:00:00.000Z");
@@ -131,7 +131,11 @@ describe("refetchSources(FR-006、FR-017)", () => {
     await refetchSources(targets, cacheOf(), deps);
     expect(calls.map((c) => c.key)).toEqual([A.key, B.key, C.key]);
     for (const call of calls) {
-      expect(call.options).toEqual({ since: null, refetch: { resume: null, stream: "issues" } });
+      expect(call.options).toEqual({
+        since: null,
+        meter: expect.anything() as unknown,
+        refetch: { resume: null, stream: "issues" },
+      });
     }
   });
 
@@ -205,7 +209,11 @@ describe("refetchSources(FR-006、FR-017)", () => {
     };
     const { deps, calls } = depsOf(() => done([task("b3", "github")]));
     const { cache } = await refetchSources([B_ONLY], mid, deps);
-    expect(calls[0]?.options).toEqual({ since: null, refetch: { resume: "19", stream: "issues" } });
+    expect(calls[0]?.options).toEqual({
+      since: null,
+      meter: expect.anything() as unknown,
+      refetch: { resume: "19", stream: "issues" },
+    });
     // b2 はどの回でも取れなかったので外れる。時刻は1回目を始めた時刻にする
     expect(cache.sources[B.key]).toEqual({
       fetchedAt: FIRST,
@@ -294,6 +302,7 @@ describe("GitLab の続き(stream、FR-006)", () => {
     const { cache } = await refetchSources([C_ONLY], mid, deps);
     expect(calls[0]?.options).toEqual({
       since: null,
+      meter: expect.anything() as unknown,
       refetch: { resume: "3", stream: "merge_requests" },
     });
     // 元で消えた c!gone だけが外れる。1回目に取った c1 と c!1 は残る
@@ -551,5 +560,138 @@ describe("全部取り直しでの PR/MR の状態の読み直し(FR-009、FR-01
     }));
     const { cache } = await refetchSources([B_ONLY], cacheWithPr(), deps);
     expect(entryOf(cache, B.key).tasks.map((t) => t.review)).toEqual([after, before]);
+  });
+});
+
+describe("refetchSources の呼び出しの上限(FR-002、FR-003、FR-006)", () => {
+  it("最初の呼び出しから断られた取得元は前回のまま、待つ分が入り、他は新しくなる", async () => {
+    const { deps } = depsOf((s) => {
+      if (s.key === B.key) {
+        throw new SourceFailure(createSourceError("rateLimit", "org/b", 403, undefined, 3));
+      }
+      return done([task("c9", "gitlab")]);
+    });
+    const before = cacheOf();
+    const { cache, outcomes } = await refetchSources([B_ONLY, C_ONLY], before, deps);
+    expect(cache.sources[B.key]).toEqual(before.sources[B.key]);
+    expect(cache.sources[C.key]?.fetchedAt).toBe(NOW.toISOString());
+    expect(outcomes[0]?.error).toEqual({
+      kind: "rateLimit",
+      sourceLabel: "org/b",
+      status: 403,
+      waitMinutes: 3,
+    });
+  });
+});
+
+describe("全部取り直しの上限(FR-003、FR-004、User Story 2 の受け入れ5)", () => {
+  it("残り 0 で止まったら、取れた分を上書きし、残りは前回のまま、コメントは読まず、続きから再開する", async () => {
+    const first = depsOf((_s, options) => {
+      options.meter?.observe(0);
+      return stopped([task("b1", "github")], "19");
+    });
+    const one = await refetchSources([B_ONLY], cacheOf(), first.deps);
+    const entry = entryOf(one.cache, B.key);
+    expect(entry.tasks.map((t) => t.id)).toEqual(["b1", "b2"]);
+    expect(entry.refetch).toEqual({
+      startedAt: NOW.toISOString(),
+      stream: "issues",
+      next: "19",
+      seenIds: ["b1"],
+    });
+    expect(entry.fetchedAt).toBe(OLD);
+    expect(first.commentCalls).toEqual([]);
+    expect(one.outcomes[0]?.result).toBe("incomplete");
+
+    const second = depsOf(() => done([task("b2", "github")]));
+    await refetchSources([B_ONLY], one.cache, second.deps);
+    expect(second.calls[0]?.options.refetch).toEqual({ resume: "19", stream: "issues" });
+  });
+
+  it("残り 0 で止まって待つ分が読めたら、登録と結果に付ける", async () => {
+    const { deps } = depsOf((_s, options) => {
+      options.meter?.observe(0, 8);
+      return stopped([task("b1", "github")], "19");
+    });
+    const gate = new RateLimitGate();
+    const one = await refetchSources([B_ONLY], cacheOf(), deps, gate);
+    expect(one.outcomes[0]).toMatchObject({ result: "incomplete", waitMinutes: 8 });
+    const two = await refetchSources([B_ONLY], one.cache, deps, gate);
+    expect(two.outcomes[0]?.error).toEqual({
+      kind: "rateLimit",
+      sourceLabel: "org/b",
+      waitMinutes: 8,
+    });
+  });
+
+  it("最後の呼び出しで残り 0 なら、取りきれたとして時刻を進め、コメントは rateLimited", async () => {
+    const { deps, commentCalls } = depsOf((_s, options) => {
+      options.meter?.observe(0);
+      return done([task("b1", "github")]);
+    });
+    const { cache, outcomes } = await refetchSources([B_ONLY], cacheOf(), deps);
+    expect(entryOf(cache, B.key).fetchedAt).toBe(NOW.toISOString());
+    expect(commentCalls).toEqual([]);
+    expect(outcomes[0]).toMatchObject({ result: "updated", comments: "rateLimited" });
+  });
+
+  it("429 は前回のまま、待つ分が入る", async () => {
+    const { deps } = depsOf(() => {
+      throw new SourceFailure(createSourceError("rateLimit", "org/b", 429, undefined, 4));
+    });
+    const before = cacheOf();
+    const { cache, outcomes } = await refetchSources([B_ONLY], before, deps);
+    expect(cache.sources[B.key]).toEqual(before.sources[B.key]);
+    expect(outcomes[0]?.error).toMatchObject({ kind: "rateLimit", waitMinutes: 4 });
+  });
+});
+
+describe("RateLimitGate の全部取り直し(FR-011)", () => {
+  it("同じ門で、同じ取得元の2回目は通信しない", async () => {
+    const { deps, calls } = depsOf(() => {
+      throw new SourceFailure(createSourceError("rateLimit", "org/b", 429));
+    });
+    const gate = new RateLimitGate();
+    await refetchSources([B_ONLY], cacheOf(), deps, gate);
+    const second = await refetchSources([B_ONLY], cacheOf(), deps, gate);
+    expect(calls).toHaveLength(1);
+    expect(second.outcomes[0]?.error?.kind).toBe("rateLimit");
+  });
+});
+
+describe("全部取り直しの SourceOutcome.usage(FR-008、SC-005)", () => {
+  it("失敗した取得元でも数えた分を持ち、環境変数がない取得元は 0 回", async () => {
+    const { deps } = depsOf(
+      (s, options) => {
+        options.meter?.record("issues");
+        options.meter?.observe(10);
+        if (s.key === B.key) throw new SourceFailure(createSourceError("http", "org/b", 500));
+        return done([]);
+      },
+      (s) =>
+        s.key === C.key ? { kind: "missing", envName: "NO_ENV" } : { kind: "token", token: SECRET },
+    );
+    const { outcomes } = await refetchSources(targets, cacheOf(), deps);
+    expect(outcomes[0]?.usage.total).toBe(1);
+    expect(outcomes[1]?.result).toBe("failed");
+    expect(outcomes[1]?.usage).toEqual({
+      total: 1,
+      byKind: { issues: 1, reviews: 0, comments: 0 },
+      remaining: 10,
+    });
+    expect(outcomes[2]?.usage.total).toBe(0);
+  });
+
+  it("同じ取得元を共有する案件は、1回だけ取るので1行になる", async () => {
+    const { deps } = depsOf((_s, options) => {
+      options.meter?.record("issues");
+      return done([]);
+    });
+    const { outcomes } = await refetchSources(
+      [...targets, { projectName: "案件2", source: A }],
+      cacheOf(),
+      deps,
+    );
+    expect(usageLines(outcomes, [SECRET])).toHaveLength(3);
   });
 });

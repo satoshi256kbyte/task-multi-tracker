@@ -168,3 +168,28 @@ describe("applyReviews(FR-016)", () => {
     expect(a.review).toEqual(old);
   });
 });
+
+describe("applyReviews の forget(FR-004)", () => {
+  const open = { approval: "approved", ci: "success", conflict: false } as const;
+  const pr = (id: string): Task => ({
+    id,
+    kind: "pull_request",
+    service: "github",
+    title: id,
+    status: "open",
+    closed: false,
+    assignee: null,
+    start: null,
+    due: null,
+    url: "https://example.com/x",
+    updatedAt: "2026-12-01T00:00:00Z",
+    refs: [],
+    commentRefs: [],
+    review: open,
+  });
+
+  it("forget の id は null、ほかは keepMissing で前のまま", () => {
+    const result = applyReviews([pr("a"), pr("b")], new Map(), true, new Set(["a"]));
+    expect(result.map((t) => t.review)).toEqual([null, open]);
+  });
+});

@@ -3,7 +3,14 @@ import type { ResolvedSource } from "../config/settings";
 import { normalizePullStatus, normalizeTask } from "../core/normalize";
 import { extractRefs, withRefs } from "../core/refs";
 import type { Task } from "../core/types";
-import { collectPages, requestJson, type HttpContext } from "./http";
+import {
+  collectPages,
+  exhaustedOf,
+  PAGE_LIMIT,
+  requestJson,
+  type CallMeter,
+  type HttpContext,
+} from "./http";
 import { addRefs, expectArray, isRecord, restResume, text, textAt } from "./json";
 import type { CommentResult, FetchOptions, FetchResult } from "./types";
 
@@ -87,6 +94,8 @@ export async function fetchGithub(
     allowedHost: new URL(base).host,
     sourceLabel: source.label,
     headers: githubHeaders(token),
+    service: "github",
+    meter: options.meter,
   };
   const issues = `${base}/repos${new URL(source.url).pathname}/issues`;
   const refetch = options.refetch;
@@ -103,12 +112,17 @@ export async function fetchGithub(
       });
       return `${issues}?${query.toString()}`;
     };
-    const pages = await collectPages<Task>(async (position) => {
-      const page = position === null ? 1 : Number(position);
-      const { json, headers } = await requestJson(ctx, pageUrl(page));
-      const items = expectArray(json, source.label).flatMap((r) => toTask(r, source) ?? []);
-      return { items, next: nextLink(headers.get("link")) === null ? null : String(page + 1) };
-    }, restResume(refetch.resume));
+    const pages = await collectPages<Task>(
+      async (position) => {
+        const page = position === null ? 1 : Number(position);
+        const { json, headers } = await requestJson(ctx, pageUrl(page));
+        const items = expectArray(json, source.label).flatMap((r) => toTask(r, source) ?? []);
+        return { items, next: nextLink(headers.get("link")) === null ? null : String(page + 1) };
+      },
+      restResume(refetch.resume),
+      PAGE_LIMIT,
+      exhaustedOf(ctx),
+    );
     const next = pages.next === null ? null : String(Number(pages.next) - 1);
     return { tasks: pages.items, complete: pages.complete, next };
   }
@@ -117,11 +131,16 @@ export async function fetchGithub(
   if (options.since !== null) query.set("since", options.since);
   const first = `${issues}?${query.toString()}`;
 
-  const pages = await collectPages<Task>(async (position) => {
-    const { json, headers } = await requestJson(ctx, position ?? first);
-    const items = expectArray(json, source.label).flatMap((r) => toTask(r, source) ?? []);
-    return { items, next: nextLink(headers.get("link")) };
-  }, null);
+  const pages = await collectPages<Task>(
+    async (position) => {
+      const { json, headers } = await requestJson(ctx, position ?? first);
+      const items = expectArray(json, source.label).flatMap((r) => toTask(r, source) ?? []);
+      return { items, next: nextLink(headers.get("link")) };
+    },
+    null,
+    PAGE_LIMIT,
+    exhaustedOf(ctx),
+  );
   return { tasks: pages.items, complete: pages.complete, next: pages.next };
 }
 
@@ -133,13 +152,18 @@ export async function fetchGithubComments(
   source: ResolvedSource,
   token: string,
   since: string | null,
+  meter?: CallMeter,
 ): Promise<CommentResult> {
   const base = githubRestBase(source);
   const ctx: HttpContext = {
     allowedHost: new URL(base).host,
     sourceLabel: source.label,
     headers: githubHeaders(token),
+    service: "github",
+    meter,
   };
+  // 残りが 0 なら、始めずに途中として返す(FR-004)
+  if (exhaustedOf(ctx)()) return { refs: new Map(), next: since, status: "partial" };
   const query = new URLSearchParams({
     sort: "updated",
     direction: "asc",
@@ -151,20 +175,25 @@ export async function fetchGithubComments(
   const refs = new Map<string, string[]>();
   let last = since;
 
-  const pages = await collectPages<never>(async (position) => {
-    const { json, headers } = await requestJson(ctx, position ?? first);
-    for (const item of expectArray(json, source.label)) {
-      if (!isRecord(item)) continue;
-      const updatedAt = text(item["updated_at"]);
-      if (updatedAt !== null) last = updatedAt;
-      const number = /\/(\d+)$/.exec(text(item["issue_url"]) ?? "")?.[1];
-      const body = text(item["body"]);
-      if (number === undefined || body === null) continue;
-      const id = `${idBase}#${number}`;
-      // 文はここで参照に変えて捨てる(R-04)
-      addRefs(refs, id, extractRefs(body, id));
-    }
-    return { items: [], next: nextLink(headers.get("link")) };
-  }, null);
+  const pages = await collectPages<never>(
+    async (position) => {
+      const { json, headers } = await requestJson(ctx, position ?? first, { kind: "comments" });
+      for (const item of expectArray(json, source.label)) {
+        if (!isRecord(item)) continue;
+        const updatedAt = text(item["updated_at"]);
+        if (updatedAt !== null) last = updatedAt;
+        const number = /\/(\d+)$/.exec(text(item["issue_url"]) ?? "")?.[1];
+        const body = text(item["body"]);
+        if (number === undefined || body === null) continue;
+        const id = `${idBase}#${number}`;
+        // 文はここで参照に変えて捨てる(R-04)
+        addRefs(refs, id, extractRefs(body, id));
+      }
+      return { items: [], next: nextLink(headers.get("link")) };
+    },
+    null,
+    PAGE_LIMIT,
+    exhaustedOf(ctx),
+  );
   return { refs, next: last, status: pages.complete ? "done" : "partial" };
 }

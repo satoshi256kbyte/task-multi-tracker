@@ -257,6 +257,17 @@ describe("更新ボタンと失敗の表示(FR-004、FR-005、FR-016)", () => {
     expect(lines[0]).toContain("期限切れ");
   });
 
+  it("上限に当たった取得元は、あと何分かを textContent で出す", () => {
+    const base = state();
+    const sources = base.sources.map((s, i) =>
+      i === 0 ? { ...s, error: { kind: "rateLimit" as const, status: 429, waitMinutes: 5 } } : s,
+    );
+    mountBoard(root).update({ ...base, sources });
+    const line = root.querySelector(".error")?.textContent ?? "";
+    expect(line).toContain("あと 5 分");
+    expect(line).toContain("PROJ_A");
+  });
+
   it("環境変数がないときは、その名前を出す", () => {
     const base = state();
     const sources = base.sources.map((s, i) =>
@@ -272,6 +283,17 @@ describe("更新ボタンと失敗の表示(FR-004、FR-005、FR-016)", () => {
     mountBoard(root).update({ ...base, sources });
     expect(root.querySelector(".incomplete")?.textContent).toContain("取りきれていません");
     expect(root.querySelector(".incomplete")?.textContent).toContain("全部取り直す");
+  });
+
+  it("取りきれていなくて待つ分が分かるときは、あと n 分を伝える", () => {
+    const base = state();
+    const sources = base.sources.map((s, i) =>
+      i === 0 ? { ...s, incomplete: true, incompleteWaitMinutes: 12 } : s,
+    );
+    mountBoard(root).update({ ...base, sources });
+    expect(root.querySelector(".incomplete")?.textContent).toBe(
+      "PROJ_A: 取りきれていません。あと 12 分ほど待って更新を押すか、全部取り直すを押してください",
+    );
   });
 
   it("見せていない範囲の取得元の失敗は出さない", () => {
@@ -764,6 +786,18 @@ describe("コメントの表示(US2、FR-006、FR-007、FR-012)", () => {
       "org/a: コメントを取りきれていません。もう一度更新を押すと、続きから読みます",
     ]);
     expect(root.querySelector(".error")).toBeNull();
+  });
+
+  it("rateLimited も、ほかと同じ案内を textContent で出す(docs/画面構成.md)", () => {
+    const base = state();
+    const sources = [
+      { ...at(base.sources, 0), comments: "rateLimited" as const },
+      at(base.sources, 1),
+    ];
+    mountBoard(root).update({ ...base, sources });
+    expect(root.querySelector(".comment-status-note")?.textContent).toBe(
+      "PROJ_A: コメントを取りきれていません。もう一度更新を押すと、続きから読みます",
+    );
   });
 
   it("comments がない取得元には出さず、エラーがあっても別の欄に出る", () => {

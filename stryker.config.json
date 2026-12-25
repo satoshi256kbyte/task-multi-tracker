@@ -7,6 +7,8 @@
   "mutate": [
     "src/core/**/*.ts",
     "src/adapters/**/*.ts",
+    "src/core/rate-limit.ts",
+    "src/core/usage-line.ts",
     "!src/core/types.ts",
     "!src/core/messages.ts"
   ],

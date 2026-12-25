@@ -79,12 +79,15 @@ export function applyReviews(
   tasks: readonly Task[],
   states: ReadonlyMap<string, PullRequestState> | null,
   keepMissing: boolean,
+  /** 状態を呼ばなかったとき、今回取れた PR/MR の id。前の値を捨てて null にする */
+  forget: ReadonlySet<string> = new Set(),
 ): Task[] {
   return tasks.map((task) => {
     if (task.kind === "issue" || task.closed)
       return task.review === null ? task : { ...task, review: null };
     const read = states?.get(task.id);
     if (read !== undefined) return { ...task, review: read };
+    if (forget.has(task.id)) return { ...task, review: null };
     return keepMissing && states !== null ? task : { ...task, review: null };
   });
 }

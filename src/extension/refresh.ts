@@ -1,5 +1,6 @@
 // 更新の流れ(docs/全体構成.md「更新」)。VS Code に依存しないので、ユニットテストで確かめる。
 // 取得元を1つずつ順に呼び、結果を控えに反映する。失敗の文は種類から作り、URL と例外の文は持たない。
+import { CallMeter } from "../adapters/http";
 import type { CommentResult, FetchOptions, FetchResult, ReviewResult } from "../adapters/types";
 import type { TokenLookup } from "../config/env";
 import type { ResolvedSource } from "../config/settings";
@@ -18,7 +19,8 @@ import {
   NEVER_FETCHED,
 } from "../core/merge";
 import type { CommentStatus } from "../core/messages";
-import type { CacheFile, SourceCache, Task } from "../core/types";
+import type { CacheFile, CallUsage, SourceCache, Task } from "../core/types";
+import { formatUsageLine, maskSecrets } from "../core/usage-line";
 
 export interface RefreshDeps {
   fetchSource(source: ResolvedSource, token: string, options: FetchOptions): Promise<FetchResult>;
@@ -27,6 +29,7 @@ export interface RefreshDeps {
     source: ResolvedSource,
     token: string,
     since: string | null,
+    meter?: CallMeter,
   ): Promise<CommentResult>;
   lookupToken(source: ResolvedSource): TokenLookup;
   now(): Date;
@@ -37,15 +40,51 @@ export interface SourceOutcome {
   sourceLabel: string;
   result: "updated" | "incomplete" | "failed";
   error?: SourceError;
+  /** 残り 0 で取りきれなかったときの、待つ分(1〜1,440)。読めたときだけ(FR-006) */
+  waitMinutes?: number;
   /** コメントを取りきれなかったとき。課題の結果とは別に持つ(FR-006、FR-007) */
   comments?: CommentStatus;
   /** PR と MR の状態を読めなかった(または上限で読めないものがある)とき。課題の結果とは別に持つ(FR-012) */
   reviewFailed?: boolean;
+  /** 呼び出しの数。失敗した取得元でも、数えた分を持つ(FR-008) */
+  usage: CallUsage;
+}
+
+export function emptyUsage(): CallUsage {
+  return { total: 0, byKind: { issues: 0, reviews: 0, comments: 0 }, remaining: null };
+}
+
+/** 取得元ごとに1行。同じ取得元の呼び出しは合計する。トークンの値は *** に置き換える(FR-006、FR-008) */
+export function usageLines(
+  outcomes: readonly SourceOutcome[],
+  secrets: readonly string[],
+): string[] {
+  const sums = new Map<string, { label: string; usage: CallUsage }>();
+  for (const { sourceKey, sourceLabel, usage } of outcomes) {
+    const sum = sums.get(sourceKey);
+    if (sum === undefined) {
+      sums.set(sourceKey, { label: sourceLabel, usage: { ...usage, byKind: { ...usage.byKind } } });
+      continue;
+    }
+    sum.usage.total += usage.total;
+    sum.usage.byKind.issues += usage.byKind.issues;
+    sum.usage.byKind.reviews += usage.byKind.reviews;
+    sum.usage.byKind.comments += usage.byKind.comments;
+    sum.usage.remaining = usage.remaining ?? sum.usage.remaining;
+  }
+  return [...sums.values()].map(({ label, usage }) =>
+    maskSecrets(formatUsageLine(label, usage), secrets),
+  );
 }
 
 /** 状態の読み取りの結果を、控えのタスクの `review` に反映する。結果がなければ(Backlog)、開いている PR/MR はない(FR-016) */
 export function withReviews(tasks: Task[], reviews: ReviewResult | undefined): Task[] {
-  return applyReviews(tasks, reviews?.states ?? null, reviews?.keepMissing === true);
+  return applyReviews(
+    tasks,
+    reviews?.states ?? null,
+    reviews?.keepMissing === true,
+    reviews?.forget,
+  );
 }
 
 /** 課題の取得が成功した取得元のコメントを読み、控えの項目に反映する。失敗しても課題は残し、位置は進めない */
@@ -53,13 +92,19 @@ export async function applyComments(
   entry: SourceCache,
   read: () => Promise<CommentResult>,
   reset = false,
+  meter?: CallMeter,
 ): Promise<{ entry: SourceCache; comments?: CommentStatus }> {
+  // 残りが 0 なら読まない。課題を取りきれていれば rateLimited、あとのページが残るなら画面の「取りきれていない」だけ(FR-004)
+  if (meter?.exhausted === true) {
+    return entry.complete ? { entry, comments: "rateLimited" } : { entry };
+  }
   let result: CommentResult;
   try {
     result = await read();
-  } catch {
-    // 失敗の種類も文も持たない。課題の結果はそのまま、位置は前のまま(R-05)
-    return { entry, comments: "failed" };
+  } catch (thrown) {
+    // 失敗の種類も文も持たない。課題の結果はそのまま、位置は前のまま(R-05)。上限は failed と区別する
+    const limited = thrown instanceof SourceFailure && thrown.error.kind === "rateLimit";
+    return { entry, comments: limited ? "rateLimited" : "failed" };
   }
   const tasks = reset ? entry.tasks.map((t) => ({ ...t, commentRefs: [] })) : entry.tasks;
   const next: SourceCache = {
@@ -70,13 +115,34 @@ export async function applyComments(
   return result.status === "partial" ? { entry: next, comments: "partial" } : { entry: next };
 }
 
+/**
+ * 同じ更新(または全部取り直し)の中で、上限に当たった取得元を覚える。メモリだけで、次の更新では空から始める。
+ * 2回目以降の同じ取得元は、通信せずに登録した失敗を返す(FR-011)。待つ時間が残っていても、更新を押せば呼ぶ(FR-007)
+ */
+export class RateLimitGate {
+  private readonly errors = new Map<string, SourceError>();
+
+  get(key: string): SourceError | undefined {
+    return this.errors.get(key);
+  }
+
+  /** 上限の失敗だけを登録する。登録済みの値は変えない */
+  register(key: string, error: SourceError): void {
+    if (error.kind === "rateLimit" && !this.errors.has(key)) this.errors.set(key, error);
+  }
+}
+
 export interface RefreshResult {
   cache: CacheFile;
   outcomes: SourceOutcome[];
 }
 
-export function failed(source: ResolvedSource, error: SourceError): SourceOutcome {
-  return { sourceKey: source.key, sourceLabel: source.label, result: "failed", error };
+export function failed(
+  source: ResolvedSource,
+  error: SourceError,
+  usage: CallUsage = emptyUsage(),
+): SourceOutcome {
+  return { sourceKey: source.key, sourceLabel: source.label, result: "failed", error, usage };
 }
 
 /** 失敗は種類だけを取り出す。通信の例外の文には URL やトークンが入りうるので、持ち出さない(R-02) */
@@ -131,6 +197,7 @@ export async function refreshSources(
   sources: readonly ResolvedSource[],
   cache: CacheFile,
   deps: RefreshDeps,
+  gate: RateLimitGate = new RateLimitGate(),
 ): Promise<RefreshResult> {
   const next: CacheFile = { version: 4, sources: { ...cache.sources } };
   const outcomes: SourceOutcome[] = [];
@@ -142,27 +209,49 @@ export async function refreshSources(
       forgetSourceReviews(next, source.key);
       continue;
     }
+    const blocked = gate.get(source.key);
+    if (blocked !== undefined) {
+      outcomes.push(failed(source, blocked));
+      forgetSourceReviews(next, source.key);
+      continue;
+    }
     const startedAt = deps.now().toISOString();
     const previous = next.sources[source.key];
+    const meter = new CallMeter();
     try {
       const result = await deps.fetchSource(source, lookup.token, {
         since: fetchedAtOf(previous),
+        meter,
       });
       const applied = applyResult(previous, result, startedAt);
       // 課題が成功した取得元だけ、コメントを読む(FR-003)
-      const withComments = await applyComments(applied, () =>
-        deps.fetchComments(source, lookup.token, applied.commentsSince),
+      const withComments = await applyComments(
+        applied,
+        () => deps.fetchComments(source, lookup.token, applied.commentsSince, meter),
+        false,
+        meter,
       );
       next.sources[source.key] = withComments.entry;
+      const waitMinutes = meter.waitMinutes() ?? undefined;
+      if (meter.exhausted) {
+        gate.register(
+          source.key,
+          createSourceError("rateLimit", source.label, undefined, undefined, waitMinutes),
+        );
+      }
       outcomes.push({
         sourceKey: source.key,
         sourceLabel: source.label,
         result: result.complete ? "updated" : "incomplete",
+        ...(!result.complete && waitMinutes !== undefined ? { waitMinutes } : {}),
         ...(withComments.comments === undefined ? {} : { comments: withComments.comments }),
         ...(result.reviews?.failed === true ? { reviewFailed: true } : {}),
+        usage: meter.usage(),
       });
     } catch (thrown) {
-      outcomes.push(failed(source, errorOf(source, thrown)));
+      const error = errorOf(source, thrown);
+      gate.register(source.key, error);
+      outcomes.push(failed(source, error, meter.usage()));
       forgetSourceReviews(next, source.key);
     }
   }
@@ -179,8 +268,12 @@ export function notificationsFor(
     if (outcome.result === "failed" && outcome.error !== undefined) {
       notes.push(`${projectName}: ${describeSourceError(outcome.error)}`);
     } else if (outcome.result === "incomplete") {
+      const advice =
+        outcome.waitMinutes === undefined
+          ? "全部取り直すを押すと、最後まで取れます"
+          : `あと ${String(outcome.waitMinutes)} 分ほど待って更新を押すか、全部取り直すを押してください`;
       notes.push(
-        `${projectName}: ${outcome.sourceLabel}: 取りきれていません。まだ変わった課題が残っています。全部取り直すを押すと、最後まで取れます`,
+        `${projectName}: ${outcome.sourceLabel}: 取りきれていません。まだ変わった課題が残っています。${advice}`,
       );
     }
   }

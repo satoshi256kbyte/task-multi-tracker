@@ -5,7 +5,7 @@ import { normalizePullStatus, normalizeTask } from "../core/normalize";
 import { withRefs } from "../core/refs";
 import type { PullRequestState, Task } from "../core/types";
 import { githubGraphqlEndpoint, githubHeaders } from "./github";
-import { collectPages, requestJson, type HttpContext } from "./http";
+import { collectPages, exhaustedOf, PAGE_LIMIT, requestJson, type HttpContext } from "./http";
 import { invalidResponse, isRecord, text, textAt } from "./json";
 import { GITHUB_REVIEW_FIELDS, toGithubReview } from "./review-github";
 import type { FetchOptions, FetchResult } from "./types";
@@ -101,45 +101,54 @@ export async function fetchGithubProjects(
     allowedHost: new URL(endpoint).host,
     sourceLabel: source.label,
     headers: githubHeaders(token),
+    service: "github",
+    meter: options.meter,
   };
 
   // 開いている PR の状態は、items の取得と一緒に読む。呼び出しは増えない(FR-009)
   const states = new Map<string, PullRequestState>();
-  const pages = await collectPages<Task>(async (position) => {
-    const body = JSON.stringify({
-      query: query(root),
-      variables: {
-        login,
-        number: Number(number),
-        cursor: position,
-        start: source.startField ?? DEFAULT_START_FIELD,
-        due: source.dueField ?? DEFAULT_DUE_FIELD,
-      },
-    });
-    const { json } = await requestJson(ctx, endpoint, { method: "POST", body });
-    const data = isRecord(json) ? json["data"] : undefined;
-    if (!isRecord(data)) throw invalidResponse(source.label);
-    const owner = data[root];
-    if (owner === null) throw new SourceFailure(createSourceError("notFound", source.label));
-    const project = isRecord(owner) ? owner["projectV2"] : undefined;
-    if (project === null) throw new SourceFailure(createSourceError("notFound", source.label));
-    const items = isRecord(project) ? project["items"] : undefined;
-    if (!isRecord(items) || !Array.isArray(items["nodes"]) || !isRecord(items["pageInfo"])) {
-      throw invalidResponse(source.label);
-    }
-    const nodes = items["nodes"] as unknown[];
-    const { hasNextPage, endCursor } = items["pageInfo"];
-    return {
-      items: nodes.flatMap((n) => {
-        const task = toTask(n, source.host);
-        const review =
-          task?.kind === "pull_request" ? toGithubReview(isRecord(n) ? n["content"] : null) : null;
-        if (task !== null && review !== null) states.set(task.id, review);
-        return task ?? [];
-      }),
-      next: hasNextPage === true && typeof endCursor === "string" ? endCursor : null,
-    };
-  }, options.refetch?.resume ?? null);
+  const pages = await collectPages<Task>(
+    async (position) => {
+      const body = JSON.stringify({
+        query: query(root),
+        variables: {
+          login,
+          number: Number(number),
+          cursor: position,
+          start: source.startField ?? DEFAULT_START_FIELD,
+          due: source.dueField ?? DEFAULT_DUE_FIELD,
+        },
+      });
+      const { json } = await requestJson(ctx, endpoint, { method: "POST", body });
+      const data = isRecord(json) ? json["data"] : undefined;
+      if (!isRecord(data)) throw invalidResponse(source.label);
+      const owner = data[root];
+      if (owner === null) throw new SourceFailure(createSourceError("notFound", source.label));
+      const project = isRecord(owner) ? owner["projectV2"] : undefined;
+      if (project === null) throw new SourceFailure(createSourceError("notFound", source.label));
+      const items = isRecord(project) ? project["items"] : undefined;
+      if (!isRecord(items) || !Array.isArray(items["nodes"]) || !isRecord(items["pageInfo"])) {
+        throw invalidResponse(source.label);
+      }
+      const nodes = items["nodes"] as unknown[];
+      const { hasNextPage, endCursor } = items["pageInfo"];
+      return {
+        items: nodes.flatMap((n) => {
+          const task = toTask(n, source.host);
+          const review =
+            task?.kind === "pull_request"
+              ? toGithubReview(isRecord(n) ? n["content"] : null)
+              : null;
+          if (task !== null && review !== null) states.set(task.id, review);
+          return task ?? [];
+        }),
+        next: hasNextPage === true && typeof endCursor === "string" ? endCursor : null,
+      };
+    },
+    options.refetch?.resume ?? null,
+    PAGE_LIMIT,
+    exhaustedOf(ctx),
+  );
   // 取りきれなかったとき、全部取り直しの途中のときは、今回読んでいない PR の前の値を残す
   const keepMissing = !pages.complete || options.refetch !== undefined;
   return {

@@ -5,22 +5,24 @@ import { fetchBacklogComments } from "./backlog";
 import { fetchGithubComments } from "./github";
 import { isGithubProjects } from "./github-projects";
 import { fetchGitlabComments } from "./gitlab";
+import type { CallMeter } from "./http";
 import type { CommentResult } from "./types";
 
 export async function fetchComments(
   source: ResolvedSource,
   token: string,
   since: string | null,
+  meter?: CallMeter,
 ): Promise<CommentResult> {
   switch (source.service) {
     case "backlog":
-      return fetchBacklogComments(source, token, since);
+      return fetchBacklogComments(source, token, since, meter);
     case "github":
       // Projects は取らない。題名と本文だけで見つける(FR-004)
       return isGithubProjects(source)
         ? { refs: new Map(), next: since, status: "done" }
-        : fetchGithubComments(source, token, since);
+        : fetchGithubComments(source, token, since, meter);
     case "gitlab":
-      return fetchGitlabComments(source, token, since);
+      return fetchGitlabComments(source, token, since, meter);
   }
 }
