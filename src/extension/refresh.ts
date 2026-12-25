@@ -5,6 +5,13 @@ import type { CommentResult, FetchOptions, FetchResult, ReviewResult } from "../
 import type { TokenLookup } from "../config/env";
 import type { ResolvedSource } from "../config/settings";
 import {
+  declinedNote,
+  destinationKey,
+  destinationOf,
+  isDisplayable,
+  type Destination,
+} from "../core/destinations";
+import {
   createSourceError,
   describeSourceError,
   SourceFailure,
@@ -31,7 +38,11 @@ export interface RefreshDeps {
     since: string | null,
     meter?: CallMeter,
   ): Promise<CommentResult>;
-  lookupToken(source: ResolvedSource): TokenLookup;
+  lookupToken(source: ResolvedSource, projectKey?: string): TokenLookup;
+  /** 送る前の確かめが要るか。「送る」と答えて覚えた組は要らない(FR-012、FR-013) */
+  needsConfirmation(source: ResolvedSource, lookup: TokenLookup): boolean;
+  /** 確かめを出す。「送る」なら true(覚えるのもここ)。「送らない」と閉じるは false(FR-014) */
+  confirmDestination(destination: Destination, labels: readonly string[]): Promise<boolean>;
   now(): Date;
 }
 
@@ -46,6 +57,8 @@ export interface SourceOutcome {
   comments?: CommentStatus;
   /** PR と MR の状態を読めなかった(または上限で読めないものがある)とき。課題の結果とは別に持つ(FR-012) */
   reviewFailed?: boolean;
+  /** 確かめで送らなかったときの組。通知を組ごとにまとめるため(FR-014) */
+  declined?: Destination;
   /** 呼び出しの数。失敗した取得元でも、数えた分を持つ(FR-008) */
   usage: CallUsage;
 }
@@ -157,11 +170,40 @@ export function tokenFailure(source: ResolvedSource, lookup: TokenLookup): Sourc
     case "missing":
       return failed(
         source,
-        createSourceError("missingToken", source.label, undefined, lookup.envName),
+        createSourceError("missingToken", source.label, undefined, lookup.envNames),
       );
     case "noRule":
       return failed(source, createSourceError("missingCredentials", source.label));
   }
+}
+
+/** 更新(全部取り直し)ごとの、組から答えへの写し。メモリだけで、次の更新では空から始める(R-08) */
+export type DestinationAnswers = Map<string, boolean>;
+
+/**
+ * トークンを送る前の確かめ。送ってよければ null、送らないなら組を返す。
+ * 同じ組は、1回の更新の中で1回だけ聞く。「送らない」も聞き直さない。253文字を超えるホストは聞かずに送らない。
+ */
+export async function confirmBeforeSend(
+  source: ResolvedSource,
+  lookup: TokenLookup,
+  deps: Pick<RefreshDeps, "needsConfirmation" | "confirmDestination">,
+  answers: DestinationAnswers,
+): Promise<Destination | null> {
+  if (lookup.kind !== "token" || !deps.needsConfirmation(source, lookup)) return null;
+  const destination = destinationOf(source, lookup);
+  if (!isDisplayable(destination)) return destination;
+  const key = destinationKey(destination);
+  let answer = answers.get(key);
+  if (answer === undefined) {
+    answer = await deps.confirmDestination(destination, [source.label]);
+    answers.set(key, answer);
+  }
+  return answer ? null : destination;
+}
+
+export function declinedOutcome(source: ResolvedSource, destination: Destination): SourceOutcome {
+  return { ...failed(source, createSourceError("declined", source.label)), declined: destination };
 }
 
 /** 取れた結果を、その取得元の控えの項目に反映する(data-model.md の表) */
@@ -198,11 +240,13 @@ export async function refreshSources(
   cache: CacheFile,
   deps: RefreshDeps,
   gate: RateLimitGate = new RateLimitGate(),
+  projectKey?: string,
 ): Promise<RefreshResult> {
   const next: CacheFile = { version: 4, sources: { ...cache.sources } };
   const outcomes: SourceOutcome[] = [];
+  const answers: DestinationAnswers = new Map();
   for (const source of sources) {
-    const lookup = deps.lookupToken(source);
+    const lookup = deps.lookupToken(source, projectKey);
     const missing = tokenFailure(source, lookup);
     if (missing !== null || lookup.kind !== "token") {
       if (missing !== null) outcomes.push(missing);
@@ -212,6 +256,12 @@ export async function refreshSources(
     const blocked = gate.get(source.key);
     if (blocked !== undefined) {
       outcomes.push(failed(source, blocked));
+      forgetSourceReviews(next, source.key);
+      continue;
+    }
+    const declined = await confirmBeforeSend(source, lookup, deps, answers);
+    if (declined !== null) {
+      outcomes.push(declinedOutcome(source, declined));
       forgetSourceReviews(next, source.key);
       continue;
     }
@@ -258,13 +308,36 @@ export async function refreshSources(
   return { cache: next, outcomes };
 }
 
+/** 送らなかった取得元の通知。同じ組は取得元の名前をまとめて1回だけ(FR-014) */
+export function declinedNotes(
+  outcomes: readonly (SourceOutcome & { projectName: string })[],
+): string[] {
+  const groups = new Map<string, { projectName: string; d: Destination; labels: string[] }>();
+  for (const outcome of outcomes) {
+    if (outcome.declined === undefined) continue;
+    const key = destinationKey(outcome.declined);
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, {
+        projectName: outcome.projectName,
+        d: outcome.declined,
+        labels: [outcome.sourceLabel],
+      });
+    } else if (!group.labels.includes(outcome.sourceLabel)) {
+      group.labels.push(outcome.sourceLabel);
+    }
+  }
+  return [...groups.values()].map((g) => declinedNote(g.projectName, g.d, g.labels));
+}
+
 /** 利用者へ出す通知の文。案件名、取得元の表示名、HTTP の状態の番号だけで作る(FR-014) */
 export function notificationsFor(
   projectName: string,
   outcomes: readonly SourceOutcome[],
 ): string[] {
-  const notes: string[] = [];
+  const notes = declinedNotes(outcomes.map((outcome) => ({ ...outcome, projectName })));
   for (const outcome of outcomes) {
+    if (outcome.declined !== undefined) continue;
     if (outcome.result === "failed" && outcome.error !== undefined) {
       notes.push(`${projectName}: ${describeSourceError(outcome.error)}`);
     } else if (outcome.result === "incomplete") {

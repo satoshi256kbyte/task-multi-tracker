@@ -20,6 +20,17 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "信頼していないフォルダーでは、フォルダーの設定の案件、トークンの割り当て、対応表を使いません。",
+      "restrictedConfigurations": [
+        "taskMultiTracker.projects",
+        "taskMultiTracker.credentials",
+        "taskMultiTracker.members"
+      ]
+    }
+  },
   "contributes": {
     "viewsContainers": {
       "activitybar": [
@@ -91,7 +102,7 @@
       "properties": {
         "taskMultiTracker.projects": {
           "type": "array",
-          "scope": "application",
+          "scope": "window",
           "default": [],
           "description": "案件と、その取得元(ブラウザで開いたときのページの URL)。",
           "items": {
@@ -105,6 +116,11 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 100
+              },
+              "key": {
+                "type": "string",
+                "pattern": "^[A-Z0-9_]{1,32}$",
+                "description": "案件ごとのトークンを選ぶキー。環境変数の名前の末尾に _<キー> を付けた名前を先に探す。"
               },
               "sources": {
                 "type": "array",
@@ -141,7 +157,7 @@
         },
         "taskMultiTracker.credentials": {
           "type": "array",
-          "scope": "application",
+          "scope": "window",
           "default": [],
           "description": "取得元の URL の頭の部分ごとに、サービスの種類とトークンの環境変数の名前を決める。",
           "items": {
@@ -172,7 +188,7 @@
         },
         "taskMultiTracker.members": {
           "type": "array",
-          "scope": "application",
+          "scope": "window",
           "default": [],
           "description": "担当者の名寄せの対応表。表記が違う同じ人を、1人にまとめる。",
           "items": {
@@ -210,7 +226,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:mutation": "stryker run",
-    "test:e2e": "tsc -p test/e2e/tsconfig.json && node test/e2e/run.mjs scenarios && node test/e2e/run.mjs legacy && node test/e2e/run.mjs guards",
+    "test:e2e": "tsc -p test/e2e/tsconfig.json && node test/e2e/run.mjs scenarios && node test/e2e/run.mjs legacy && node test/e2e/run.mjs guards && node test/e2e/run.mjs folders && node test/e2e/run.mjs untrusted",
     "build:extension": "esbuild src/extension/activate.ts --bundle --platform=node --format=cjs --target=node22 --external:vscode --sourcemap --outfile=dist/extension.js",
     "build:webview": "esbuild src/webview/main.ts --bundle --platform=browser --format=iife --target=es2023 --sourcemap --outfile=dist/webview.js",
     "build": "pnpm run build:extension && pnpm run build:webview",

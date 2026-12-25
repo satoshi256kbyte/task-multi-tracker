@@ -265,6 +265,43 @@ describe("loadCache(FR-021)", () => {
     expect(loaded.sources["backlog:h.example/PROJ"]?.refetch).toEqual(offset);
   });
 
+  it("控えのキーに `<KEY>@` の接頭辞が付いた GitHub Projects の続きも、今の形も読める(版は 4 のまま)", async () => {
+    await mkdir(path.dirname(file), { recursive: true });
+    const withKey = "ACME@github:github.com/orgs/o/projects/3";
+    const plain = "github:github.com/orgs/o/projects/3";
+    const cursor = { startedAt: "t", stream: "issues", next: "Y3Vyc29y", seenIds: [] };
+    const sources = {
+      [withKey]: { ...entry(), complete: false, refetch: cursor },
+      [plain]: { ...entry(), complete: false, refetch: cursor },
+    };
+    await writeFile(file, JSON.stringify({ version: 4, sources }));
+    const loaded = await loadCache(file);
+    expect(loaded.sources[withKey]?.refetch).toEqual(cursor);
+    expect(loaded.sources[plain]?.refetch).toEqual(cursor);
+  });
+
+  it("接頭辞付きでも、Projects の続きが空の文字列なら読まない", async () => {
+    await mkdir(path.dirname(file), { recursive: true });
+    const withKey = "ACME@github:github.com/orgs/o/projects/3";
+    const bad = { startedAt: "t", stream: "issues", next: "", seenIds: [] };
+    const sources = { [withKey]: { ...entry(), complete: false, refetch: bad } };
+    await writeFile(file, JSON.stringify({ version: 4, sources }));
+    expect(await loadCache(file)).toEqual(emptyCache());
+  });
+
+  it("どの案件も使っていない `<KEY>@` 付きの項目は、次の保存で消える", async () => {
+    await saveCache(
+      file,
+      {
+        version: 4,
+        sources: { "ACME@github:github.com/o/r": entry(), "github:github.com/o/r": entry() },
+      },
+      new Set(["github:github.com/o/r"]),
+    );
+    const loaded = await loadCache(file);
+    expect(Object.keys(loaded.sources)).toEqual(["github:github.com/o/r"]);
+  });
+
   it("保存した控えにトークンと URL のクエリを持ち込まない", async () => {
     const dirty = { ...task, token: "secret-token", url: "https://example.com/x" };
     await saveCache(file, { version: 4, sources: { a: entry([dirty]) } }, new Set(["a"]));

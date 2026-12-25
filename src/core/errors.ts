@@ -11,7 +11,8 @@ export type SourceErrorKind =
   | "forbiddenUrl"
   | "invalidResponse"
   | "missingToken"
-  | "missingCredentials";
+  | "missingCredentials"
+  | "declined";
 
 export interface SourceError {
   kind: SourceErrorKind;
@@ -19,8 +20,8 @@ export interface SourceError {
   sourceLabel: string;
   /** HTTP の状態の番号 */
   status?: number;
-  /** 足りない環境変数の名前。値ではなく名前だけ(FR-015) */
-  envName?: string;
+  /** 探した環境変数の名前の並び。値ではなく名前だけ(FR-015) */
+  envNames?: string[];
   /** 待つ時間(分、1〜1,440 の整数)。伝えないときは付けない(FR-005) */
   waitMinutes?: number;
 }
@@ -29,12 +30,12 @@ export function createSourceError(
   kind: SourceErrorKind,
   sourceLabel: string,
   status?: number,
-  envName?: string,
+  envNames?: string[],
   waitMinutes?: number,
 ): SourceError {
   const error: SourceError = { kind, sourceLabel };
   if (status !== undefined) error.status = status;
-  if (envName !== undefined) error.envName = envName;
+  if (envNames !== undefined) error.envNames = envNames;
   if (waitMinutes !== undefined) error.waitMinutes = waitMinutes;
   return error;
 }
@@ -55,10 +56,11 @@ const reasons: Record<SourceErrorKind, string> = {
   invalidResponse: "返事の形が想定と違います",
   missingToken: "トークンの環境変数が設定されていません",
   missingCredentials: "トークンの設定(credentials)が足りません",
+  declined: "トークンの送り先を確かめて、送らないとしたため、取得していません",
 };
 
 export function describeSourceError(error: SourceError): string {
-  const env = error.envName === undefined ? "" : `(${error.envName})`;
+  const env = error.envNames === undefined ? "" : `(${error.envNames.join(" と ")})`;
   const reason =
     error.kind === "rateLimit" && error.waitMinutes !== undefined
       ? `呼び出しの上限に届きました。あと ${String(error.waitMinutes)} 分ほど待ってからもう一度押してください`

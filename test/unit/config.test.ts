@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseSettings, readSettings, type ConfigReader } from "../../src/config/settings";
+import {
+  mergeCredentials,
+  parseSettings,
+  readSettings,
+  type ConfigReader,
+} from "../../src/config/settings";
 
 function reader(values: Record<string, { globalValue?: unknown; workspaceValue?: unknown }>) {
   const r: ConfigReader = { inspect: (section) => values[section] };
@@ -8,25 +13,111 @@ function reader(values: Record<string, { globalValue?: unknown; workspaceValue?:
 
 const project = (name: string, sources: unknown[]) => ({ name, sources });
 
-describe("readSettings(FR-020)", () => {
-  it("ユーザーの設定(globalValue)だけを読み、ワークスペースの設定は読まない", () => {
+describe("readSettings(FR-006〜FR-010)", () => {
+  const ws = [project("のっとり", ["https://gitlab.com/evil/repo"])];
+  const user = [project("案件A", ["https://github.com/org/repo"])];
+
+  it("信頼していてワークスペースの projects があれば、それだけを使う", () => {
+    const result = readSettings(
+      reader({ projects: { globalValue: user, workspaceValue: ws } }),
+      true,
+    );
+    expect(result.projects.map((p) => p.name)).toEqual(["のっとり"]);
+  });
+
+  it("ワークスペースの projects が空の配列でも「ある」として、ユーザーの案件は出さない", () => {
+    const result = readSettings(
+      reader({ projects: { globalValue: user, workspaceValue: [] } }),
+      true,
+    );
+    expect(result.projects).toEqual([]);
+  });
+
+  it("ワークスペースの projects がなければ、ユーザーの設定を使う", () => {
+    const result = readSettings(reader({ projects: { globalValue: user } }), true);
+    expect(result.projects.map((p) => p.name)).toEqual(["案件A"]);
+  });
+
+  it("信頼していなければ、ワークスペースの値は一切使わない(FR-010)", () => {
     const result = readSettings(
       reader({
-        projects: {
-          globalValue: [project("案件A", ["https://github.com/org/repo"])],
-          workspaceValue: [project("のっとり", ["https://evil.example.com/org/repo"])],
-        },
+        projects: { globalValue: user, workspaceValue: ws },
         credentials: {
           workspaceValue: [{ urlPrefix: "https://evil.example.com/", tokenEnv: "X" }],
         },
       }),
+      false,
     );
     expect(result.projects.map((p) => p.name)).toEqual(["案件A"]);
     expect(result.credentials).toEqual([]);
   });
 
+  it("credentials は足し合わせ、同じ urlPrefix はワークスペースの行が勝つ", () => {
+    const result = readSettings(
+      reader({
+        credentials: {
+          globalValue: [
+            { urlPrefix: "https://github.com/", tokenEnv: "USER_A" },
+            { urlPrefix: "https://gitlab.com/", tokenEnv: "USER_B" },
+          ],
+          workspaceValue: [{ urlPrefix: "https://github.com/", tokenEnv: "WS_A" }],
+        },
+      }),
+      true,
+    );
+    expect(result.credentials).toEqual([
+      { urlPrefix: "https://gitlab.com/", tokenEnv: "USER_B" },
+      { urlPrefix: "https://github.com/", tokenEnv: "WS_A" },
+    ]);
+    expect(result.userCredentials).toEqual([
+      { urlPrefix: "https://github.com/", tokenEnv: "USER_A" },
+      { urlPrefix: "https://gitlab.com/", tokenEnv: "USER_B" },
+    ]);
+  });
+
+  it("同じ場所の中で urlPrefix が重なる行は、形の違いとして通知し、使わない", () => {
+    const result = readSettings(
+      reader({
+        credentials: {
+          workspaceValue: [
+            { urlPrefix: "https://github.com/", tokenEnv: "A" },
+            { urlPrefix: "https://github.com/", tokenEnv: "B" },
+          ],
+        },
+        projects: { workspaceValue: [project("案件A", ["https://github.com/org/repo"])] },
+      }),
+      true,
+    );
+    expect(result.projects).toEqual([]);
+    expect(result.issues.some((i) => i.includes("urlPrefix が重なっています"))).toBe(true);
+  });
+
+  it("userHosts は、ユーザーの設定の projects のホストだけ", () => {
+    const result = readSettings(
+      reader({ projects: { globalValue: user, workspaceValue: ws } }),
+      true,
+    );
+    expect([...result.userHosts]).toEqual(["github.com"]);
+  });
+
   it("設定がないときは、空で、通知もない", () => {
-    expect(readSettings(reader({}))).toEqual({ projects: [], credentials: [], issues: [] });
+    expect(readSettings(reader({}), true)).toEqual({
+      projects: [],
+      credentials: [],
+      userCredentials: [],
+      userHosts: new Set(),
+      issues: [],
+    });
+  });
+});
+
+describe("mergeCredentials(FR-008)", () => {
+  it("同じ urlPrefix はワークスペースの行が勝つ", () => {
+    const merged = mergeCredentials(
+      [{ urlPrefix: "https://a.example/", tokenEnv: "U" }],
+      [{ urlPrefix: "https://a.example/", tokenEnv: "W" }],
+    );
+    expect(merged).toEqual([{ urlPrefix: "https://a.example/", tokenEnv: "W" }]);
   });
 });
 
@@ -286,5 +377,46 @@ describe("通知に設定の値を入れない(FR-014、SC-010)", () => {
       expect(issue).not.toContain("example.com");
       expect(issue).not.toContain("token=");
     }
+  });
+});
+
+describe("案件の key の検査(FR-005、FR-015、FR-017)", () => {
+  const withKey = (name: string, key: unknown) => ({
+    name,
+    key,
+    sources: ["https://github.com/o/r"],
+  });
+
+  it.each(["acme", "A".repeat(33), "", "A-B", 1])("形に合わない key %j は案件ごと外す", (key) => {
+    const r = parseSettings([withKey("A", key)], []);
+    expect(r.projects).toEqual([]);
+    expect(r.issues).toEqual(["案件「A」の projects[0].key の形が違います"]);
+  });
+
+  it("形に合う key は残り、控えのキーに案件のキーが付く", () => {
+    const r = parseSettings(
+      [withKey("A", "ACME_1"), { name: "B", sources: ["https://github.com/o/r"] }],
+      [],
+    );
+    const [a, b] = r.projects;
+    expect(a?.key).toBe("ACME_1");
+    expect(a?.sources[0]?.sourceId).toBe("github:github.com/o/r");
+    expect(a?.sources[0]?.key).toBe("ACME_1@github:github.com/o/r");
+    expect(b?.sources[0]?.key).toBe("github:github.com/o/r");
+  });
+
+  it("key が案件どうしで重なったら、2つ目以降を外して場所だけで通知する", () => {
+    const r = parseSettings([withKey("A", "ACME"), withKey("B", "ACME")], []);
+    expect(r.projects.map((p) => p.name)).toEqual(["A"]);
+    expect(r.issues).toEqual(["案件「B」の projects[1].key が重なっています"]);
+    expect(JSON.stringify(r.issues)).not.toContain("ACME");
+  });
+
+  it("credentials の合致は sourceId と url で行う(key を含めない)", () => {
+    const r = parseSettings(
+      [{ name: "A", key: "ACME", sources: ["https://git.example.com/g/p"] }],
+      [{ urlPrefix: "https://git.example.com/", service: "gitlab", tokenEnv: "T" }],
+    );
+    expect(r.projects[0]?.sources[0]?.sourceId).toBe("gitlab:git.example.com/g/p");
   });
 });

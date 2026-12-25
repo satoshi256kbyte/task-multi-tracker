@@ -36,7 +36,12 @@ export interface SourceStatus {
   /** 一度も取っていなければ null */
   fetchedAt: string | null;
   /** 失敗の種類と HTTP の状態の番号だけ。URL と例外の文は持たない(FR-014) */
-  error: { kind: SourceErrorKind; status?: number; envName?: string; waitMinutes?: number } | null;
+  error: {
+    kind: SourceErrorKind;
+    status?: number;
+    envNames?: string[];
+    waitMinutes?: number;
+  } | null;
   /** ページの上限に届いて取りきれていない(FR-016)。未設定は取りきれている */
   incomplete?: boolean;
   /** 取りきれていない理由が残り 0 で、戻るまでの分が分かるとき(FR-006)。1〜1,440 */

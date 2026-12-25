@@ -45,7 +45,7 @@ const isTaskKind = (value: unknown): value is TaskKind =>
 const isPageNumber = (value: string): boolean => /^[1-9]\d*$/.test(value);
 
 /** GitHub Projects の取得元(GraphQL)。続きは endCursor で、空でない文字列 */
-const PROJECTS_KEY = /^github:.+\/(?:orgs|users)\/[^/]+\/projects\/\d+$/;
+const PROJECTS_KEY = /^(?:[A-Z0-9_]{1,32}@)?github:.+\/(?:orgs|users)\/[^/]+\/projects\/\d+$/;
 
 /** 控え全体を使わない外れ(FR-006、FR-011)。取得元や課題の1件だけを捨てる外れとは分ける */
 class CacheShapeError extends Error {}

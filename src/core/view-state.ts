@@ -25,7 +25,7 @@ export interface ViewFilter {
 /** 取得元ごとの、直近の更新で起きた失敗。メモリの中だけで持ち、控えには入れない(FR-014) */
 export type SourceErrors = ReadonlyMap<
   string,
-  { kind: SourceErrorKind; status?: number; envName?: string; waitMinutes?: number }
+  { kind: SourceErrorKind; status?: number; envNames?: string[]; waitMinutes?: number }
 >;
 
 /** 更新の範囲(案件、サービス、取得元)に入る取得元だけを選ぶ(FR-004) */

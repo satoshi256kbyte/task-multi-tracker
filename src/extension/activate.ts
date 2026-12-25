@@ -39,7 +39,13 @@ function isScope(value: unknown): value is ViewScope {
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const cacheFile = path.join(context.globalStorageUri.fsPath, "cache.json");
   let cache: CacheFile = emptyCache();
-  let settings: LoadedSettings = { projects: [], credentials: [], issues: [] };
+  let settings: LoadedSettings = {
+    projects: [],
+    credentials: [],
+    userCredentials: [],
+    userHosts: new Set(),
+    issues: [],
+  };
   let members: Member[] = [];
 
   const lock = new RunLock();
@@ -83,8 +89,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   function loadSettings(): void {
     const config = vscode.workspace.getConfiguration("taskMultiTracker");
-    settings = readSettings(config);
-    const loadedMembers = readMembers(config);
+    // inspect() の workspaceValue だけを使う。マルチルートでは .code-workspace の値で、
+    // 各フォルダーの設定(workspaceFolderValue)は読まない(FR-009)。制限モードではワークスペースの値を使わない(FR-010)
+    const trusted = vscode.workspace.isTrusted;
+    settings = readSettings(config, trusted);
+    const loadedMembers = readMembers(config, trusted);
     members = loadedMembers.members;
     tree.setProjects(settings.projects);
     panels.closeMissing((name) => settings.projects.some((p) => p.name === name));
@@ -113,6 +122,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     comments,
     reviewFailed,
     incompleteWaits,
+    state: context.workspaceState,
     lock,
     status,
     log,
@@ -136,6 +146,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("taskMultiTracker")) loadSettings();
+    }),
+    // 信頼したら、ワークスペースの設定で案件の一覧を作り直す。通信はしない(FR-011)
+    vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      loadSettings();
     }),
   );
 }

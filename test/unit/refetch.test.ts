@@ -18,7 +18,14 @@ const OLD = "2026-12-01T00:00:00.000Z";
 const FIRST = "2026-12-20T00:00:00.000Z";
 
 function source(service: Service, key: string, label: string): ResolvedSource {
-  return { key, service, host: "h.example", url: `https://h.example/${label}`, label };
+  return {
+    sourceId: key,
+    key,
+    service,
+    host: "h.example",
+    url: `https://h.example/${label}`,
+    label,
+  };
 }
 const A = source("backlog", "backlog:h.example/projects/A", "A");
 const B = source("github", "github:h.example/org/b", "org/b");
@@ -102,13 +109,17 @@ const noComments: CommentHandler = (_s, since) => ({
 
 function depsOf(
   handler: Handler,
-  lookup?: (s: ResolvedSource) => TokenLookup,
+  lookup?: (s: ResolvedSource, projectKey?: string) => TokenLookup,
   comments: CommentHandler = noComments,
 ) {
   const calls: { key: string; options: FetchOptions }[] = [];
   const commentCalls: { key: string; since: string | null }[] = [];
   const deps: RefetchDeps = {
-    lookupToken: lookup ?? (() => ({ kind: "token", token: SECRET })),
+    lookupToken:
+      lookup ??
+      (() => ({ kind: "token", token: SECRET, envName: "TMT_TOKEN", baseEnvName: "TMT_TOKEN" })),
+    needsConfirmation: () => false,
+    confirmDestination: () => Promise.resolve(true),
     now: () => NOW,
     fetchComments: async (s, _token, since) => {
       commentCalls.push({ key: s.key, since });
@@ -176,7 +187,9 @@ describe("refetchSources(FR-006、FR-017)", () => {
     const { deps, calls } = depsOf(
       () => done([]),
       (s) =>
-        s.key === A.key ? { kind: "missing", envName: "TMT_X" } : { kind: "token", token: SECRET },
+        s.key === A.key
+          ? { kind: "missing", envNames: ["TMT_X"] }
+          : { kind: "token", token: SECRET, envName: "TMT_TOKEN", baseEnvName: "TMT_TOKEN" },
     );
     const before = cacheOf();
     const { cache, outcomes } = await refetchSources([A_ONLY], before, deps);
@@ -259,7 +272,14 @@ describe("refetchSources(FR-006、FR-017)", () => {
       refetch: progress,
     };
     const { cache } = await refreshSources([B], mid, {
-      lookupToken: () => ({ kind: "token", token: SECRET }),
+      lookupToken: () => ({
+        kind: "token",
+        token: SECRET,
+        envName: "TMT_TOKEN",
+        baseEnvName: "TMT_TOKEN",
+      }),
+      needsConfirmation: () => false,
+      confirmDestination: () => Promise.resolve(true),
       now: () => NOW,
       fetchSource: () => Promise.resolve(done([task("b9", "github")])),
       fetchComments: (_s, _t, since) =>
@@ -669,7 +689,9 @@ describe("全部取り直しの SourceOutcome.usage(FR-008、SC-005)", () => {
         return done([]);
       },
       (s) =>
-        s.key === C.key ? { kind: "missing", envName: "NO_ENV" } : { kind: "token", token: SECRET },
+        s.key === C.key
+          ? { kind: "missing", envNames: ["NO_ENV"] }
+          : { kind: "token", token: SECRET, envName: "TMT_TOKEN", baseEnvName: "TMT_TOKEN" },
     );
     const { outcomes } = await refetchSources(targets, cacheOf(), deps);
     expect(outcomes[0]?.usage.total).toBe(1);
@@ -693,5 +715,73 @@ describe("全部取り直しの SourceOutcome.usage(FR-008、SC-005)", () => {
       deps,
     );
     expect(usageLines(outcomes, [SECRET])).toHaveLength(3);
+  });
+});
+
+describe("案件のキーごとの取り直し(FR-001、FR-005)", () => {
+  it("各取得元の案件のキーを lookupToken に渡し、案件ごとに1回取る", async () => {
+    const keys: (string | undefined)[] = [];
+    const acme: ResolvedSource = { ...B, key: `ACME@${B.sourceId}` };
+    const plain: ResolvedSource = { ...B, key: B.sourceId };
+    const { deps, calls } = depsOf(
+      () => done([]),
+      (_s, projectKey) => {
+        keys.push(projectKey);
+        return {
+          kind: "token",
+          token: SECRET,
+          envName: "GITHUB_TOKEN",
+          baseEnvName: "GITHUB_TOKEN",
+        };
+      },
+    );
+    await refetchSources(
+      [
+        { projectName: "P1", source: plain },
+        { projectName: "P2", source: acme, projectKey: "ACME" },
+      ],
+      { version: 4, sources: {} },
+      deps,
+    );
+    expect(keys).toEqual([undefined, "ACME"]);
+    expect(calls.map((c) => c.key)).toEqual([plain.key, acme.key]);
+  });
+});
+
+describe("全部取り直しの新しい送り先の確かめ(FR-012〜FR-014)", () => {
+  it("同じ組は1回だけ聞き、「送らない」は通信せず通知は1回", async () => {
+    const asked: string[] = [];
+    const base = depsOf(() => done([task("t", "github")]));
+    const deps: RefetchDeps = {
+      ...base.deps,
+      needsConfirmation: () => true,
+      confirmDestination: (d) => {
+        asked.push(`${d.host}|${d.envName}`);
+        return Promise.resolve(false);
+      },
+    };
+    const { outcomes } = await refetchSources(targets, { version: 4, sources: {} }, deps);
+    expect(asked).toEqual(["h.example|TMT_TOKEN"]);
+    expect(base.calls).toEqual([]);
+    expect(outcomes.map((o) => o.error?.kind)).toEqual(["declined", "declined", "declined"]);
+    const notes = notificationsForRefetch(outcomes);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain("A、org/b、g/c");
+  });
+
+  it("「送る」なら3つとも取る", async () => {
+    const asked: string[] = [];
+    const base = depsOf(() => done([task("t", "github")]));
+    const deps: RefetchDeps = {
+      ...base.deps,
+      needsConfirmation: () => true,
+      confirmDestination: (d) => {
+        asked.push(d.host);
+        return Promise.resolve(true);
+      },
+    };
+    await refetchSources(targets, { version: 4, sources: {} }, deps);
+    expect(asked).toHaveLength(1);
+    expect(base.calls).toHaveLength(3);
   });
 });

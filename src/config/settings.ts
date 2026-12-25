@@ -17,7 +17,9 @@ export interface CredentialRule {
 }
 
 export interface ResolvedSource {
-  /** `<サービス>:<ホスト>/<パス>`。控えのキー */
+  /** `<サービス>:<ホスト>/<パス>`。案件のキーを含まない */
+  sourceId: string;
+  /** 控えの項目のキー。`key` のある案件は `<案件のキー>@<sourceId>`、ない案件は `sourceId` */
   key: string;
   service: Service;
   /** ポートを含むホスト */
@@ -31,17 +33,25 @@ export interface ResolvedSource {
 
 export interface Project {
   name: string;
+  /** 案件ごとのトークンを選ぶキー(英大文字、数字、`_` の1〜32文字) */
+  key?: string;
   sources: ResolvedSource[];
 }
 
 export interface LoadedSettings {
   projects: Project[];
+  /** ユーザーの設定とワークスペースの設定を足し合わせた行 */
   credentials: CredentialRule[];
+  /** ユーザーの設定だけの行。新しい送り先かどうかの判定に使う */
+  userCredentials: CredentialRule[];
+  /** ユーザーの設定の projects にある取得元のホスト(ポートを含む) */
+  userHosts: ReadonlySet<string>;
   /** 通知する文。案件名とキーの名前だけで作る */
   issues: string[];
 }
 
 const SERVICES: readonly string[] = ["backlog", "github", "gitlab"];
+const PROJECT_KEY = /^[A-Z0-9_]{1,32}$/;
 const LOCAL_HOSTNAMES = new Set(["127.0.0.1", "localhost"]);
 
 /** ホストから決まるサービス。デフォルトのホストだけ */
@@ -52,12 +62,52 @@ export function defaultServiceForHostname(hostname: string): Service | null {
   return null;
 }
 
-/** 設定は、ユーザーの設定(globalValue)だけから読む。ワークスペースの設定は読まない(FR-020) */
-export function readSettings(config: ConfigReader): LoadedSettings {
-  return parseSettings(
-    config.inspect("projects")?.globalValue,
-    config.inspect("credentials")?.globalValue,
-  );
+type Inspected = { globalValue?: unknown; workspaceValue?: unknown } | undefined;
+
+/** 信頼していてワークスペースの値があればそれだけ、なければユーザーの値(FR-006、FR-010) */
+function pick(inspected: Inspected, trusted: boolean): unknown {
+  return trusted && inspected?.workspaceValue !== undefined
+    ? inspected.workspaceValue
+    : inspected?.globalValue;
+}
+
+/** 同じ urlPrefix は、ワークスペースの行が勝つ(FR-008) */
+export function mergeCredentials(
+  user: readonly CredentialRule[],
+  workspace: readonly CredentialRule[],
+): CredentialRule[] {
+  const overridden = new Set(workspace.map((rule) => rule.urlPrefix));
+  return [...user.filter((rule) => !overridden.has(rule.urlPrefix)), ...workspace];
+}
+
+/**
+ * 設定を読む。`trusted` が偽なら、ワークスペースの値は使わない。
+ * projects は、ワークスペースの値があればそれだけ、なければユーザーの値。credentials は足し合わせる。
+ */
+export function readSettings(config: ConfigReader, trusted: boolean): LoadedSettings {
+  const userCredentials = parseCredentials(config.inspect("credentials")?.globalValue);
+  const workspaceCredentials = trusted
+    ? parseCredentials(config.inspect("credentials")?.workspaceValue)
+    : emptyCredentials();
+  const merged: CredentialsResult = {
+    rules: mergeCredentials(userCredentials.rules, workspaceCredentials.rules),
+    duplicates: new Set([
+      ...[...userCredentials.duplicates].filter(
+        (urlPrefix) => !workspaceCredentials.rules.some((rule) => rule.urlPrefix === urlPrefix),
+      ),
+      ...workspaceCredentials.duplicates,
+    ]),
+    issues: [...userCredentials.issues, ...workspaceCredentials.issues],
+  };
+
+  const projectsInspected = config.inspect("projects");
+  const loaded = parseWith(pick(projectsInspected, trusted), merged);
+  const userOnly = parseWith(projectsInspected?.globalValue, userCredentials);
+  return {
+    ...loaded,
+    userCredentials: usableRules(userCredentials),
+    userHosts: new Set(userOnly.projects.flatMap((p) => p.sources.map((source) => source.host))),
+  };
 }
 
 export interface LoadedMembers {
@@ -67,11 +117,11 @@ export interface LoadedMembers {
 }
 
 /**
- * 対応表は、ユーザーの設定(globalValue)だけから読む(FR-002、research R-07)。
+ * 対応表は、projects と同じ読み分けで読む(FR-006、FR-010)。
  * 使えない行は捨て、通知は場所だけにする(FR-010)。
  */
-export function readMembers(config: ConfigReader): LoadedMembers {
-  const raw = config.inspect("members")?.globalValue;
+export function readMembers(config: ConfigReader, trusted: boolean): LoadedMembers {
+  const raw = pick(config.inspect("members"), trusted);
   if (raw === undefined) return { members: [], issues: [] };
   if (!Array.isArray(raw)) return { members: [], issues: ["members"] };
 
@@ -135,8 +185,12 @@ interface CredentialsResult {
   issues: string[];
 }
 
+function emptyCredentials(): CredentialsResult {
+  return { rules: [], duplicates: new Set(), issues: [] };
+}
+
 function parseCredentials(raw: unknown): CredentialsResult {
-  const result: CredentialsResult = { rules: [], duplicates: new Set(), issues: [] };
+  const result = emptyCredentials();
   if (raw === undefined) return result;
   if (!Array.isArray(raw)) {
     result.issues.push("credentials の形が違います");
@@ -262,9 +316,11 @@ function parseSource(raw: unknown, rules: readonly CredentialRule[]): ResolvedSo
   const shape = shapeOf(service, segments);
   if (shape === null) return null;
 
+  const sourceId = `${service}:${url.host}${shape.path}`;
   const isDefaultHost = defaultServiceForHostname(url.hostname) !== null;
   const source: ResolvedSource = {
-    key: `${service}:${url.host}${shape.path}`,
+    sourceId,
+    key: sourceId,
     service,
     host: url.host,
     url: cleanUrl,
@@ -276,8 +332,17 @@ function parseSource(raw: unknown, rules: readonly CredentialRule[]): ResolvedSo
 }
 
 /** 設定の値を検査する。形の違う案件は外し、通知の文を返す */
-export function parseSettings(rawProjects: unknown, rawCredentials: unknown): LoadedSettings {
-  const credentials = parseCredentials(rawCredentials);
+export function parseSettings(
+  rawProjects: unknown,
+  rawCredentials: unknown,
+): Pick<LoadedSettings, "projects" | "credentials" | "issues"> {
+  return parseWith(rawProjects, parseCredentials(rawCredentials));
+}
+
+function parseWith(
+  rawProjects: unknown,
+  credentials: CredentialsResult,
+): Pick<LoadedSettings, "projects" | "credentials" | "issues"> {
   const issues = [...credentials.issues];
   const projects: Project[] = [];
 
@@ -290,6 +355,7 @@ export function parseSettings(rawProjects: unknown, rawCredentials: unknown): Lo
   }
 
   const names = new Set<string>();
+  const keys = new Set<string>();
   rawProjects.forEach((rawProject: unknown, index) => {
     const where = `projects[${String(index)}]`;
     if (!isRecord(rawProject)) {
@@ -307,8 +373,30 @@ export function parseSettings(rawProjects: unknown, rawCredentials: unknown): Lo
     }
     names.add(name);
 
+    const key = rawProject["key"];
+    if (key !== undefined) {
+      if (typeof key !== "string" || !PROJECT_KEY.test(key)) {
+        issues.push(`案件「${name}」の ${where}.key の形が違います`);
+        return;
+      }
+      if (keys.has(key)) {
+        issues.push(`案件「${name}」の ${where}.key が重なっています`);
+        return;
+      }
+      keys.add(key);
+    }
+
     const parsed = parseProjectSources(name, rawProject["sources"], credentials, issues);
-    if (parsed !== null) projects.push({ name, sources: parsed });
+    if (parsed === null) return;
+    if (key === undefined) {
+      projects.push({ name, sources: parsed });
+      return;
+    }
+    projects.push({
+      name,
+      key,
+      sources: parsed.map((source) => ({ ...source, key: `${key}@${source.sourceId}` })),
+    });
   });
 
   return { projects, credentials: usableRules(credentials), issues };
@@ -351,7 +439,7 @@ function parseProjectSources(
       valid = false;
       continue;
     }
-    if (!sources.has(source.key)) sources.set(source.key, source);
+    if (!sources.has(source.sourceId)) sources.set(source.sourceId, source);
   }
   return valid ? [...sources.values()] : null;
 }

@@ -1,5 +1,6 @@
 // ExTester で、本物の VS Code に .vsix を入れて E2E を動かす。
 // 先に `pnpm run package` で .vsix を作っておく。Linux では xvfb-run の中で動かす。画面は 1280x1024 以上にする(小さいと、サイドバーの案件が画面の外に出て選べない)。
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -13,6 +14,8 @@ const storage = path.join(root, "test-resources");
 process.env["TMT_BACKLOG_TOKEN"] = "e2e-backlog-token";
 process.env["TMT_GITHUB_TOKEN"] = "e2e-github-token";
 process.env["TMT_GITLAB_TOKEN"] = "e2e-gitlab-token";
+// 案件のキー ACME の案件だけが使う(元の名前に _ACME を付けた名前)
+process.env["TMT_GITHUB_TOKEN_ACME"] = "e2e-github-token-acme";
 
 const tester = new ExTester(storage, ReleaseQuality.Stable, path.join(storage, "extensions"));
 await tester.downloadCode(VSCODE_VERSION);
@@ -22,18 +25,37 @@ await tester.installVsix({ vsixFile: path.join(root, "task-multi-tracker.vsix") 
 // 守りの E2E(guards)は、途中で VS Code を別のフォルダで開き直す。
 // 同じ VS Code で動かすと、後に続くシナリオの E2E が画面を見失うため、別の回に分けて最後に動かす。
 // 使い方: node test/e2e/run.mjs scenarios | legacy | guards
+// フォルダーを開き直す E2E は、別の回に分ける(scenarios から外す)
+const FOLDER_TESTS = new Set([
+  "view-projects-of-a-folder.test.js",
+  "ignore-projects-of-an-untrusted-folder.test.js",
+  "confirm-a-new-token-destination.test.js",
+]);
+const scenarioFiles = [
+  "view-project-tasks",
+  "match-assignees",
+  "refresh-project-tasks",
+  "refetch-all-tasks",
+  "switch-task-view",
+  "open-original-task",
+].flatMap((dir) =>
+  readdirSync(path.join(root, "out/e2e/test/e2e", dir))
+    .filter((name) => name.endsWith(".test.js") && !FOLDER_TESTS.has(name))
+    .sort()
+    .map((name) => `out/e2e/test/e2e/${dir}/${name}`),
+);
 const SUITES = {
-  scenarios: [
-    "view-project-tasks",
-    "match-assignees",
-    "refresh-project-tasks",
-    "refetch-all-tasks",
-    "switch-task-view",
-    "open-original-task",
-  ].map((dir) => `out/e2e/test/e2e/${dir}/*.test.js`),
+  scenarios: scenarioFiles,
   // 版 1 の控えで起動する回。控えの置き方を変えるので、別の回にする
   legacy: ["out/e2e/test/e2e/view-project-tasks/view-a-project-never-refreshed.test.js"],
   guards: ["out/e2e/test/e2e/guards/*.test.js"],
+  // 信頼しているフォルダー(settings.json は信頼の確認を切ってある)でワークスペースの設定を読む回
+  folders: [
+    "out/e2e/test/e2e/view-project-tasks/view-projects-of-a-folder.test.js",
+    "out/e2e/test/e2e/refresh-project-tasks/confirm-a-new-token-destination.test.js",
+  ],
+  // 信頼の確認を入れた回。信頼していないフォルダー(制限モード)を確かめる
+  untrusted: ["out/e2e/test/e2e/view-project-tasks/ignore-projects-of-an-untrusted-folder.test.js"],
 };
 const suite = process.argv[2] ?? "scenarios";
 const files = SUITES[suite];
@@ -43,9 +65,20 @@ if (files === undefined) {
   process.exit(2);
 }
 
+let settingsFile = path.join(root, "test/e2e/settings.json");
+if (suite === "untrusted") {
+  // 信頼の確認を入れ、起動時の確認の画面を出さない(制限モードのまま始める)
+  const base = JSON.parse(readFileSync(settingsFile, "utf8"));
+  base["security.workspace.trust.enabled"] = true;
+  base["security.workspace.trust.startupPrompt"] = "never";
+  mkdirSync(storage, { recursive: true });
+  settingsFile = path.join(storage, "settings-untrusted.json");
+  writeFileSync(settingsFile, JSON.stringify(base));
+}
+
 const code = await tester.runTests(files, {
   vscodeVersion: VSCODE_VERSION,
-  settings: path.join(root, "test/e2e/settings.json"),
+  settings: settingsFile,
   config: path.join(root, "test/e2e/.mocharc.json"),
   cleanup: true,
   resources: [],

@@ -103,6 +103,20 @@
     {
       "name": "案件X",
       "sources": ["http://127.0.0.1:18081/org/x-repo"]
+    },
+    {
+      "name": "案件Y",
+      "sources": ["http://127.0.0.1:18081/org/y-repo"]
+    },
+    {
+      "name": "案件Z",
+      "key": "ACME",
+      "sources": ["http://127.0.0.1:18081/org/y-repo"]
+    },
+    {
+      "name": "案件Z2",
+      "key": "BASEONLY",
+      "sources": ["http://127.0.0.1:18081/org/y-repo"]
     }
   ],
   "taskMultiTracker.members": [

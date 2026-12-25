@@ -4,6 +4,7 @@ import type { CacheFile, Task } from "../../src/core/types";
 import { openTask, resolveOpenableUrl } from "../../src/extension/open-task";
 
 const SOURCE: ResolvedSource = {
+  sourceId: "github:github.com/org/a",
   key: "github:github.com/org/a",
   service: "github",
   host: "github.com",
@@ -11,6 +12,7 @@ const SOURCE: ResolvedSource = {
   label: "org/a",
 };
 const LOCAL: ResolvedSource = {
+  sourceId: "github:127.0.0.1:18081/org/a",
   key: "github:127.0.0.1:18081/org/a",
   service: "github",
   host: "127.0.0.1:18081",

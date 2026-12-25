@@ -271,7 +271,7 @@ describe("更新ボタンと失敗の表示(FR-004、FR-005、FR-016)", () => {
   it("環境変数がないときは、その名前を出す", () => {
     const base = state();
     const sources = base.sources.map((s, i) =>
-      i === 1 ? { ...s, error: { kind: "missingToken" as const, envName: "GITHUB_TOKEN" } } : s,
+      i === 1 ? { ...s, error: { kind: "missingToken" as const, envNames: ["GITHUB_TOKEN"] } } : s,
     );
     mountBoard(root).update({ ...base, sources });
     expect(root.querySelector(".error")?.textContent).toContain("GITHUB_TOKEN");

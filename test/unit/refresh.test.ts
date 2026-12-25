@@ -18,7 +18,14 @@ const TOKEN = "super-secret-token";
 const SECRET_URL = "https://example.backlog.com/api/v2/issues?apiKey=super-secret-token";
 
 function source(service: Service, key: string, label: string): ResolvedSource {
-  return { key, service, host: "h.example", url: `https://h.example/${label}`, label };
+  return {
+    sourceId: key,
+    key,
+    service,
+    host: "h.example",
+    url: `https://h.example/${label}`,
+    label,
+  };
 }
 const A = source("backlog", "backlog:h.example/projects/A", "A");
 const B = source("github", "github:h.example/org/b", "org/b");
@@ -100,7 +107,12 @@ const noComments: CommentHandler = (_s, since) => ({
 
 function depsOf(
   handler: Handler,
-  lookup: (s: ResolvedSource) => TokenLookup = () => ({ kind: "token", token: TOKEN }),
+  lookup: (s: ResolvedSource, projectKey?: string) => TokenLookup = () => ({
+    kind: "token",
+    token: TOKEN,
+    envName: "TMT_TOKEN",
+    baseEnvName: "TMT_TOKEN",
+  }),
   comments: CommentHandler = noComments,
 ): {
   deps: RefreshDeps;
@@ -114,6 +126,8 @@ function depsOf(
     commentCalls,
     deps: {
       lookupToken: lookup,
+      needsConfirmation: () => false,
+      confirmDestination: () => Promise.resolve(true),
       now: () => NOW,
       fetchComments: async (s, _token, since) => {
         commentCalls.push({ key: s.key, since });
@@ -213,7 +227,7 @@ describe("環境変数と設定が足りないとき(FR-015)", () => {
   it("環境変数がなければ取りに行かず、どの環境変数かを伝え、前回のまま残す", async () => {
     const { deps, calls } = depsOf(
       () => done([]),
-      () => ({ kind: "missing", envName: "GITHUB_TOKEN_X" }),
+      () => ({ kind: "missing", envNames: ["GITHUB_TOKEN_X"] }),
     );
     const before = cacheOf();
     const { cache, outcomes } = await refreshSources([B], before, deps);
@@ -222,7 +236,7 @@ describe("環境変数と設定が足りないとき(FR-015)", () => {
     expect(outcomes[0]?.error).toEqual({
       kind: "missingToken",
       sourceLabel: "org/b",
-      envName: "GITHUB_TOKEN_X",
+      envNames: ["GITHUB_TOKEN_X"],
     });
     expect(notificationsFor("案件A", outcomes).join("\n")).toContain("GITHUB_TOKEN_X");
   });
@@ -563,7 +577,7 @@ describe("PR/MR の状態の読み直し(FR-009、FR-012、FR-016)", () => {
   it("環境変数がない取得元も、開いている PR の札は「不明」になり、取りに行かない", async () => {
     const { deps, calls } = depsOf(
       () => done([]),
-      () => ({ kind: "missing", envName: "GITHUB_TOKEN_X" }),
+      () => ({ kind: "missing", envNames: ["GITHUB_TOKEN_X"] }),
     );
     const { cache } = await refreshSources([B], cacheWithPr(), deps);
     expect(calls).toHaveLength(0);
@@ -843,7 +857,7 @@ describe("SourceOutcome.usage(FR-008、SC-005)", () => {
   });
 
   it("環境変数がない取得元は「呼び出し 0 回」になる", async () => {
-    const { deps } = depsOf(counted, () => ({ kind: "missing", envName: "NO_SUCH_ENV" }));
+    const { deps } = depsOf(counted, () => ({ kind: "missing", envNames: ["NO_SUCH_ENV"] }));
     const { outcomes } = await refreshSources([B], cacheOf(), deps);
     expect(usageLines(outcomes, [])).toEqual(["org/b: 呼び出し 0 回(課題 0、状態 0、コメント 0)"]);
   });
@@ -874,5 +888,99 @@ describe("出力チャネルの行にトークンと URL を入れない(FR-006�
     expect(text).not.toContain("apiKey");
     expect(text).not.toContain("https://");
     expect(text).not.toContain("user:pass@");
+  });
+});
+
+describe("案件のキーごとの取得(FR-001、FR-002、FR-005)", () => {
+  const plain: ResolvedSource = { ...B, key: B.sourceId };
+  const acme: ResolvedSource = { ...B, key: `ACME@${B.sourceId}` };
+
+  it("案件のキーを lookupToken に渡し、控えを案件ごとの項目に分ける", async () => {
+    const keys: (string | undefined)[] = [];
+    const { deps } = depsOf(
+      () => done([task("b9", "github")]),
+      (_s, projectKey) => {
+        keys.push(projectKey);
+        return {
+          kind: "token",
+          token: TOKEN,
+          envName: "GITHUB_TOKEN",
+          baseEnvName: "GITHUB_TOKEN",
+        };
+      },
+    );
+    const empty: CacheFile = { version: 4, sources: {} };
+    const first = await refreshSources([plain], empty, deps, new RateLimitGate(), undefined);
+    const second = await refreshSources([acme], first.cache, deps, new RateLimitGate(), "ACME");
+    expect(keys).toEqual([undefined, "ACME"]);
+    expect(Object.keys(second.cache.sources).sort()).toEqual([acme.key, plain.key].sort());
+  });
+});
+
+describe("新しい送り先の確かめ(FR-012〜FR-014)", () => {
+  function guarded(answer: boolean, needs: (s: ResolvedSource) => boolean = () => true) {
+    const asked: string[] = [];
+    const base = depsOf(() => done([task("t", "github")]));
+    const deps: RefreshDeps = {
+      ...base.deps,
+      needsConfirmation: needs,
+      confirmDestination: (d) => {
+        asked.push(`${d.host}|${d.envName}`);
+        return Promise.resolve(answer);
+      },
+    };
+    return { deps, asked, calls: base.calls };
+  }
+
+  it("答えが出るまで通信しない。「送る」なら取る", async () => {
+    let release: (value: boolean) => void = () => undefined;
+    const base = depsOf(() => done([task("t", "github")]));
+    const deps: RefreshDeps = {
+      ...base.deps,
+      needsConfirmation: () => true,
+      confirmDestination: () => new Promise<boolean>((resolve) => (release = resolve)),
+    };
+    const running = refreshSources([B], cacheOf(), deps);
+    await Promise.resolve();
+    expect(base.calls).toEqual([]);
+    release(true);
+    await running;
+    expect(base.calls.map((c) => c.key)).toEqual([B.key]);
+  });
+
+  it("同じ組を使う3つの取得元で聞くのは1回。答えは3つに使う", async () => {
+    const { deps, asked, calls } = guarded(true);
+    await refreshSources([A, B, C], cacheOf(), deps);
+    expect(asked).toEqual(["h.example|TMT_TOKEN"]);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("「送らない」は聞き直さず、通信せず、declined で通知は組ごとに1回", async () => {
+    const { deps, asked, calls } = guarded(false);
+    const { outcomes } = await refreshSources([A, B, C], cacheOf(), deps);
+    expect(asked).toHaveLength(1);
+    expect(calls).toEqual([]);
+    expect(outcomes.map((o) => o.error?.kind)).toEqual(["declined", "declined", "declined"]);
+    const notes = notificationsFor("案件1", outcomes);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain("A、org/b、g/c");
+    expect(notes[0]).not.toContain(TOKEN);
+  });
+
+  it("確かめが要らない取得元は聞かない", async () => {
+    const { deps, asked, calls } = guarded(false, () => false);
+    await refreshSources([A], cacheOf(), deps);
+    expect(asked).toEqual([]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("253文字を超えるホストは、聞かずに「送らない」と同じ", async () => {
+    const long: ResolvedSource = { ...B, host: `${"a".repeat(254)}.example` };
+    const longUrl: ResolvedSource = { ...long, url: `https://${"a".repeat(254)}.example/o/r` };
+    const { deps, asked, calls } = guarded(true);
+    const { outcomes } = await refreshSources([longUrl], cacheOf(), deps);
+    expect(asked).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(outcomes[0]?.error?.kind).toBe("declined");
   });
 });
