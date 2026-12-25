@@ -93,5 +93,12 @@ describe("edit-settings/add-a-project-in-settings", () => {
     );
     assert.ok(values.includes("保存しない案件"));
     await again.close();
+
+    // 保存しない下書きを、次のテストに残さない。閉じたときの知らせも消す
+    await backToWorkbench();
+    await new EditorView().closeEditor(SETTINGS_TITLE);
+    for (const notification of await new Workbench().getNotifications()) {
+      await notification.dismiss();
+    }
   });
 });
