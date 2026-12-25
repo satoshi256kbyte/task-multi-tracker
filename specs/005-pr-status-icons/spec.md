@@ -10,7 +10,7 @@
 承認(承認済み・要修正・未承認)、CI(成功・失敗・実行中)、競合の札を小さく目立つ形で付ける。
 状態を読めなかったものは「不明」の札を1つ付ける。一覧では、札で絞り込み、札の順に並べ替えられる。"
 
-製品が何をするかは [product-model/](../../product-model/product.md) が正である。作り方は
+製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は
 [docs/](../../docs/README.md) に従い、この文書には書かない。対象のシナリオは次の3つ。
 
 - [see-pull-request-states-at-a-glance](../../product-model/capabilities/switch-task-view/scenarios/see-pull-request-states-at-a-glance.md)

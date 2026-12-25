@@ -10,7 +10,7 @@
 (Kind)と、シナリオ switch-task-view/list-pull-requests-only を満たす。PR と MR は期限がないので、一覧にだけ出し、
 ガントには出さない。"
 
-製品が何をするかは [product-model/](../../product-model/product.md) が正である。作り方は
+製品が何をするかは [product-model/](../../docs/プロダクト概要.md) が正である。作り方は
 [docs/](../../docs/README.md) に従い、この文書には書かない。001 の実装
 ([specs/001-mvp-task-board](../001-mvp-task-board/spec.md))への追加で、001 の決まりは変えない。
 
@@ -198,7 +198,7 @@
   `view-project-tasks/view-a-project-never-refreshed`)
 - **FR-012**: 外部から来る文字列(題名、状態、種類、取得元の名前など)は、すべて文字として表示し、書式や命令として解釈させてはならない。
   外部へは、取る操作だけを行い、プルリクエストとマージリクエストの作成、更新、マージ、削除はしない。
-  ([constitution I、II](../../.specify/memory/constitution.md)、[製品モデルの限定事項](../../product-model/product.md)。
+  ([constitution I、II](../../.specify/memory/constitution.md)、[製品モデルの限定事項](../../docs/プロダクト概要.md)。
   `switch-task-view/list-pull-requests-only`、`open-original-task/open-a-task-in-its-service`)
 - **FR-013**: プルリクエストとマージリクエストの題名を選んだとき、元のページを 001 と同じ条件(FR-009(001))で開かなければ
   ならない。1つにまとめたあとも、タスクは取得元を1つだけ持ち、URL はその取得元のホスト、ポート、ユーザー情報の条件で
