@@ -31,18 +31,18 @@ E2E と単体テストの CSV は、作り物の値だけで作る(実物の中�
 質問は、推奨の答えを採った(利用者への確認は、この実行では行っていない)。
 
 - Q: `csv` を Backlog 以外の URL に書いたときは? / Recommended: 形の違いとして、その案件を出さず通知する
-  / Options: A 形の違い(推奨)、B 黙って無視する → A: A【PROVISIONAL-UNCONFIRMED】(docs は「Backlog の URL のときだけ」とだけ書く。Design Feedback の DF-1)
+  / Options: A 形の違い(推奨)、B 黙って無視する → A: A(docs は「Backlog の URL のときだけ」とだけ書く。Design Feedback の DF-1)
 - Q: CSV の `キー` のプロジェクトキーが設定の URL と違う行は? / Recommended: その行だけ使わず、飛ばした行の数に数える
-  / Options: A 行だけ飛ばす(推奨)、B ファイル全体を拒む → A: A【PROVISIONAL-UNCONFIRMED】(docs の決めどおり)
+  / Options: A 行だけ飛ばす(推奨)、B ファイル全体を拒む → A: A(docs の決めどおり)
 - Q: データ行が0件(1行目だけ)のときと、データ行はあるが1行も使えないときは? / Recommended: 前者だけ0件で置き換え、後者は前回のまま残す
-  / Options: A 区別する(推奨)、B どちらも0件で置き換える → A: A【PROVISIONAL-UNCONFIRMED】(別のプロジェクトの CSV を置いて、課題が全部消えるのを防ぐ。
+  / Options: A 区別する(推奨)、B どちらも0件で置き換える → A: A(別のプロジェクトの CSV を置いて、課題が全部消えるのを防ぐ。
   1行目の列が足りなければ形の違い。DF-2)
 - Q: `csv` の取得元が Backlog かどうかは、何で決めるか? / Recommended: URL の形(`https://<スペース>/projects/<キー>`)だけで決める
   / Options: A URL の形だけ(推奨)、B デフォルトのホスト(`*.backlog.com`、`*.backlog.jp`)か `credentials` の行も要る
-  → **PROVISIONAL-UNCONFIRMED**(利用者への質問に出した)。この文書は A で書き、DF-3 を足した。B なら FR-002 との整合を直す
+  → A(確定)。この文書は A で書き、DF-3 を足した。B なら FR-002 との整合を直す
 - Q: ワークスペースの設定の `csv` に、絶対パスや `~/` を書いてよいか? / Recommended: 書いてよい(ワークスペースの外を読める)と
   docs/セキュリティ.md に明記する / Options: A 書いてよいと明記(推奨)、B ワークスペースの中だけにする
-  → **PROVISIONAL-UNCONFIRMED**(利用者への質問に出した)。相対パスはワークスペースの中に収める(FR-013)。DF-5
+  → A(確定)。相対パスはワークスペースの中に収める(FR-013)。DF-5
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -224,7 +224,7 @@ E2E と単体テストの CSV は、作り物の値だけで作る(実物の中�
 - **FR-014**: 制限モードでは、ワークスペースの設定の `csv` を使わず、そのファイルを読んではならない。
   ([docs/セキュリティ.md](../../docs/セキュリティ.md#csv-のファイル)、`refresh-from-a-backlog-csv`)
 - **FR-015**: `csv` は Backlog の URL(`https://<スペース>/projects/<キー>` の形)の取得元だけに書けなければならない。
-  Backlog かどうかは、この URL の形だけで決め、`credentials` もデフォルトのホスト一覧も要らない(FR-002 と整合。Q4、PROVISIONAL-UNCONFIRMED、DF-3)。
+  Backlog かどうかは、この URL の形だけで決め、`credentials` もデフォルトのホスト一覧も要らない(FR-002 と整合。Q4、DF-3)。
   ほかのサービスの URL に書いたときは、設定の形の違いとして通知し、その案件は出さない(DF-1)。
   ファイルの中身の形の違い(FR-006)は、案件を出し、その取得元だけを前回のまま残す。(`refresh-from-a-backlog-csv`)
 - **FR-016**: 呼び出しの数の行には、「CSV を読みました(n 件)」を出し、ファイルの場所は出さない。CSV の取得元では、PR と MR の状態の取得と、
@@ -265,13 +265,13 @@ E2E と単体テストの CSV は、作り物の値だけで作る(実物の中�
 
 ## Design Feedback
 
-設計(`docs/`、`product-model/`)に足りない点を、次の表にまとめた。設計の PR 番号は、これから設計の PR を出すまで空である。
+設計(`docs/`、`product-model/`)に足りない点を、次の表にまとめた。設計の PR は #56。
 plan の前に、すべての行に設計の PR 番号が入っていることを確かめる。
 
 | ID | 変える先 | 節 | 中身 | 設計の PR | 状態 |
 | --- | --- | --- | --- | --- | --- |
-| DF-1 | docs/データ構造.md | `taskMultiTracker.projects` | `csv` を Backlog 以外の URL に書いたときは、形の違いとして通知し、その案件を出さないことを書く(今は「Backlog の URL のときだけ」とだけある) | | proposed |
-| DF-2 | docs/外部API.md | Backlog の CSV | 課題0件で置き換えるのは、データ行が0件(1行目の列は正しい)のときだけと書く。データ行はあるのに1行も使えないときと、1行目の列が足りないときは、形の違いとして前回のまま残すと書く | | proposed |
-| DF-3 | docs/データ構造.md | `taskMultiTracker.projects` | `csv` の取得元が Backlog かどうかは、URL の形(`https://<スペース>/projects/<キー>`)だけで決め、`credentials` もデフォルトのホスト一覧も要らないと書く(Q4 の回答しだい) | | proposed |
-| DF-4 | docs/外部API.md | Backlog の CSV | 行を飛ばす条件(`キー` の形 `^<プロジェクトキー>-[0-9]+$`、`件名` が空、`状態ID` が整数でない、日付の形、空の日付は null)、重複で外れた行は飛ばした行の数に数えないこと、「10,000行」はデータ行(1行目を除く、引用符の中の改行は1件の中)の数であることを書く | | proposed |
-| DF-5 | docs/セキュリティ.md、docs/データ構造.md | CSV のファイル、`csv` の場所 | 通常のファイルだけを読み(シンボリックリンク、パイプ、デバイスは読まない)、読み込みを 10 MB で打ち切ること。ワークスペースの相対パスは解決後にワークスペースの中に収めること。ユーザー設定の相対パスは形の違いとすること。ワークスペースの設定の絶対パスと `~/` の扱い(Q5 の回答しだい)。`csv` の場所の形の違いは案件ごと出さないこと | | proposed |
+| DF-1 | docs/データ構造.md | `taskMultiTracker.projects` | `csv` を Backlog 以外の URL に書いたときは、形の違いとして通知し、その案件を出さないことを書く(今は「Backlog の URL のときだけ」とだけある) | #56 | proposed |
+| DF-2 | docs/外部API.md | Backlog の CSV | 課題0件で置き換えるのは、データ行が0件(1行目の列は正しい)のときだけと書く。データ行はあるのに1行も使えないときと、1行目の列が足りないときは、形の違いとして前回のまま残すと書く | #56 | proposed |
+| DF-3 | docs/データ構造.md | `taskMultiTracker.projects` | `csv` の取得元が Backlog かどうかは、URL の形(`https://<スペース>/projects/<キー>`)だけで決め、`credentials` もデフォルトのホスト一覧も要らないと書く(Q4 の回答しだい) | #56 | proposed |
+| DF-4 | docs/外部API.md | Backlog の CSV | 行を飛ばす条件(`キー` の形 `^<プロジェクトキー>-[0-9]+$`、`件名` が空、`状態ID` が整数でない、日付の形、空の日付は null)、重複で外れた行は飛ばした行の数に数えないこと、「10,000行」はデータ行(1行目を除く、引用符の中の改行は1件の中)の数であることを書く | #56 | proposed |
+| DF-5 | docs/セキュリティ.md、docs/データ構造.md | CSV のファイル、`csv` の場所 | 通常のファイルだけを読み(シンボリックリンク、パイプ、デバイスは読まない)、読み込みを 10 MB で打ち切ること。ワークスペースの相対パスは解決後にワークスペースの中に収めること。ユーザー設定の相対パスは形の違いとすること。ワークスペースの設定の絶対パスと `~/` の扱い(Q5 の回答しだい)。`csv` の場所の形の違いは案件ごと出さないこと | #56 | proposed |
