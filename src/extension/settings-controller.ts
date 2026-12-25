@@ -2,6 +2,8 @@
 // 外部へは通信しない(FR-018)。
 import { tokenEnvNames } from "../core/token-names";
 import { draftFromSettings, draftToSettings, validateDraft } from "../config/settings-draft";
+import { parseCredentialRule } from "../config/settings";
+import type { CredentialRule } from "../config/settings";
 import type {
   ExtensionToSettings,
   SettingsDraft,
@@ -91,7 +93,10 @@ export class SettingsController {
   }
 
   private async save(target: SettingsTarget, draft: SettingsDraft): Promise<void> {
-    const issues = validateDraft(draft);
+    // フォルダーの割り当ては、読むときにユーザーの設定と足し合わせる。検査も同じにする
+    const userRules =
+      target === "workspace" ? credentialRulesOf(this.ports.read("global").credentials) : [];
+    const issues = validateDraft(draft, userRules);
     if (issues.length > 0) {
       this.ports.post({ type: "saveResult", ok: false, issues, written: [], failed: false });
       return;
@@ -198,4 +203,13 @@ export class SettingsController {
     this.lastSent.set(target, JSON.stringify(NAMES.map((name) => raw[name])));
     this.ports.post(message);
   }
+}
+
+/** 設定の credentials から、形の正しい行だけを割り当てにする */
+function credentialRulesOf(raw: unknown): CredentialRule[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((row: unknown) => {
+    const rule = parseCredentialRule(row);
+    return rule === null ? [] : [rule];
+  });
 }

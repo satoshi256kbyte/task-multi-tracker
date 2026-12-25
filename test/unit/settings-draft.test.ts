@@ -96,6 +96,15 @@ describe("validateDraft(FR-003、FR-005、FR-010〜FR-012、FR-023)", () => {
     ).toEqual([]);
   });
 
+  it("フォルダーに保存するとき、サービスはユーザーの設定の割り当ても足し合わせて決める(FR-026)", () => {
+    const draft = { ...empty, projects: [project("A", "", [src("http://127.0.0.1:18081/org/r")])] };
+    expect(validateDraft(draft).map((i) => i.kind)).toEqual(["service-required"]);
+    const user = [
+      { urlPrefix: "http://127.0.0.1:18081/", service: "github" as const, tokenEnv: "T" },
+    ];
+    expect(validateDraft(draft, user)).toEqual([]);
+  });
+
   it("service-unknown", () => {
     expect(issues({ credentials: [cred("https://github.com/", "T", "svn")] })).toEqual([
       "credentials[0].service:service-unknown",

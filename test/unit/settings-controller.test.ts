@@ -342,6 +342,28 @@ describe("保存先(T036、FR-007〜FR-009、FR-024、FR-026)", () => {
     expect(first(c.sent).other).toEqual({ projects: false, members: false, credentials: false });
   });
 
+  it("フォルダーへの保存の検査は、ユーザーの設定のトークンの割り当てを足し合わせる(FR-026)", async () => {
+    const url = "http://127.0.0.1:18081/org/r";
+    const { ports, sent } = makePorts({
+      read: readBy({
+        global: {
+          credentials: [{ urlPrefix: "http://127.0.0.1:18081/", service: "github", tokenEnv: "T" }],
+        },
+      }),
+    });
+    await new SettingsController(ports).handle({
+      type: "save",
+      target: "workspace",
+      draft: {
+        projects: [{ name: "F", key: "", sources: [{ url, startField: "", dueField: "" }] }],
+        credentials: [],
+        members: [],
+      },
+    });
+    const result = sent.find((m) => m.type === "saveResult");
+    expect(result).toMatchObject({ ok: true, issues: [] });
+  });
+
   it("保存は選んだ保存先の3つの設定だけを書く。新しい送り先の確認の記録は作らず更新しない", async () => {
     const { ports } = makePorts();
     await new SettingsController(ports).handle({

@@ -16,6 +16,7 @@ import {
   cleanPath,
   defaultServiceForHostname,
   findCredentialRule,
+  mergeCredentials,
   parseAllowedUrl,
   parseCredentialRule,
   parseSource,
@@ -185,9 +186,19 @@ function validateMembers(rows: readonly MemberRow[], out: SettingsIssue[]): void
 }
 
 /** 下書きを検査する。理由は場所と違いの種類だけで、値は入れない(FR-011) */
-export function validateDraft(draft: SettingsDraft): SettingsIssue[] {
+/**
+ * `userRules` は、フォルダーに保存するときのユーザーの設定の割り当て。
+ * 読むときと同じく足し合わせ、同じ URL の頭ならフォルダーの行を使う(docs/データ構造.md)
+ */
+export function validateDraft(
+  draft: SettingsDraft,
+  userRules: readonly CredentialRule[] = [],
+): SettingsIssue[] {
   const out: SettingsIssue[] = [];
-  const rules = credentialRules(Array.isArray(draft.credentials) ? draft.credentials : []);
+  const rules = mergeCredentials(
+    userRules,
+    credentialRules(Array.isArray(draft.credentials) ? draft.credentials : []),
+  );
   validateProjects(Array.isArray(draft.projects) ? draft.projects : [], rules, out);
   validateCredentials(Array.isArray(draft.credentials) ? draft.credentials : [], out);
   validateMembers(Array.isArray(draft.members) ? draft.members : [], out);
