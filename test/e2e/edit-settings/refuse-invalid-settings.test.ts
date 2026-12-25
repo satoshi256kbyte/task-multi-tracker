@@ -5,7 +5,8 @@ import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
 import { enterSettings, openSettingsScreen, readUserSettings } from "../support/settings-ui";
 
-const GOOD_URL = `http://127.0.0.1:${String(FAKE_API_PORTS.github)}/org/front`;
+// 設定の回にはトークンの割り当てがないので、サービスがホストで決まる URL にする(保存では通信しない)
+const GOOD_URL = "https://github.com/org/front";
 
 // 間違った設定は保存しない(FR-011、FR-012、FR-022、FR-023、FR-025)。
 // 割り当てと対応表の表は、それぞれ US3、US5 の画面で足す。ここでは案件の表の間違いを確かめる

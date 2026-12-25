@@ -13,8 +13,10 @@ import {
 } from "../support/settings-ui";
 import { projectLabels } from "../support/ui";
 
-const URL_A = `http://127.0.0.1:${String(FAKE_API_PORTS.github)}/org/front`;
-const URL_B = `http://127.0.0.1:${String(FAKE_API_PORTS.github)}/org/api`;
+// 設定の回のユーザーの設定にはトークンの割り当てがないので、サービスがホストで決まる github.com の URL にする。
+// 保存では取りに行かないので、本物の GitHub へは通信しない
+const URL_A = "https://github.com/org/front";
+const URL_B = "https://github.com/org/api";
 
 // 設定が空の状態から案件を足して保存する(FR-001〜FR-003、FR-006、FR-010、FR-017〜FR-019)。
 // run.mjs の settings の回で動かす(設定が空のユーザー設定で起動し、保存で設定を書き換えるため別の回)
