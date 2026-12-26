@@ -38,6 +38,6 @@ stdio 専用のクライアントは、`mcp-remote` のような stdio と HTTP 
 
 | 決まり | 中身 |
 | --- | --- |
-| import の境界 | `src/mcp/` が使えるのは、`db` と `storage` の読む関数、`core`、`config` だけ。書く関数と `adapters` は使えない。ESLint の `no-restricted-imports` で止める |
+| import の境界 | `src/mcp/` が使えるのは、`db` の読む関数、`core`、`config` だけ。書く関数と `adapters` は使えない。ESLint の `no-restricted-imports` で止める |
 | 入力の検査 | ツールの入力は、型と上限(`limit` は200まで)で検査する |
 | テスト | ユニットと E2E。E2E は、MCP のクライアントとして、ツールの一覧、読み取りの結果、書き込みのツールがないことを確かめる([品質.md](品質.md#e2e-とシナリオの対応)) |
