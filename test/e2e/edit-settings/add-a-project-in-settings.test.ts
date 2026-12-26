@@ -85,17 +85,26 @@ describe("edit-settings/add-a-project-in-settings", () => {
     await backToWorkbench();
     await new EditorView().closeEditor(SETTINGS_TITLE);
 
-    const notifications = await new Workbench().getNotifications();
-    let found = false;
-    for (const notification of notifications) {
-      if ((await notification.getMessage()).includes("保存していない設定の変更がありました")) {
-        await notification.takeAction("開き直す");
-        found = true;
-        break;
-      }
-    }
-    assert.ok(found, "閉じたあとの知らせが出ませんでした");
     const driver = VSBrowser.instance.driver;
+    const message = "保存していない設定の変更がありました";
+    // 知らせは、エディターを閉じたあとに非同期で出る。出るまで待つ
+    await driver.wait(
+      async () => {
+        try {
+          for (const notification of await new Workbench().getNotifications()) {
+            if ((await notification.getMessage()).includes(message)) {
+              await notification.takeAction("開き直す");
+              return true;
+            }
+          }
+        } catch {
+          // 知らせの一覧が組み替わる間は、要素が古くなる。次の確認で取り直す
+        }
+        return false;
+      },
+      20000,
+      "閉じたあとの知らせが出ませんでした",
+    );
     await driver.wait(async () => (await openTitles()).includes(SETTINGS_TITLE), 20000);
     const again = await enterSettings();
     const values = await driver.executeScript<string[]>(
