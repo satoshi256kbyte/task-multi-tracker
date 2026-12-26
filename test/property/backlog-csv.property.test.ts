@@ -57,7 +57,9 @@ const formArb = fc.constantFrom<Form>("utf8", "utf8-bom", "sjis");
 test.prop([fc.array(value, { maxLength: 8 }), formArb])(
   "日本語を含む任意の値で、decodeCsv の結果が元の文字列に戻る",
   (parts, form) => {
-    const text = parts.join(",");
+    // Backlog の CSV はいつも見出しの行から始まる。短い Shift_JIS の値は、たまたま
+    // UTF-8 としても読めることがある(例: 「羞、」)ので、見出しの行を先に置く
+    const text = `キー,件名\n${parts.join(",")}`;
     expect(decodeCsv(encode(text, form))).toBe(text);
   },
 );
