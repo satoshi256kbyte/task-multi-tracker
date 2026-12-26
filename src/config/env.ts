@@ -50,3 +50,12 @@ function tokenEnvName(
     ? DEFAULT_TOKEN_ENV[source.service]
     : null;
 }
+
+/** 環境変数に値があるか。値は返さない(FR-013)。空文字は「ない」 */
+export function hasValue(
+  name: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  const value = env[name];
+  return value !== undefined && value !== "";
+}

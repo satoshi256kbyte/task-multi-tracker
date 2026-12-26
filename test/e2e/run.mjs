@@ -14,6 +14,7 @@ const storage = path.join(root, "test-resources");
 process.env["TMT_BACKLOG_TOKEN"] = "e2e-backlog-token";
 process.env["TMT_GITHUB_TOKEN"] = "e2e-github-token";
 process.env["TMT_GITLAB_TOKEN"] = "e2e-gitlab-token";
+process.env["TMT_EMPTY_TOKEN"] = "";
 // 案件のキー ACME の案件だけが使う(元の名前に _ACME を付けた名前)
 process.env["TMT_GITHUB_TOKEN_ACME"] = "e2e-github-token-acme";
 
@@ -33,6 +34,11 @@ const FOLDER_TESTS = new Set([
   "ignore-csv-of-an-untrusted-folder.test.js",
   // CSV の取得元の回。案件が多いと画面の外に出て選べないので、CSV の案件だけの設定で別の回にする
   "refresh-from-a-backlog-csv.test.js",
+]);
+const SETTINGS_FOLDER_TESTS = new Set([
+  "save-settings-to-the-folder.test.js",
+  "switch-the-save-target.test.js",
+  "refuse-folder-save-when-untrusted.test.js",
 ]);
 const scenarioFiles = [
   "view-project-tasks",
@@ -56,12 +62,21 @@ const SUITES = {
   folders: [
     "out/e2e/test/e2e/view-project-tasks/view-projects-of-a-folder.test.js",
     "out/e2e/test/e2e/refresh-project-tasks/confirm-a-new-token-destination.test.js",
+    "out/e2e/test/e2e/edit-settings/save-settings-to-the-folder.test.js",
+    "out/e2e/test/e2e/edit-settings/switch-the-save-target.test.js",
   ],
   // CSV の取得元の案件だけの設定で動かす回
   csv: ["out/e2e/test/e2e/refresh-project-tasks/refresh-from-a-backlog-csv.test.js"],
+  // 設定の画面(edit-settings)。保存でユーザーの設定を書き換えるので、設定が空のユーザー設定で起動する別の回
+  // フォルダーを開き直すもの(保存先の切り替え、フォルダーへの保存)は folders と untrusted の回で動かす
+  settings: readdirSync(path.join(root, "out/e2e/test/e2e/edit-settings"))
+    .filter((name) => name.endsWith(".test.js") && !SETTINGS_FOLDER_TESTS.has(name))
+    .sort()
+    .map((name) => `out/e2e/test/e2e/edit-settings/${name}`),
   // 信頼の確認を入れた回。信頼していないフォルダー(制限モード)を確かめる
   untrusted: [
     "out/e2e/test/e2e/view-project-tasks/ignore-projects-of-an-untrusted-folder.test.js",
+    "out/e2e/test/e2e/edit-settings/refuse-folder-save-when-untrusted.test.js",
     "out/e2e/test/e2e/refresh-project-tasks/ignore-csv-of-an-untrusted-folder.test.js",
   ],
 };
@@ -104,6 +119,17 @@ if (suite === "untrusted") {
   base["security.workspace.trust.enabled"] = true;
   base["security.workspace.trust.startupPrompt"] = "never";
   settingsFile = path.join(storage, "settings-untrusted.json");
+  writeFileSync(settingsFile, JSON.stringify(base));
+}
+
+if (suite === "settings") {
+  const base = Object.fromEntries(
+    Object.entries(JSON.parse(readFileSync(settingsFile, "utf8"))).filter(
+      ([key]) => !key.startsWith("taskMultiTracker."),
+    ),
+  );
+  mkdirSync(storage, { recursive: true });
+  settingsFile = path.join(storage, "settings-empty.json");
   writeFileSync(settingsFile, JSON.stringify(base));
 }
 

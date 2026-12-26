@@ -70,7 +70,7 @@ export interface LoadedSettings {
 }
 
 const SERVICES: readonly string[] = ["backlog", "github", "gitlab"];
-const PROJECT_KEY = /^[A-Z0-9_]{1,32}$/;
+export const PROJECT_KEY = /^[A-Z0-9_]{1,32}$/;
 const LOCAL_HOSTNAMES = new Set(["127.0.0.1", "localhost"]);
 
 /** ホストから決まるサービス。デフォルトのホストだけ */
@@ -195,7 +195,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** https:// か、127.0.0.1 と localhost の http:// だけ受け付ける。ユーザー情報は受け付けない */
-function parseAllowedUrl(raw: string): URL | null {
+export function parseAllowedUrl(raw: string): URL | null {
   let url: URL;
   try {
     url = new URL(raw);
@@ -245,7 +245,7 @@ function parseCredentials(raw: unknown): CredentialsResult {
   return result;
 }
 
-function parseCredentialRule(row: unknown): CredentialRule | null {
+export function parseCredentialRule(row: unknown): CredentialRule | null {
   if (!isRecord(row)) return null;
   const { urlPrefix, tokenEnv, service } = row;
   if (typeof urlPrefix !== "string" || !urlPrefix.endsWith("/")) return null;
@@ -281,7 +281,7 @@ export function findCredentialRule(
 
 const GENERIC_SUFFIXES = ["/-/issues", "/issues"];
 
-function cleanPath(pathname: string): string[] | null {
+export function cleanPath(pathname: string): string[] | null {
   let path = pathname.replace(/\/+$/, "");
   for (const suffix of GENERIC_SUFFIXES) {
     if (path.endsWith(suffix)) {
@@ -339,10 +339,11 @@ function resolveCsvPath(csv: string, location: CsvLocation): string | null {
   return resolved;
 }
 
-function parseSource(
+/** 設定の画面からも使う。csv のない取得元では location を使わない */
+export function parseSource(
   raw: unknown,
   rules: readonly CredentialRule[],
-  location: CsvLocation,
+  location: CsvLocation = { origin: "user", home: os.homedir() },
 ): ResolvedSource | null {
   const object = isRecord(raw) ? raw : null;
   const urlText = typeof raw === "string" ? raw : object?.["url"];
