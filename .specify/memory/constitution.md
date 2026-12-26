@@ -1,4 +1,4 @@
-# task-multi-tracker Constitution
+# Task Aggregator Constitution
 
 ## Core Principles
 
@@ -108,4 +108,4 @@
 - 各 PR のレビューでは、この文書に反していないかを確かめる。反する場合は、PR で理由を示し、先にこの文書を変える。
 - 機能の仕様と計画は `specs/` に置き、`/speckit.analyze` でこの文書との食い違いを確かめる。
 
-**Version**: 2.1.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-26
+**Version**: 2.1.1 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-26
