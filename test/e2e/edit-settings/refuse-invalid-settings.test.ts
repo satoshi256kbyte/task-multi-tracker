@@ -31,14 +31,16 @@ describe("edit-settings/refuse-invalid-settings", () => {
     const screen = await enterSettings();
     await screen.click("[role=tab]", 0);
     const first = (await screen.texts("tr.project")).length;
+    // URL の入力欄は、前の案件の取得元の数だけ先にある。案件の行とは数え方が違う
+    const firstUrl = (await screen.texts("tr.project input.url")).length;
     await screen.click("#add-project");
     await screen.click("#add-project");
     await screen.type("tr.project input.name", "重なる案件", first);
     await screen.type("tr.project input.name", "重なる案件", first + 1);
     await screen.type("tr.project input.key", "DUP", first);
     await screen.type("tr.project input.key", "DUP", first + 1);
-    await screen.type("tr.project input.url", "これはURLではありません", first);
-    await screen.type("tr.project input.url", GOOD_URL, first + 1);
+    await screen.type("tr.project input.url", "これはURLではありません", firstUrl);
+    await screen.type("tr.project input.url", GOOD_URL, firstUrl + 1);
 
     await screen.click("#save");
     await screen.waitUntil(
@@ -60,7 +62,7 @@ describe("edit-settings/refuse-invalid-settings", () => {
     // 直すと保存できる
     await screen.type("tr.project input.name", "直した案件", first + 1);
     await screen.type("tr.project input.key", "FIXED", first + 1);
-    await screen.type("tr.project input.url", GOOD_URL, first);
+    await screen.type("tr.project input.url", GOOD_URL, firstUrl);
     await screen.click("#save");
     await screen.waitUntil(
       async () => (await screen.texts("#banner")).join("") === "保存しました",
