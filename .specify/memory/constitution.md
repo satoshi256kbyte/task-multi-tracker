@@ -32,7 +32,7 @@
 ### IV. ビジネスロジックのユニットテストとE2Eテストを必須にする
 
 - 3サービスの課題を共通の形にそろえる処理と、控えの差分の統合には、ユニットテストを書く(MUST)。
-- 拡張機能の画面の動きには、E2Eテストを書く(MUST)。外部サービスの API は、テスト用の返事に差し替えてよい。差し替えた範囲は、テストの説明に書く(MUST)。
+- Web 画面と MCP の動きには、E2Eテストを書く(MUST)。外部サービスの API は、テスト用の返事に差し替えてよい。差し替えた範囲は、テストの説明に書く(MUST)。
 - 入力の幅が広い決まり(そろえる処理、統合、並べ替え)には、プロパティベーステストも書く(MUST)。
 - E2E のテストは、`docs/機能-*.md` のシナリオに1つずつ対応させる(MUST)。
 - 製品のコードに、テストのための分岐を入れない(MUST NOT)。
@@ -56,8 +56,13 @@
 
 ### VI. シンプルさを保つ
 
-- 個人で使う拡張機能にする。公開せず、`.vsix` ファイルで入れる。
-- サーバーとデータベースは置かない(MUST NOT)。控えは JSON ファイル1つにする。
+- 個人で使う Web アプリにする。1つのコンテナで動かし、イメージはレジストリに公開しない(MUST NOT)。
+- サーバーは1つのコンテナの1プロセスにする。フロントエンドとバックエンドは分けない(MUST NOT)。
+- データベースには、このアプリ自身の設定だけを入れる(MUST)。課題とトークンは入れない(MUST NOT)。
+  課題の控えは JSON ファイル1つにする。
+- MCP は、課題を読み取るだけにする(MUST)。設定は変えられない(MUST NOT)。設定を変えるのは、Web 画面だけにする。
+- いまは、同じホストの上でだけ使う。認証は置かず、ホスト側の公開は `127.0.0.1` だけにする(MUST)。
+  あとで AWS に置くときに認証を足せる作りにする(MUST)。
 - 必要になるまで機能を足さない(YAGNI)。複数人向けの OAuth、課題の書き戻し、自動の同期は、いまは入れない。
 
 理由: 個人用のツールなので、動かす部品と運用の手間を最小にする。
@@ -69,13 +74,17 @@
 | 言語 | TypeScript |
 | ランタイム | Node.js 26 |
 | パッケージ管理 | pnpm(Corepack で起動し、`packageManager` と `.tool-versions` で版を固定) |
-| 動く場所 | VS Code の拡張機能(Webview と TreeView) |
-| ビルド | esbuild |
-| 配り方 | `.vsix` ファイル(`@vscode/vsce`) |
+| 動く場所 | Docker の1つのコンテナ(Node.js のサーバー1プロセスが、Web 画面と MCP を出す) |
+| サーバー | Hono |
+| 画面 | Preact、Vite |
+| データベース | SQLite(`better-sqlite3`) |
+| MCP | 公式の MCP SDK(Streamable HTTP だけ。stdio は使わない) |
+| ビルド | esbuild、Vite |
+| 配り方 | 手元でイメージをビルドして動かす(レジストリには公開しない) |
 | 外部サービス | Backlog API、GitHub の REST と GraphQL、GitLab API |
 | 認証 | 環境変数のトークン |
 | CI | GitHub Actions(AWS には接続しない) |
-| 品質 | ESLint、Prettier、Vitest、fast-check、StrykerJS、ExTester、PDD Kit |
+| 品質 | ESLint、Prettier、Vitest、fast-check、MSW、StrykerJS、Playwright(E2E)、PDD Kit |
 
 版と選んだ理由は `docs/技術スタック.md` に書く。
 
@@ -98,4 +107,4 @@
 - 各 PR のレビューでは、この文書に反していないかを確かめる。反する場合は、PR で理由を示し、先にこの文書を変える。
 - 機能の仕様と計画は `specs/` に置き、`/speckit.analyze` でこの文書との食い違いを確かめる。
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-22
+**Version**: 2.0.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-26
