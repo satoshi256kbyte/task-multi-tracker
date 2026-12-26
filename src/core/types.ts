@@ -31,6 +31,8 @@ export interface Task {
   start: string | null;
   /** YYYY-MM-DD か null */
   due: string | null;
+  /** 完了した日(YYYY-MM-DD)。完了していない、再び開かれた、取れない、PR と MR は null */
+  closedAt: string | null;
   /** https:// で始まる */
   url: string;
   /** ISO 8601。差分の統合に使う */
@@ -73,7 +75,7 @@ export interface SourceCache {
 }
 
 export interface CacheFile {
-  version: 4;
+  version: 5;
   /** キーは "backlog:example.backlog.com/PROJ_A" など、取得元ごとに一意 */
   sources: Record<string, SourceCache>;
 }

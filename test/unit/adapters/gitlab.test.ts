@@ -55,6 +55,7 @@ describe("GitLab の呼び方(docs/外部API.md)", () => {
     );
     const { tasks } = await fetchGitlab(source, TOKEN, { since: null });
     expect(tasks[0]).toEqual({
+      closedAt: null,
       id: "gitlab:gitlab.com/group/sub/project#1",
       kind: "issue",
       service: "gitlab",
@@ -223,6 +224,7 @@ describe("GitLab のマージリクエスト(FR-002、FR-003、FR-005、FR-006�
     );
     const { tasks } = await fetchGitlab(source, TOKEN, { since: null });
     expect(tasks[0]).toEqual({
+      closedAt: null,
       id: "gitlab:gitlab.com/group/sub/project!2",
       kind: "merge_request",
       service: "gitlab",
@@ -436,5 +438,38 @@ describe("GitLab の呼び出しの上限(FR-002、FR-005、FR-010)", () => {
     );
     const failure = await failureOf(fetchGitlab(source, TOKEN, { since: null }));
     expect(failure.error.kind).toBe("auth");
+  });
+});
+
+describe("GitLab の完了日(FR-006)", () => {
+  it("closed の課題は closed_at の日付の部分を closedAt にし、追加の呼び出しはしない", async () => {
+    let calls = 0;
+    server.use(
+      http.get(BASE, () => {
+        calls += 1;
+        return HttpResponse.json([
+          issue(1, { state: "closed", closed_at: "2026-12-10T23:30:00Z" }),
+          issue(2),
+          issue(3, { state: "closed" }),
+          issue(4, { state: "closed", closed_at: "2026-02-30T00:00:00Z" }),
+          issue(5, { state: "closed", closed_at: null }),
+          issue(6, { state: "opened", closed_at: "2026-12-10T00:00:00Z" }),
+        ]);
+      }),
+    );
+    const { tasks } = await fetchGitlab(source, TOKEN, { since: null });
+    expect(tasks.map((t) => t.closedAt)).toEqual(["2026-12-10", null, null, null, null, null]);
+    expect(calls).toBe(1);
+  });
+
+  it("マージリクエストの closedAt はいつも null", async () => {
+    server.use(
+      http.get(BASE, () => HttpResponse.json([])),
+      http.get(MRS, () =>
+        HttpResponse.json([mr(2, { state: "merged", closed_at: "2026-12-10T00:00:00Z" })]),
+      ),
+    );
+    const { tasks } = await fetchGitlab(source, TOKEN, { since: null });
+    expect(tasks.map((t) => t.closedAt)).toEqual([null]);
   });
 });

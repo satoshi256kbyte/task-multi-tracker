@@ -116,6 +116,7 @@ describe("GitHub Projects の呼び方(docs/外部API.md)", () => {
     const { tasks } = await fetchGithubProjects(org, TOKEN, { since: null });
     expect(tasks).toHaveLength(2);
     expect(tasks[0]).toEqual({
+      closedAt: null,
       id: "github:github.com/acme/app#1",
       kind: "issue",
       service: "github",
@@ -397,5 +398,58 @@ describe("GitHub Projects の PR の状態(FR-009)", () => {
     const result = await fetchGithubProjects(org, TOKEN, { since: null });
     expect(result.tasks).toHaveLength(1);
     expect(result.reviews?.states?.size).toBe(0);
+  });
+});
+
+describe("GitHub Projects の完了日(FR-006)", () => {
+  const closed = (n: number, closedAt: unknown, state = "CLOSED") => {
+    const base = node(n);
+    return {
+      ...base,
+      content: { ...(base.content as Record<string, unknown>), state, closedAt },
+    };
+  };
+
+  it("closed の課題は GraphQL の closedAt の日付の部分を取り、問い合わせの項目に closedAt を含める", async () => {
+    const bodies: Body[] = [];
+    server.use(
+      http.post(GRAPHQL, async ({ request }) => {
+        bodies.push((await request.json()) as Body);
+        return reply(
+          "organization",
+          [
+            closed(1, "2026-12-10T23:30:00Z"),
+            node(2),
+            closed(3, null),
+            closed(4, "2026-02-30T00:00:00Z"),
+            closed(5, 123),
+            closed(6, "2026-12-10T00:00:00Z", "OPEN"),
+          ],
+          null,
+        );
+      }),
+    );
+    const { tasks } = await fetchGithubProjects(org, TOKEN, { since: null });
+    expect(tasks.map((t) => t.closedAt)).toEqual(["2026-12-10", null, null, null, null, null]);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.query).toContain("closedAt");
+  });
+
+  it("プルリクエストの closedAt はいつも null", async () => {
+    const pull = {
+      content: {
+        __typename: "PullRequest",
+        number: 9,
+        title: "PR",
+        state: "MERGED",
+        closedAt: "2026-12-10T00:00:00Z",
+        url: "https://github.com/acme/app/pull/9",
+        updatedAt: "2026-12-10T05:00:00Z",
+        repository: { nameWithOwner: "acme/app" },
+      },
+    };
+    server.use(http.post(GRAPHQL, () => reply("organization", [pull], null)));
+    const { tasks } = await fetchGithubProjects(org, TOKEN, { since: null });
+    expect(tasks.map((t) => t.closedAt)).toEqual([null]);
   });
 });

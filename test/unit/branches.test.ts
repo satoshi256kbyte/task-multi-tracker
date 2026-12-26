@@ -19,6 +19,7 @@ function view(
     closed,
     start: null,
     due: null,
+    closedAt: null,
     updatedAt: "2026-12-01T00:00:00Z",
     sourceKey: `${service}:s`,
     sourceLabel: "s",

@@ -1,7 +1,25 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StateMessage } from "../../src/core/messages";
-import { mountBoard } from "../../src/webview/render";
+import { mountBoard as mountBoardRaw } from "../../src/webview/render";
+import type { BoardHandlers } from "../../src/webview/render";
+
+/**
+ * 開いた直後はガントチャート(docs/機能-見せ方の切り替え.md)。一覧を前提にした既存のテストは、
+ * 最初の描画のあとで一覧を選んでから始める。開いた直後の見せ方は、最後の describe で確かめる
+ */
+function mountBoard(target: HTMLElement, handlers: BoardHandlers = {}) {
+  const board = mountBoardRaw(target, handlers);
+  let first = true;
+  return {
+    update(next: StateMessage): void {
+      board.update(next);
+      if (!first) return;
+      first = false;
+      target.querySelector<HTMLButtonElement>("button.view-list")?.click();
+    },
+  };
+}
 
 function state(over: Partial<StateMessage> = {}): StateMessage {
   const base = (id: string, service: "backlog" | "github", title: string) => ({
@@ -13,6 +31,7 @@ function state(over: Partial<StateMessage> = {}): StateMessage {
     closed: false,
     start: "2026-12-01",
     due: "2026-12-20",
+    closedAt: null,
     updatedAt: "2026-12-01T00:00:00Z",
     sourceKey: service === "backlog" ? "backlog:b/PROJ_A" : "github:github.com/org/a",
     sourceLabel: service === "backlog" ? "PROJ_A" : "org/a",
@@ -309,7 +328,7 @@ describe("更新ボタンと失敗の表示(FR-004、FR-005、FR-016)", () => {
 describe("ガントと一覧の切り替え(FR-007、SC-002)", () => {
   const gantt = () => [...root.querySelectorAll(".gantt-row .task-link")].map((c) => c.textContent);
 
-  it("初めは一覧。ガントを選ぶと同じ課題が並び、メッセージは送らない", () => {
+  it("一覧から始め、ガントを選ぶと同じ課題が並び、メッセージは送らない", () => {
     let calls = 0;
     const board = mountBoard(root, {
       onRefresh: () => {
@@ -1095,5 +1114,249 @@ describe("PR/MR の状態を読めなかった取得元のエラー行(FR-012)",
     const sources = base.sources.map((s) => ({ ...s, sourceLabel: evil, reviewFailed: true }));
     mountBoard(root).update({ ...base, sources });
     expect(root.querySelector("img")).toBeNull();
+  });
+});
+
+describe("バーンダウンチャートの描画(US1、FR-002〜FR-005、FR-007、FR-009〜FR-011)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // PC の今日は 2026-12-10
+    vi.setSystemTime(new Date(2026, 11, 10, 12, 0, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  interface Spec {
+    start?: string | null;
+    due?: string | null;
+    closed?: boolean;
+    closedAt?: string | null;
+    kind?: "issue" | "pull_request";
+    updatedAt?: string;
+    service?: "backlog" | "github";
+  }
+
+  const withIssues = (specs: Spec[]): StateMessage => {
+    const base = state();
+    const proto = at(base.tasks, 0);
+    return {
+      ...base,
+      tasks: specs.map((spec, i) => ({
+        ...proto,
+        id: `t${String(i)}`,
+        title: `課題 ${String(i)}`,
+        kind: spec.kind ?? "issue",
+        service: spec.service ?? "github",
+        start: spec.start ?? null,
+        due: spec.due ?? null,
+        closed: spec.closed ?? false,
+        closedAt: spec.closedAt ?? null,
+        updatedAt: spec.updatedAt ?? "2026-12-01T00:00:00Z",
+      })),
+    };
+  };
+  const openBurndown = (s: StateMessage) => {
+    const board = mountBoard(root);
+    board.update(s);
+    root.querySelector<HTMLButtonElement>("button.view-burndown")?.click();
+    return board;
+  };
+  const points = (selector: string): number[][] =>
+    (root.querySelector(selector)?.getAttribute("points") ?? "")
+      .split(" ")
+      .filter((p) => p !== "")
+      .map((p) => p.split(",").map(Number));
+
+  const period = { start: "2026-12-01", due: "2026-12-20" };
+
+  it("「バーンダウン」のボタンがあり、選ぶと一覧と表を出さずに SVG を出す", () => {
+    openBurndown(withIssues([{ ...period }]));
+    const button = root.querySelector<HTMLButtonElement>("button.view-burndown");
+    expect(button?.textContent).toBe("バーンダウン");
+    expect(button?.disabled).toBe(true);
+    expect(root.querySelector("table")).toBeNull();
+    expect(root.querySelector(".gantt")).toBeNull();
+    expect(root.querySelector("svg.burndown-chart")).not.toBeNull();
+    // 一覧の札の操作とガントのイナズマ線の操作は出さない
+    expect(root.querySelector(".tag-controls")).toBeNull();
+    expect(root.querySelector(".lightning-toggle")).toBeNull();
+  });
+
+  it("実線(太い)と理想の線(破線)を折れ線で描き、凡例に文字で「実際の残り」と「理想」を出す", () => {
+    openBurndown(
+      withIssues([{ ...period }, { closed: true, closedAt: "2026-12-05" }, { ...period }]),
+    );
+    const actual = root.querySelector(".burndown-actual");
+    const ideal = root.querySelector(".burndown-ideal");
+    expect(actual?.tagName.toLowerCase()).toBe("polyline");
+    expect(ideal?.tagName.toLowerCase()).toBe("polyline");
+    expect(ideal?.getAttribute("stroke-dasharray")).not.toBeNull();
+    expect(actual?.getAttribute("stroke-dasharray")).toBeNull();
+    const legend = root.querySelector(".burndown-legend")?.textContent ?? "";
+    expect(legend).toContain("実際の残り");
+    expect(legend).toContain("理想");
+  });
+
+  it("実線は今日(12-10)で止まり、理想の線は期間の最後(12-20)まで続く", () => {
+    openBurndown(withIssues([{ ...period }, { ...period }]));
+    // 期間は 20 日。実線は 12-01〜12-10 の 10 点、理想は 20 点
+    expect(points(".burndown-actual")).toHaveLength(10);
+    expect(points(".burndown-ideal")).toHaveLength(20);
+    const lastActual = at(points(".burndown-actual"), 9);
+    const lastIdeal = at(points(".burndown-ideal"), 19);
+    expect(lastActual[0]).toBeLessThan(lastIdeal[0] ?? 0);
+  });
+
+  it("縦軸は 0 から総件数。残りが減ると実線の y が大きく(下に)なる", () => {
+    openBurndown(withIssues([{ ...period }, { closed: true, closedAt: "2026-12-05" }]));
+    const line = points(".burndown-actual");
+    expect(at(line, 0)[1]).toBeLessThan(at(line, 9)[1] ?? 0);
+    // 理想の最後は 0 で、実線の最初(総件数)より下
+    expect(at(points(".burndown-ideal"), 19)[1]).toBeGreaterThan(at(line, 0)[1] ?? 0);
+  });
+
+  it("今日が最初の日より前なら、実線を出さず、理想の線だけ出す。読み上げもそう言う", () => {
+    openBurndown(withIssues([{ start: "2026-12-15", due: "2026-12-20" }]));
+    expect(root.querySelector(".burndown-actual")).toBeNull();
+    expect(root.querySelector(".burndown-ideal")).not.toBeNull();
+    expect(root.querySelector("svg")?.getAttribute("aria-label")).toContain("理想の線だけ");
+  });
+
+  it("SVG に role=img と、期間、総件数、今日の残りを言う1文の aria-label を付ける", () => {
+    openBurndown(withIssues([{ ...period }, { closed: true, closedAt: "2026-12-05" }]));
+    const svg = root.querySelector("svg.burndown-chart");
+    expect(svg?.getAttribute("role")).toBe("img");
+    const label = svg?.getAttribute("aria-label") ?? "";
+    expect(label).toContain("2026-12-01");
+    expect(label).toContain("2026-12-20");
+    expect(label).toContain("総件数 2 件");
+    expect(label).toContain("今日の残り 1 件");
+  });
+
+  it("みなした課題があるときだけ注記を出す(件数つき)", () => {
+    openBurndown(
+      withIssues([
+        { ...period, closed: true },
+        { closed: true },
+        { closed: true, closedAt: "2026-12-02" },
+      ]),
+    );
+    expect(root.querySelector(".burndown-note")?.textContent).toBe(
+      "完了日が取れないため、最後に更新された日に完了したとみなした課題: 2件",
+    );
+  });
+
+  it("みなした課題がなければ注記を出さない", () => {
+    openBurndown(withIssues([{ ...period }, { closed: true, closedAt: "2026-12-02" }]));
+    expect(root.querySelector(".burndown-note")).toBeNull();
+  });
+
+  it.each([
+    ["課題がない", [], "課題がありません"],
+    [
+      "期限のある課題がない",
+      [{ start: "2026-12-01" }],
+      "期限のある課題がないため、期間が決まりません",
+    ],
+    [
+      "期間が長すぎる",
+      [{ start: "2000-01-01", due: "2026-12-20" }],
+      "期間が3,660日を超えるため、チャートを出しません",
+    ],
+  ] as [string, Spec[], string][])(
+    "%sときは、チャートの代わりに理由を出す",
+    (_name, specs, text) => {
+      openBurndown(withIssues(specs));
+      expect(root.querySelector("svg.burndown-chart")).toBeNull();
+      expect(root.querySelector(".burndown-none")?.textContent).toBe(text);
+    },
+  );
+
+  it("PR は数えない。課題だけのチャートと同じ点になる", () => {
+    openBurndown(withIssues([{ ...period }, { ...period, kind: "pull_request", closed: true }]));
+    expect(root.querySelector("svg")?.getAttribute("aria-label")).toContain("総件数 1 件");
+  });
+
+  it("外から来る文字は HTML にしない。注記と読み上げに題名や日付の文字を入れず、SVG の属性は数値だけ(FR-011)", () => {
+    const evil = '<script>alert(1)</script><img src=x onerror="x()">';
+    const base = withIssues([{ ...period, closed: true }]);
+    const task = {
+      ...at(base.tasks, 0),
+      title: evil,
+      status: evil,
+      sourceLabel: evil,
+      closedAt: evil,
+      updatedAt: evil,
+    };
+    openBurndown({ ...base, tasks: [task, { ...task, id: "t9", start: evil, due: "2026-12-20" }] });
+    expect(root.querySelector("script")).toBeNull();
+    expect(root.querySelector("img")).toBeNull();
+    expect(root.innerHTML).not.toContain("onerror");
+    const svg = root.querySelector("svg.burndown-chart");
+    expect(svg).not.toBeNull();
+    const fixed = new Set(["class", "role", "aria-label", "stroke-dasharray", "text-anchor"]);
+    for (const node of root.querySelectorAll("svg, svg *")) {
+      for (const attr of node.getAttributeNames()) {
+        if (fixed.has(attr) || attr === "xmlns") continue;
+        expect(node.getAttribute(attr), `${node.tagName} ${attr}`).toMatch(
+          /^[\d\s.,-]*$|^(none|currentColor)$|^0 0 [\d.]+ [\d.]+$/,
+        );
+      }
+    }
+  });
+
+  it("サービスの印を外すと、見えている課題だけで数え直す。メッセージは送らない", () => {
+    let calls = 0;
+    const board = mountBoard(root, {
+      onRefresh: () => {
+        calls += 1;
+      },
+    });
+    board.update(
+      withIssues([
+        { ...period, service: "github" },
+        { ...period, service: "backlog" },
+      ]),
+    );
+    root.querySelector<HTMLButtonElement>("button.view-burndown")?.click();
+    expect(root.querySelector("svg")?.getAttribute("aria-label")).toContain("総件数 2 件");
+    // 印は Backlog、GitHub の順。Backlog を外す
+    const box = root.querySelectorAll<HTMLInputElement>(".service-marks input[type=checkbox]");
+    at([...box], 0).click();
+    expect(root.querySelector("svg")?.getAttribute("aria-label")).toContain("総件数 1 件");
+    expect(root.querySelector("button.view-burndown")?.hasAttribute("disabled")).toBe(true);
+    expect(calls).toBe(0);
+  });
+
+  it("一覧とガントに戻れる", () => {
+    openBurndown(withIssues([{ ...period }]));
+    root.querySelector<HTMLButtonElement>("button.view-list")?.click();
+    expect(root.querySelector("svg.burndown-chart")).toBeNull();
+    expect(root.querySelector("table")).not.toBeNull();
+    root.querySelector<HTMLButtonElement>("button.view-burndown")?.click();
+    root.querySelector<HTMLButtonElement>("button.view-gantt")?.click();
+    expect(root.querySelector(".burndown")).toBeNull();
+    expect(root.querySelector(".gantt")).not.toBeNull();
+  });
+});
+
+describe("パネルを開いた直後の見せ方(docs/機能-見せ方の切り替え.md)", () => {
+  it("開いた直後はガントチャートで、一覧の表は出さない", () => {
+    mountBoardRaw(root).update(state());
+    expect(root.querySelector(".gantt")).not.toBeNull();
+    expect(root.querySelector("table")).toBeNull();
+    expect(root.querySelector<HTMLButtonElement>("button.view-gantt")?.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>("button.view-list")?.disabled).toBe(false);
+  });
+
+  it("バーンダウンを選んでも、開き直す(新しく描く)とガントチャートに戻る", () => {
+    mountBoardRaw(root).update(state());
+    root.querySelector<HTMLButtonElement>("button.view-burndown")?.click();
+    expect(root.querySelector(".burndown")).not.toBeNull();
+    document.body.innerHTML = '<div id="root"></div>';
+    root = document.getElementById("root") as HTMLElement;
+    mountBoardRaw(root).update(state());
+    expect(root.querySelector(".gantt")).not.toBeNull();
   });
 });

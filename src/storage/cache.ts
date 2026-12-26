@@ -3,6 +3,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CACHE_SHAPE_CHANGED } from "../core/messages";
+import { toDate } from "../core/normalize";
 import { isRef, MAX_REFS } from "../core/refs";
 import type {
   CacheFile,
@@ -24,7 +25,7 @@ export interface CacheIo {
 const defaultIo: CacheIo = { mkdir, writeFile, readFile, rename, rm };
 
 export function emptyCache(): CacheFile {
-  return { version: 4, sources: {} };
+  return { version: 5, sources: {} };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -64,6 +65,16 @@ function pickRefs(value: unknown): string[] {
     throw new CacheShapeError();
   }
   return value;
+}
+
+/**
+ * `closedAt` は、課題で `closed` が true のとき、`toDate` を通って同じ値になる文字列だけ。
+ * 欠け、型違い、存在しない日付、課題でないタスク、`closed` が false は `null` にする(控え全体は捨てない)
+ */
+function pickClosedAt(value: unknown, kind: TaskKind, closed: boolean): string | null {
+  if (kind !== "issue" || !closed) return null;
+  if (typeof value !== "string") return null;
+  return toDate(value) === value && value.length === 10 ? value : null;
 }
 
 /** `review` は `null` か欠けていれば `null`。外れた値も `null` にする(控え全体は捨てない) */
@@ -112,6 +123,7 @@ function pickTask(value: unknown): Task | null {
     assignee,
     start,
     due,
+    closedAt: pickClosedAt(value["closedAt"], kind, closed),
     url,
     updatedAt,
     refs,
@@ -155,7 +167,7 @@ function pickSourceCache(sourceKey: string, value: unknown): SourceCache | null 
 
 /** 読んだ値を控えにそろえる。形が違えば null */
 function pickCache(value: unknown): CacheFile | null {
-  if (!isRecord(value) || value["version"] !== 4) return null;
+  if (!isRecord(value) || value["version"] !== 5) return null;
   const sources = value["sources"];
   if (!isRecord(sources)) return null;
   const entries: [string, SourceCache][] = [];
@@ -164,7 +176,7 @@ function pickCache(value: unknown): CacheFile | null {
     if (entry !== null) entries.push([key, entry]);
   }
   // "__proto__" という名前の取得元でも、プロトタイプを書き換えないよう fromEntries で作る
-  return { version: 4, sources: Object.fromEntries(entries) };
+  return { version: 5, sources: Object.fromEntries(entries) };
 }
 
 /** 控えと、版が違う控えを捨てたときだけの通知の文(それ以外は null)(FR-015) */
@@ -191,7 +203,7 @@ export async function loadCacheWithNotice(
   } catch {
     return empty;
   }
-  if (isRecord(parsed) && typeof parsed["version"] === "number" && parsed["version"] !== 4) {
+  if (isRecord(parsed) && typeof parsed["version"] === "number" && parsed["version"] !== 5) {
     return { cache: emptyCache(), notice: CACHE_SHAPE_CHANGED };
   }
   try {

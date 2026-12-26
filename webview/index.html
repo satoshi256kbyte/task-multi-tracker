@@ -232,6 +232,61 @@
         margin-left: 4px;
         opacity: 0.8;
       }
+      .burndown-chart {
+        width: 100%;
+        max-width: 720px;
+        height: auto;
+      }
+      .burndown-axis {
+        stroke: var(--vscode-descriptionForeground);
+        stroke-width: 1;
+      }
+      .burndown-label {
+        fill: var(--vscode-descriptionForeground);
+        font-size: 11px;
+      }
+      .burndown-actual,
+      .burndown-ideal {
+        stroke-linejoin: round;
+      }
+      .burndown-actual {
+        stroke: var(--vscode-charts-blue, var(--vscode-foreground));
+        stroke-width: 3;
+      }
+      .burndown-ideal {
+        stroke: var(--vscode-descriptionForeground);
+        stroke-width: 1.5;
+      }
+      .burndown-dot {
+        fill: var(--vscode-charts-blue, var(--vscode-foreground));
+      }
+      .burndown-legend {
+        display: flex;
+        gap: 16px;
+        margin: 4px 0;
+        padding: 0;
+        list-style: none;
+      }
+      .burndown-legend li {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .burndown-swatch {
+        display: inline-block;
+        width: 24px;
+        height: 0;
+      }
+      .burndown-swatch.legend-actual {
+        border-top: 3px solid var(--vscode-charts-blue, var(--vscode-foreground));
+      }
+      .burndown-swatch.legend-ideal {
+        border-top: 2px dashed var(--vscode-descriptionForeground);
+      }
+      .burndown-note,
+      .burndown-none {
+        color: var(--vscode-descriptionForeground);
+      }
       .gantt-row.closed {
         opacity: 0.6;
       }
