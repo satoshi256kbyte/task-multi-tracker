@@ -139,12 +139,12 @@ SVG の属性は数値だけ(FR-011)。赤を確認する
 - [x] T025 [P] `test/unit/adapters/read-only.test.ts` と `rate-limit-stop.test.ts` が、
   変更後も通ることを確かめる(新しい呼び出しも書き込みもない。憲法 II、III)
 - [x] T026 T015 の E2E(取得系の2シナリオ)を、バーンダウンの残りまで確かめる形で通す(T022 のあと)
-- [ ] T027 品質ゲート13の検査を、[docs/品質.md](../../docs/品質.md#品質ゲート) の順に通す(`format:check`、`lint`、`typecheck`、
+- [X] T027 品質ゲート13の検査を、[docs/品質.md](../../docs/品質.md#品質ゲート) の順に通す(`format:check`、`lint`、`typecheck`、
   `test:coverage`、`package`、`test:e2e`、
   変異テスト(Stryker の範囲は `src/core/**` で `burndown.ts` も入る)、markdownlint、OSV-Scanner、actionlint、gitleaks など)。合否は終了コードで決める
 - [x] T028 [P] [quickstart.md](quickstart.md) の確認の対応表と、SC-001〜SC-007 に抜けがないかを見直す。手動の3項目(本物の GitHub と GitLab、
   Backlog の注記、版 4 の控え)は人の確認待ちとして残す
-- [ ] T029 実装のあと、PR の前に、spec、plan、tasks とコードと docs の食い違いを `/speckit.analyze` の形で確かめる
+- [X] T029 実装のあと、PR の前に、spec、plan、tasks とコードと docs の食い違いを `/speckit.analyze` の形で確かめる
   (`pdd-verify` は PR #55 で pdd-toolkit とともに外れたため、これに置き換える)。作業で作った一時ファイルとフォルダを消す
 
 ---
