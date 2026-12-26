@@ -54,6 +54,23 @@
 | GitHub | それ以外(GitHub Enterprise Server) | REST は `https://<ホスト>/api/v3`、GraphQL は `https://<ホスト>/api/graphql` |
 | GitLab | どれでも | `https://<ホスト>/api/v4` |
 
+### 呼び先の上書き
+
+E2E で偽のサーバーに向けるため、API の呼び先は環境変数で上書きできる。設定の画面と `PUT /api/settings` では上書きできない。
+トークンは、上の表の決まりで選ぶ(取得元の URL のホストで決める)。上書きしても、選び方は変わらない。
+
+| 環境変数 | 上書きするもの |
+| --- | --- |
+| `BACKLOG_API_BASE_URL` | Backlog の `https://<ホスト>/api/v2` |
+| `GITHUB_API_BASE_URL` | GitHub の REST の呼び先 |
+| `GITHUB_GRAPHQL_URL` | GitHub の GraphQL の呼び先 |
+| `GITLAB_API_BASE_URL` | GitLab の `https://<ホスト>/api/v4` |
+
+- 値は、末尾の `/` なしの URL。ホストが `127.0.0.1` か `localhost` の `http://` か、`https://` だけを受け付ける([セキュリティ.md](セキュリティ.md#通信先))。
+- 上書きしたときの「同じホスト」の判定(リダイレクトと次のページ)は、上書きした URL のホストで行う。
+- 設定されていなければ、上の表のとおり。製品のコードに、テストのための分岐は入れない。この環境変数が、テストのための唯一の入口になる。
+- E2E での使い方は [品質.md](品質.md#github-と-gitlab-の偽のサーバー) にある。
+
 ## Backlog
 
 | 項目 | 中身 |
