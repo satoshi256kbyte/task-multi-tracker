@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createSourceError,
   describeSourceError,
+  describeSkippedRows,
   SourceFailure,
   type SourceErrorKind,
 } from "../../src/core/errors";
@@ -18,6 +19,8 @@ const kinds: SourceErrorKind[] = [
   "invalidResponse",
   "missingToken",
   "missingCredentials",
+  "csvUnreadable",
+  "csvShape",
 ];
 
 describe("describeSourceError", () => {
@@ -103,5 +106,27 @@ describe("SourceFailure", () => {
     expect(failure).toBeInstanceOf(Error);
     expect(failure.error).toEqual({ kind: "auth", sourceLabel: "org/repo", status: 401 });
     expect(failure.message).toBe("auth");
+  });
+});
+
+describe("CSV の文(FR-012)", () => {
+  it("読めない、形が違う、飛ばした行の文は、名前と数だけで作る", () => {
+    expect(describeSourceError(createSourceError("csvUnreadable", "PROJ_A"))).toBe(
+      "PROJ_A: CSV を読めません",
+    );
+    expect(describeSourceError(createSourceError("csvShape", "PROJ_A"))).toBe(
+      "PROJ_A: CSV の形が違います",
+    );
+    expect(describeSkippedRows("PROJ_A", 3)).toBe("PROJ_A: CSV の 3 行を飛ばしました");
+  });
+
+  it("文にパスや errno の文が入らない", () => {
+    for (const text of [
+      describeSourceError(createSourceError("csvUnreadable", "PROJ_A")),
+      describeSourceError(createSourceError("csvShape", "PROJ_A")),
+      describeSkippedRows("PROJ_A", 1),
+    ]) {
+      expect(text).not.toMatch(/[/\\]|ENOENT|EACCES|errno/);
+    }
   });
 });

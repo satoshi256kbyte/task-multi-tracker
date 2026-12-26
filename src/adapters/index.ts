@@ -1,6 +1,7 @@
 // 取得元の種類から、使うアダプターを選ぶ。
 import type { ResolvedSource } from "../config/settings";
 import { fetchBacklog } from "./backlog";
+import { fetchBacklogCsv } from "./backlog-csv";
 import { fetchGithub } from "./github";
 import { fetchGithubProjects, isGithubProjects } from "./github-projects";
 import { fetchGitlab } from "./gitlab";
@@ -31,6 +32,8 @@ export async function fetchSource(
   token: string,
   options: FetchOptions,
 ): Promise<FetchResult> {
+  // csv を書いた取得元は、通信せず、トークンも使わずに、ファイルを読む(FR-001〜FR-003)
+  if (source.csv !== undefined) return fetchBacklogCsv(source);
   switch (source.service) {
     case "backlog":
       return fetchBacklog(source, token, options);

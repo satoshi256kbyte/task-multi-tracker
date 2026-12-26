@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { CommentResult, FetchOptions, FetchResult } from "../../src/adapters/types";
+import type {
+  CommentResult,
+  CsvFetchResult,
+  FetchOptions,
+  FetchResult,
+} from "../../src/adapters/types";
 import type { ResolvedSource } from "../../src/config/settings";
 import type { TokenLookup } from "../../src/config/env";
 import { createSourceError, SourceFailure } from "../../src/core/errors";
@@ -983,5 +988,152 @@ describe("新しい送り先の確かめ(FR-012〜FR-014)", () => {
     expect(asked).toEqual([]);
     expect(calls).toEqual([]);
     expect(outcomes[0]?.error?.kind).toBe("declined");
+  });
+});
+
+describe("csv の取得元の更新(FR-001〜FR-004、FR-016、refresh-project-tasks/refresh-from-a-backlog-csv)", () => {
+  const CSV_SOURCE: ResolvedSource = { ...A, label: "DEMO", csv: "/data/exports/demo.csv" };
+  const MODIFIED = "2026-12-20T01:02:03.000Z";
+
+  function csvDeps(): { deps: RefreshDeps; fetched: ResolvedSource[] } {
+    const fetched: ResolvedSource[] = [];
+    const never = (what: string) => () => {
+      throw new Error(`CSV の取得元で ${what} を呼んではいけません`);
+    };
+    const result: CsvFetchResult = {
+      tasks: [task("a2", "backlog"), task("a3", "backlog")],
+      complete: true,
+      next: null,
+      skipped: 0,
+      fileCount: 2,
+      modifiedAt: MODIFIED,
+    };
+    const deps: RefreshDeps = {
+      lookupToken: never("lookupToken"),
+      needsConfirmation: never("needsConfirmation"),
+      confirmDestination: never("confirmDestination"),
+      fetchComments: never("fetchComments"),
+      now: () => NOW,
+      fetchSource: (s) => {
+        fetched.push(s);
+        return Promise.resolve(result);
+      },
+    };
+    return { deps, fetched };
+  }
+
+  it("トークンの確認、送り先の確認、コメントのまとめ読みを通らず、環境変数の通知も出ない", async () => {
+    const { deps, fetched } = csvDeps();
+    const { outcomes } = await refreshSources([CSV_SOURCE], cacheOf(), deps);
+    expect(fetched).toEqual([CSV_SOURCE]);
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0]?.result).toBe("updated");
+    expect(outcomes[0]?.error).toBeUndefined();
+    expect(outcomes[0]?.usage.total).toBe(0);
+    expect(notificationsFor("案件1", outcomes)).toEqual([]);
+  });
+
+  it("ファイルの中身に置き換え、CSV にない課題を外し、fetchedAt はファイルの更新時刻になる", async () => {
+    const { deps } = csvDeps();
+    const { cache } = await refreshSources([CSV_SOURCE], cacheOf(), deps);
+    const entry = entryOf(cache, CSV_SOURCE.key);
+    expect(entry.tasks.map((t) => t.id)).toEqual(["a2", "a3"]);
+    expect(entry.fetchedAt).toBe(MODIFIED);
+    expect(entry.complete).toBe(true);
+    expect(entry.refetch).toBeNull();
+  });
+
+  it("呼び出し数の行は「CSV を読みました(n 件)」で、場所を含まない", async () => {
+    const { deps } = csvDeps();
+    const { outcomes } = await refreshSources([CSV_SOURCE], cacheOf(), deps);
+    const lines = usageLines(outcomes, []);
+    expect(lines).toEqual(["DEMO: CSV を読みました(2 件)"]);
+    expect(lines.join("")).not.toContain("/data/exports");
+  });
+
+  function depsWith(
+    csv: () => CsvFetchResult | Error,
+    api?: () => FetchResult,
+  ): { deps: RefreshDeps; apiCalls: string[] } {
+    const apiCalls: string[] = [];
+    const deps: RefreshDeps = {
+      lookupToken: () => ({
+        kind: "token",
+        token: TOKEN,
+        envName: "TMT_TOKEN",
+        baseEnvName: "TMT_TOKEN",
+      }),
+      needsConfirmation: () => false,
+      confirmDestination: () => Promise.resolve(true),
+      fetchComments: () => Promise.resolve({ refs: new Map(), next: null, status: "done" }),
+      now: () => NOW,
+      fetchSource: (s) => {
+        if (s.csv !== undefined) {
+          const out = csv();
+          return out instanceof Error ? Promise.reject(out) : Promise.resolve(out);
+        }
+        apiCalls.push(s.key);
+        return Promise.resolve(api?.() ?? { tasks: [], complete: true, next: null });
+      },
+    };
+    return { deps, apiCalls };
+  }
+
+  it.each([
+    ["csvUnreadable", "CSV を読めません"],
+    ["csvShape", "CSV の形が違います"],
+  ] as const)(
+    "%s のとき、課題と fetchedAt は前回のままで、通知は取得元の名前と文だけ",
+    async (kind, sentence) => {
+      const { deps } = depsWith(() => new SourceFailure(createSourceError(kind, "DEMO")));
+      const before = cacheOf();
+      const { cache, outcomes } = await refreshSources([CSV_SOURCE], before, deps);
+      const entry = entryOf(cache, CSV_SOURCE.key);
+      expect(entry).toEqual(entryOf(before, CSV_SOURCE.key));
+      expect(outcomes[0]?.result).toBe("failed");
+      const notes = notificationsFor("案件1", outcomes);
+      expect(notes).toEqual([`案件1: DEMO: ${sentence}`]);
+      expect(notes.join("")).not.toContain("/data/exports");
+      expect(usageLines(outcomes, [])).toEqual([]);
+    },
+  );
+
+  it("飛ばした行があれば、読めた課題で置き換えて「n 行を飛ばしました」を出す", async () => {
+    const { deps } = depsWith(() => ({
+      tasks: [task("a2", "backlog")],
+      complete: true,
+      next: null,
+      skipped: 3,
+      fileCount: 1,
+      modifiedAt: MODIFIED,
+    }));
+    const { cache, outcomes } = await refreshSources([CSV_SOURCE], cacheOf(), deps);
+    expect(entryOf(cache, CSV_SOURCE.key).tasks.map((t) => t.id)).toEqual(["a2"]);
+    expect(notificationsFor("案件1", outcomes)).toEqual(["案件1: DEMO: CSV の 3 行を飛ばしました"]);
+  });
+
+  it("飛ばした行がなければ、通知は出ない", async () => {
+    const { deps } = depsWith(() => ({
+      tasks: [],
+      complete: true,
+      next: null,
+      skipped: 0,
+      fileCount: 0,
+      modifiedAt: MODIFIED,
+    }));
+    const { outcomes } = await refreshSources([CSV_SOURCE], cacheOf(), deps);
+    expect(notificationsFor("案件1", outcomes)).toEqual([]);
+  });
+
+  it("1つの案件に csv と API の取得元があり、csv が失敗しても、API の取得元は取れる", async () => {
+    const { deps, apiCalls } = depsWith(
+      () => new SourceFailure(createSourceError("csvUnreadable", "DEMO")),
+      () => ({ tasks: [task("b9", "github")], complete: true, next: null }),
+    );
+    const { cache, outcomes } = await refreshSources([CSV_SOURCE, B], cacheOf(), deps);
+    expect(apiCalls).toEqual([B.key]);
+    expect(entryOf(cache, CSV_SOURCE.key).tasks.map((t) => t.id)).toEqual(["a1"]);
+    expect(entryOf(cache, B.key).tasks.map((t) => t.id)).toContain("b9");
+    expect(notificationsFor("案件1", outcomes)).toEqual(["案件1: DEMO: CSV を読めません"]);
   });
 });
