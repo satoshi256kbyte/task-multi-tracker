@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lookupToken as lookupWithKey } from "../../src/config/env";
+import { hasValue, lookupToken as lookupWithKey } from "../../src/config/env";
 import type { CredentialRule, ResolvedSource } from "../../src/config/settings";
 
 function source(service: ResolvedSource["service"], url: string): ResolvedSource {
@@ -196,5 +196,13 @@ describe("lookupToken と案件のキー(FR-001〜FR-004)", () => {
     expect(lookupWithKey(unknown, [], "ACME", { GITLAB_TOKEN_ACME: "x" })).toEqual({
       kind: "noRule",
     });
+  });
+});
+
+describe("hasValue(FR-013)", () => {
+  it("値があれば真、未設定と空文字は偽", () => {
+    expect(hasValue("A", { A: "x" })).toBe(true);
+    expect(hasValue("A", { A: "" })).toBe(false);
+    expect(hasValue("A", {})).toBe(false);
   });
 });
