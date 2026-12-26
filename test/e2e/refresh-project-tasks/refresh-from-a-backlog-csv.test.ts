@@ -170,11 +170,12 @@ describe("refresh-project-tasks/refresh-from-a-backlog-csv", () => {
 
   it("読めない CSV は前回のまま残り、通知は取得元の名前と文だけで、中身と場所が出ない(US3-1、2、3、8、9、SC-004)", async () => {
     await selectRow("案件CSV失敗");
+    // 全部取り直しの回の行も出力にあるので、この更新のあとに足された行だけを数える。
+    // 出力は課題の画面に入る前に読む(画面の中からは出力の欄を操作できない)
+    const earlier = await readOutput();
     const board = await enterBoard("案件CSV失敗");
     const before = (await board.titles()).sort();
     assert.equal(before.length, 6);
-    // 全部取り直しの回の行も出力にあるので、この更新のあとに足された行だけを数える
-    const earlier = await readOutput();
     await board.click("button.refresh");
     await board.waitUntil(async () => await board.has(".error"), "失敗の表示が出ませんでした");
 
