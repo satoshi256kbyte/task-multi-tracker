@@ -27,6 +27,8 @@ const sourceRow = fc.record({
   url: fc.constantFrom(...urls),
   startField: fc.constantFrom("", "開始"),
   dueField: fc.constantFrom("", "期限"),
+  // CSV の場所。Backlog 以外の URL や、ユーザーの設定の相対パスも混ぜる
+  csv: fc.constantFrom("", "/data/a.csv", "~/a.CSV", "rel/a.csv", "/data/SECRET.txt"),
 });
 const projectRow = fc.record({
   name: fc.constantFrom("A", "B", "C", "", "x".repeat(101)),

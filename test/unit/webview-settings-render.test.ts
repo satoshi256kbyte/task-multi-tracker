@@ -25,7 +25,7 @@ function settings(draft: Partial<SettingsDraft> = {}): SettingsMessage {
 const project = (name: string) => ({
   name,
   key: "",
-  sources: [{ url: "https://github.com/o/r", startField: "", dueField: "" }],
+  sources: [{ url: "https://github.com/o/r", startField: "", dueField: "", csv: "" }],
 });
 
 describe("設定の画面: 案件の表(T018)", () => {
@@ -75,6 +75,57 @@ describe("設定の画面: 案件の表(T018)", () => {
     expect(sources).toHaveLength(2);
     expect(sources[0]?.querySelector("input.start-field")).not.toBeNull();
     expect(sources[0]?.querySelector("input.due-field")).not.toBeNull();
+    expect(sources[0]?.querySelector("input.csv")).not.toBeNull();
+  });
+
+  it("CSV の場所は読み込んだ値のまま欄に出し、直した値を保存で送る", () => {
+    const post = vi.fn();
+    document.body.innerHTML = '<div id="root"></div>';
+    const local = mountSettings(document.getElementById("root") as HTMLElement, { post });
+    const url = "https://example.backlog.com/projects/DEMO";
+    local.update(
+      settings({
+        projects: [
+          { name: "A", key: "", sources: [{ url, startField: "", dueField: "", csv: "~/a.csv" }] },
+        ],
+      }),
+    );
+    const input = document.querySelector<HTMLInputElement>("div.source input.csv");
+    expect(input?.value).toBe("~/a.csv");
+    expect(input?.getAttribute("aria-label")).toBe("CSV の場所");
+    if (input === null) return;
+    input.value = "~/b.csv";
+    input.dispatchEvent(new Event("input"));
+    (document.getElementById("save") as HTMLButtonElement).click();
+    const saved = post.mock.calls.map((c) => c[0] as { type: string; draft?: SettingsDraft });
+    const draft = saved.find((m) => m.type === "save")?.draft;
+    expect(draft?.projects[0]?.sources[0]?.csv).toBe("~/b.csv");
+  });
+
+  it("CSV の場所の理由は、CSV の欄の横に出し、場所の文字を入れない", () => {
+    const url = "https://example.backlog.com/projects/DEMO";
+    view.update(
+      settings({
+        projects: [
+          {
+            name: "A",
+            key: "",
+            sources: [{ url, startField: "", dueField: "", csv: "/x/SECRET.txt" }],
+          },
+        ],
+      }),
+    );
+    view.update({
+      type: "saveResult",
+      ok: false,
+      issues: [{ path: "projects[0].sources[0].csv", kind: "csv-place" }],
+      written: [],
+      failed: false,
+    });
+    const input = document.querySelector<HTMLInputElement>("div.source input.csv");
+    const note = document.getElementById(input?.getAttribute("aria-describedby") ?? "");
+    expect(note?.textContent).not.toBe("");
+    expect(note?.textContent).not.toContain("SECRET");
   });
 
   it("保存で draft を送り、結果を受け取るまで保存ボタンは disabled", () => {

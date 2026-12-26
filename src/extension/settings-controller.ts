@@ -1,9 +1,10 @@
 // 設定の画面の動き。`vscode` を import せず、ports を通して設定、環境変数、通知とやり取りする(plan Summary)。
 // 外部へは通信しない(FR-018)。
+import * as os from "node:os";
 import { tokenEnvNames } from "../core/token-names";
 import { draftFromSettings, draftToSettings, validateDraft } from "../config/settings-draft";
 import { parseCredentialRule } from "../config/settings";
-import type { CredentialRule } from "../config/settings";
+import type { CredentialRule, CsvLocation } from "../config/settings";
 import type {
   ExtensionToSettings,
   SettingsDraft,
@@ -17,6 +18,8 @@ import type {
 export interface FolderState {
   hasFolder: boolean;
   trusted: boolean;
+  /** 開いたフォルダーの場所。CSV の相対パスを解決するためだけに使う */
+  path?: string | undefined;
 }
 
 export interface SettingsPorts {
@@ -73,7 +76,10 @@ export class SettingsController {
     this.latest = undefined;
     this.notified.clear();
     if (pending === undefined) return;
-    const saved = draftFromSettings(this.ports.read(pending.target)).draft;
+    const saved = draftFromSettings(
+      this.ports.read(pending.target),
+      this.csvLocation(pending.target),
+    ).draft;
     if (JSON.stringify(saved) === JSON.stringify(pending.draft)) return;
     const yes = await this.ports.offer("保存していない設定の変更がありました", "開き直す");
     if (yes) this.ports.reopen?.(pending.target, pending.draft);
@@ -87,6 +93,16 @@ export class SettingsController {
     this.send(target);
   }
 
+  /** CSV の場所の検査の前提。相対パスは、フォルダーの設定のときだけ、そのフォルダーから解決する */
+  private csvLocation(target: SettingsTarget): CsvLocation {
+    const folder = target === "workspace" ? this.ports.folder().path : undefined;
+    return {
+      origin: target === "workspace" ? "workspace" : "user",
+      home: os.homedir(),
+      ...(folder === undefined ? {} : { workspaceFolder: folder }),
+    };
+  }
+
   private snapshot(target: SettingsTarget): string {
     const raw = this.ports.read(target);
     return JSON.stringify(NAMES.map((name) => raw[name]));
@@ -96,7 +112,7 @@ export class SettingsController {
     // フォルダーの割り当ては、読むときにユーザーの設定と足し合わせる。検査も同じにする
     const userRules =
       target === "workspace" ? credentialRulesOf(this.ports.read("global").credentials) : [];
-    const issues = validateDraft(draft, userRules);
+    const issues = validateDraft(draft, userRules, this.csvLocation(target));
     if (issues.length > 0) {
       this.ports.post({ type: "saveResult", ok: false, issues, written: [], failed: false });
       return;
@@ -181,7 +197,7 @@ export class SettingsController {
 
   private send(target: SettingsTarget, draft?: SettingsDraft): void {
     const raw = this.ports.read(target);
-    const loaded = draftFromSettings(raw);
+    const loaded = draftFromSettings(raw, this.csvLocation(target));
     const workspace = this.unavailable("workspace");
     const names = tokenEnvNames(loaded.draft.credentials, loaded.draft.projects);
     const presenceSkipped = names.length > MAX_PRESENCE;
