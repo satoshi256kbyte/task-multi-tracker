@@ -1,5 +1,6 @@
 // 設定の画面の下書きの検査と変換。検査は、設定のファイルから読むときと同じ部品を使う(FR-003、FR-010、FR-012)。
 // 読むときより厳しいのは、担当者の `name` の重なりだけ(FR-023)。
+import * as os from "node:os";
 import { normalizeKey } from "../core/assignee";
 import { MAX_ITEMS, MAX_ROWS, MAX_STRING } from "../core/settings-messages";
 import type {
@@ -21,7 +22,7 @@ import {
   parseCredentialRule,
   parseSource,
 } from "./settings";
-import type { CredentialRule } from "./settings";
+import type { CredentialRule, CsvLocation } from "./settings";
 
 const SERVICE_VALUES = ["", "backlog", "github", "gitlab"];
 const ENV_NAME = /^[A-Z0-9_]+$/;
@@ -36,10 +37,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** 設定の値に直す形の1行。空の項目は省く */
 function sourceValue(row: SourceRow): string | Record<string, string> {
-  if (row.startField === "" && row.dueField === "") return row.url;
+  if (row.startField === "" && row.dueField === "" && row.csv === "") return row.url;
   const out: Record<string, string> = { url: row.url };
   if (row.startField !== "") out["startField"] = row.startField;
   if (row.dueField !== "") out["dueField"] = row.dueField;
+  if (row.csv !== "") out["csv"] = row.csv;
   return out;
 }
 
@@ -86,8 +88,13 @@ function credentialRules(rows: readonly CredentialRow[]): CredentialRule[] {
 function sourceKind(
   row: SourceRow,
   rules: readonly CredentialRule[],
-): "url-shape" | "service-required" | null {
-  if (parseSource(sourceValue(row), rules) !== null) return null;
+  location: CsvLocation,
+): "url-shape" | "service-required" | "csv-place" | null {
+  if (parseSource(sourceValue(row), rules, location) !== null) return null;
+  // csv を外せば通るなら、違うのは CSV の場所(Backlog 以外の URL を含む)
+  if (row.csv !== "" && parseSource(sourceValue({ ...row, csv: "" }), rules) !== null) {
+    return "csv-place";
+  }
   const url = parseAllowedUrl(row.url);
   const segments = url === null ? null : cleanPath(url.pathname);
   if (url === null || segments === null) return "url-shape";
@@ -100,6 +107,7 @@ function sourceKind(
 function validateProjects(
   rows: readonly ProjectRow[],
   rules: readonly CredentialRule[],
+  location: CsvLocation,
   out: SettingsIssue[],
 ): void {
   const names = new Set<string>();
@@ -129,12 +137,16 @@ function validateProjects(
     if (row.sources.length === 0) out.push({ path: `${at}.sources`, kind: "sources-empty" });
     row.sources.forEach((source, j) => {
       const sourceAt = `${at}.sources[${String(j)}]`;
-      if (!isRecord(source) || ![source.url, source.startField, source.dueField].every(isString)) {
+      if (
+        !isRecord(source) ||
+        ![source.url, source.startField, source.dueField, source.csv].every(isString)
+      ) {
         out.push({ path: sourceAt, kind: "shape" });
         return;
       }
-      const kind = sourceKind(source, rules);
-      if (kind !== null) out.push({ path: sourceAt, kind });
+      const kind = sourceKind(source, rules, location);
+      if (kind === "csv-place") out.push({ path: `${sourceAt}.csv`, kind });
+      else if (kind !== null) out.push({ path: sourceAt, kind });
     });
   });
 }
@@ -193,13 +205,14 @@ function validateMembers(rows: readonly MemberRow[], out: SettingsIssue[]): void
 export function validateDraft(
   draft: SettingsDraft,
   userRules: readonly CredentialRule[] = [],
+  location: CsvLocation = { origin: "user", home: os.homedir() },
 ): SettingsIssue[] {
   const out: SettingsIssue[] = [];
   const rules = mergeCredentials(
     userRules,
     credentialRules(Array.isArray(draft.credentials) ? draft.credentials : []),
   );
-  validateProjects(Array.isArray(draft.projects) ? draft.projects : [], rules, out);
+  validateProjects(Array.isArray(draft.projects) ? draft.projects : [], rules, location, out);
   validateCredentials(Array.isArray(draft.credentials) ? draft.credentials : [], out);
   validateMembers(Array.isArray(draft.members) ? draft.members : [], out);
   return out;
@@ -229,16 +242,17 @@ function text(value: unknown, at: string, issues: SettingsIssue[]): string {
 }
 
 function loadSource(raw: unknown, at: string, issues: SettingsIssue[]): SourceRow {
-  if (typeof raw === "string") return { url: raw, startField: "", dueField: "" };
+  if (typeof raw === "string") return { url: raw, startField: "", dueField: "", csv: "" };
   if (isRecord(raw)) {
     return {
       url: text(raw["url"], at, issues),
       startField: text(raw["startField"], at, issues),
       dueField: text(raw["dueField"], at, issues),
+      csv: text(raw["csv"], at, issues),
     };
   }
   issues.push({ path: at, kind: "shape" });
-  return { url: JSON.stringify(raw), startField: "", dueField: "" };
+  return { url: JSON.stringify(raw), startField: "", dueField: "", csv: "" };
 }
 
 function loadProject(raw: unknown, i: number, issues: SettingsIssue[]): ProjectRow {
@@ -322,7 +336,10 @@ function tooBig(raw: Record<SettingsName, unknown>): boolean {
  * 設定の値を下書きにする。形の違う行は捨てず、文字列の項目はそのまま、文字列でない項目は JSON.stringify して入れる(FR-025)。
  * 場所と違いの種類は `loadIssues` に入れる。
  */
-export function draftFromSettings(raw: Record<SettingsName, unknown>): LoadedDraft {
+export function draftFromSettings(
+  raw: Record<SettingsName, unknown>,
+  location: CsvLocation = { origin: "user", home: os.homedir() },
+): LoadedDraft {
   const shapeNotice: SettingsName[] = [];
   const emptyDraft: SettingsDraft = { projects: [], credentials: [], members: [] };
   for (const name of ["projects", "credentials", "members"] as const) {
@@ -338,7 +355,7 @@ export function draftFromSettings(raw: Record<SettingsName, unknown>): LoadedDra
     members: rows(raw.members).map((row, i) => loadMember(row, i, shape)),
   };
   const loadIssues = [...shape];
-  for (const issue of validateDraft(draft)) {
+  for (const issue of validateDraft(draft, [], location)) {
     if (!loadIssues.some((x) => x.path === issue.path && x.kind === issue.kind))
       loadIssues.push(issue);
   }

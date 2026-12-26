@@ -6,7 +6,7 @@ const draft = {
     {
       name: "案件A",
       key: "A",
-      sources: [{ url: "https://github.com/o/r", startField: "", dueField: "" }],
+      sources: [{ url: "https://github.com/o/r", startField: "", dueField: "", csv: "" }],
     },
   ],
   credentials: [{ urlPrefix: "https://github.com/", service: "", tokenEnv: "GITHUB_TOKEN" }],
@@ -30,6 +30,25 @@ describe("parseSettingsMessage(FR-016、FR-028)", () => {
       target: "global",
       draft,
     });
+  });
+
+  it("取得元の csv が文字列でないか、ないメッセージは捨てる", () => {
+    const withCsv = (csv: unknown) => ({
+      ...draft,
+      projects: [
+        {
+          ...draft.projects[0],
+          sources: [{ url: "https://x/", startField: "", dueField: "", csv }],
+        },
+      ],
+    });
+    expect(parseSettingsMessage({ type: "save", target: "global", draft: withCsv(1) })).toBeNull();
+    expect(
+      parseSettingsMessage({ type: "save", target: "global", draft: withCsv(undefined) }),
+    ).toBeNull();
+    expect(
+      parseSettingsMessage({ type: "save", target: "global", draft: withCsv("~/a.csv") }),
+    ).not.toBeNull();
   });
 
   it("知らない種類と、環境変数の名前を含む知らないメッセージは捨てる", () => {
@@ -77,7 +96,7 @@ describe("parseSettingsMessage(FR-016、FR-028)", () => {
     expect(ok([{ name: "a".repeat(4096), accounts: ["x"] }])).not.toBeNull();
     expect(ok([{ name: "a".repeat(4097), accounts: ["x"] }])).toBeNull();
     const sources = (n: number) =>
-      Array.from({ length: n }, () => ({ url: "u", startField: "", dueField: "" }));
+      Array.from({ length: n }, () => ({ url: "u", startField: "", dueField: "", csv: "" }));
     const projects = (n: number, m: number) =>
       Array.from({ length: n }, () => ({ name: "p", key: "", sources: sources(m) }));
     const okP = (p: unknown) =>

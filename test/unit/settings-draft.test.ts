@@ -3,7 +3,13 @@ import { draftFromSettings, draftToSettings, validateDraft } from "../../src/con
 import type { SettingsDraft } from "../../src/core/settings-messages";
 
 const empty: SettingsDraft = { projects: [], credentials: [], members: [] };
-const src = (url: string, startField = "", dueField = "") => ({ url, startField, dueField });
+const src = (url: string, startField = "", dueField = "", csv = "") => ({
+  url,
+  startField,
+  dueField,
+  csv,
+});
+const BACKLOG = "https://example.backlog.com/projects/DEMO";
 const project = (name: string, key = "", sources = [src("https://github.com/o/r")]) => ({
   name,
   key,
@@ -103,6 +109,57 @@ describe("validateDraft(FR-003、FR-005、FR-010〜FR-012、FR-023)", () => {
       { urlPrefix: "http://127.0.0.1:18081/", service: "github" as const, tokenEnv: "T" },
     ];
     expect(validateDraft(draft, user)).toEqual([]);
+  });
+
+  it("csv-place: Backlog の URL の絶対パスと ~/ の .csv は使える(docs/データ構造.md)", () => {
+    expect(
+      issues({
+        projects: [
+          project("A", "", [
+            src(BACKLOG, "", "", "/data/issues.csv"),
+            src("https://example.backlog.com/projects/HOME", "", "", "~/x/issues.CSV"),
+          ]),
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  it("csv-place: Backlog 以外の URL、末尾が .csv でない、ユーザーの設定の相対パス(場所は .csv)", () => {
+    expect(
+      issues({
+        projects: [
+          project("A", "", [
+            src("https://github.com/o/r", "", "", "/data/issues.csv"),
+            src(BACKLOG, "", "", "/data/issues.txt"),
+            src("https://example.backlog.com/projects/REL", "", "", "data/issues.csv"),
+          ]),
+        ],
+      }),
+    ).toEqual([
+      "projects[0].sources[0].csv:csv-place",
+      "projects[0].sources[1].csv:csv-place",
+      "projects[0].sources[2].csv:csv-place",
+    ]);
+  });
+
+  it("csv-place: フォルダーに保存するときは、フォルダーの中の相対パスを使える。外へ出る相対パスは断る", () => {
+    const draft = (csv: string) => ({
+      ...empty,
+      projects: [project("A", "", [src(BACKLOG, "", "", csv)])],
+    });
+    const folder = { origin: "workspace" as const, home: "/home/u", workspaceFolder: "/work/repo" };
+    expect(validateDraft(draft("data/issues.csv"), [], folder)).toEqual([]);
+    expect(validateDraft(draft("../out.csv"), [], folder)).toEqual([
+      { path: "projects[0].sources[0].csv", kind: "csv-place" },
+    ]);
+  });
+
+  it("csv-place の理由に、CSV の場所が入らない", () => {
+    const found = validateDraft({
+      ...empty,
+      projects: [project("A", "", [src(BACKLOG, "", "", "/secret/place.txt")])],
+    });
+    expect(JSON.stringify(found)).not.toContain("secret");
   });
 
   it("service-unknown", () => {
@@ -212,6 +269,14 @@ describe("draftToSettings(FR-003、FR-010)", () => {
     ]);
   });
 
+  it("csv はオブジェクトに入れて書き戻す(画面を通しても消えない)", () => {
+    const out = draftToSettings({
+      ...empty,
+      projects: [project("A", "", [src(BACKLOG, "", "", "~/issues.csv")])],
+    });
+    expect(out.projects).toEqual([{ name: "A", sources: [{ url: BACKLOG, csv: "~/issues.csv" }] }]);
+  });
+
   it("中身が空の設定は undefined", () => {
     expect(draftToSettings(empty)).toEqual({
       projects: undefined,
@@ -247,6 +312,18 @@ describe("draftFromSettings(FR-003、FR-010、FR-025、FR-028)", () => {
     });
     expect(out.shapeNotice).toEqual([]);
     expect(out.oversize).toBe(false);
+  });
+
+  it("取得元の csv を読み、読み直して書いても同じ値になる", () => {
+    const raw = {
+      projects: [{ name: "A", sources: [{ url: BACKLOG, csv: "/data/issues.csv" }] }],
+      credentials: undefined,
+      members: undefined,
+    };
+    const out = draftFromSettings(raw);
+    expect(out.draft.projects[0]?.sources).toEqual([src(BACKLOG, "", "", "/data/issues.csv")]);
+    expect(out.loadIssues).toEqual([]);
+    expect(draftToSettings(out.draft).projects).toEqual(raw.projects);
   });
 
   it("形の違う行は捨てず、文字列でない項目は JSON.stringify して場所と違いを返す", () => {

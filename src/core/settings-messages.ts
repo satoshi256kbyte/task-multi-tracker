@@ -8,6 +8,8 @@ export interface SourceRow {
   /** 空文字は「なし」 */
   startField: string;
   dueField: string;
+  /** Backlog の CSV の場所。空文字は「なし」 */
+  csv: string;
 }
 
 export interface ProjectRow {
@@ -46,6 +48,7 @@ export type IssueKind =
   | "sources-empty"
   | "url-shape"
   | "service-required"
+  | "csv-place"
   | "service-unknown"
   | "prefix-format"
   | "prefix-duplicate"
@@ -129,9 +132,10 @@ function parseSource(raw: unknown): SourceRow | null {
   const url = str(raw["url"]);
   const startField = str(raw["startField"]);
   const dueField = str(raw["dueField"]);
-  return url === null || startField === null || dueField === null
+  const csv = str(raw["csv"]);
+  return url === null || startField === null || dueField === null || csv === null
     ? null
-    : { url, startField, dueField };
+    : { url, startField, dueField, csv };
 }
 
 function parseProject(raw: unknown): ProjectRow | null {

@@ -17,6 +17,9 @@ import { projectLabels } from "../support/ui";
 // 保存では取りに行かないので、本物の GitHub へは通信しない
 const URL_A = "https://github.com/org/front";
 const URL_B = "https://github.com/org/api";
+// CSV の取得元。保存しても、ファイルは開かない(なくてよい)
+const URL_C = "https://example.backlog.com/projects/CSVQ";
+const CSV_C = "~/tmt-e2e-none/issues.csv";
 
 // 設定が空の状態から案件を足して保存する(FR-001〜FR-003、FR-006、FR-010、FR-017〜FR-019)。
 // run.mjs の settings の回で動かす(設定が空のユーザー設定で起動し、保存で設定を書き換えるため別の回)
@@ -40,6 +43,9 @@ describe("edit-settings/add-a-project-in-settings", () => {
     await screen.type("tr.project input.url", URL_B, 1);
     await screen.type("tr.project input.start-field", "開始", 1);
     await screen.type("tr.project input.due-field", "期限", 1);
+    await screen.click("tr.project button.add-source");
+    await screen.type("tr.project input.url", URL_C, 2);
+    await screen.type("tr.project input.csv", CSV_C, 2);
     await screen.click("#add-project");
     assert.equal(await screen.attribute("tr.project button.up", "disabled", 0), "true");
     assert.equal(await screen.attribute("tr.project button.down", "disabled", 1), "true");
@@ -58,7 +64,11 @@ describe("edit-settings/add-a-project-in-settings", () => {
     assert.deepEqual(projects, [
       {
         name: "新しい案件",
-        sources: [URL_A, { url: URL_B, startField: "開始", dueField: "期限" }],
+        sources: [
+          URL_A,
+          { url: URL_B, startField: "開始", dueField: "期限" },
+          { url: URL_C, csv: CSV_C },
+        ],
       },
     ]);
     await backToWorkbench();

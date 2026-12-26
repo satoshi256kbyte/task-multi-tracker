@@ -63,6 +63,8 @@ export class SettingsPanel {
         folder: () => ({
           hasFolder: (vscode.workspace.workspaceFolders?.length ?? 0) > 0,
           trusted: vscode.workspace.isTrusted,
+          // 設定を読むとき(activate)と同じく、最初のフォルダーから解決する
+          path: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
         }),
         notify: (message) => {
           void vscode.window.showInformationMessage(message);

@@ -65,7 +65,11 @@ describe("SettingsController の骨組み(research R-12)", () => {
 
 const draftOf = (name: string) => ({
   projects: [
-    { name, key: "", sources: [{ url: "https://github.com/o/r", startField: "", dueField: "" }] },
+    {
+      name,
+      key: "",
+      sources: [{ url: "https://github.com/o/r", startField: "", dueField: "", csv: "" }],
+    },
   ],
   credentials: [],
   members: [],
@@ -111,7 +115,7 @@ describe("save(T020、research R-09)", () => {
         {
           name: "A",
           key: "",
-          sources: [{ url: "https://github.com/o/r", startField: "", dueField: "" }],
+          sources: [{ url: "https://github.com/o/r", startField: "", dueField: "", csv: "" }],
         },
       ],
       credentials: [{ urlPrefix: "https://github.com/", service: "github", tokenEnv: "GH_TOKEN" }],
@@ -355,13 +359,71 @@ describe("保存先(T036、FR-007〜FR-009、FR-024、FR-026)", () => {
       type: "save",
       target: "workspace",
       draft: {
-        projects: [{ name: "F", key: "", sources: [{ url, startField: "", dueField: "" }] }],
+        projects: [
+          { name: "F", key: "", sources: [{ url, startField: "", dueField: "", csv: "" }] },
+        ],
         credentials: [],
         members: [],
       },
     });
     const result = sent.find((m) => m.type === "saveResult");
     expect(result).toMatchObject({ ok: true, issues: [] });
+  });
+
+  it("CSV の相対パスは、フォルダーへの保存では通り、ユーザーの設定への保存では断る(docs/データ構造.md)", async () => {
+    const draft = {
+      projects: [
+        {
+          name: "C",
+          key: "",
+          sources: [
+            {
+              url: "https://example.backlog.com/projects/DEMO",
+              startField: "",
+              dueField: "",
+              csv: "data/issues.csv",
+            },
+          ],
+        },
+      ],
+      credentials: [],
+      members: [],
+    };
+    const folder = () => ({ hasFolder: true, trusted: true, path: "/work/repo" });
+    const toFolder = makePorts({ folder });
+    await new SettingsController(toFolder.ports).handle({
+      type: "save",
+      target: "workspace",
+      draft,
+    });
+    expect(toFolder.sent.find((m) => m.type === "saveResult")).toMatchObject({ ok: true });
+
+    const toUser = makePorts({ folder });
+    await new SettingsController(toUser.ports).handle({ type: "save", target: "global", draft });
+    expect(toUser.sent.find((m) => m.type === "saveResult")).toMatchObject({
+      ok: false,
+      issues: [{ path: "projects[0].sources[0].csv", kind: "csv-place" }],
+    });
+    expect(toUser.ports.write).not.toHaveBeenCalled();
+  });
+
+  it("フォルダーの設定を読むとき、CSV の相対パスを間違いにしない", async () => {
+    const { ports, sent } = makePorts({
+      folder: () => ({ hasFolder: true, trusted: true, path: "/work/repo" }),
+      read: readBy({
+        workspace: {
+          projects: [
+            {
+              name: "C",
+              sources: [{ url: "https://example.backlog.com/projects/DEMO", csv: "data/a.csv" }],
+            },
+          ],
+        },
+      }),
+    });
+    await new SettingsController(ports).handle({ type: "load", target: "workspace" });
+    const message = sent.find((m) => m.type === "settings");
+    expect(message?.type === "settings" && message.loadIssues).toEqual([]);
   });
 
   it("保存は選んだ保存先の3つの設定だけを書く。新しい送り先の確認の記録は作らず更新しない", async () => {

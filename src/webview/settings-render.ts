@@ -41,7 +41,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-const emptySource = (): SourceRow => ({ url: "", startField: "", dueField: "" });
+const emptySource = (): SourceRow => ({ url: "", startField: "", dueField: "", csv: "" });
 const emptyCredential = (): CredentialRow => ({ urlPrefix: "", service: "", tokenEnv: "" });
 const emptyMember = (): MemberRow => ({ name: "", accounts: [""] });
 const emptyProject = (): ProjectRow => ({ name: "", key: "", sources: [emptySource()] });
@@ -58,6 +58,8 @@ const ISSUE_TEXT: Record<IssueKind, string> = {
   "sources-empty": "取得元が1つもありません",
   "url-shape": "URL の形が正しくありません",
   "service-required": "サービスを選んでください",
+  "csv-place":
+    "CSV の場所が使えません(Backlog の URL だけ。末尾は .csv。相対パスはこのフォルダーの設定だけ)",
   "service-unknown": "サービスが正しくありません",
   "prefix-format": "URL の頭の形が正しくありません",
   "prefix-duplicate": "URL の頭が重なっています",
@@ -249,6 +251,12 @@ export function mountSettings(root: HTMLElement, handlers: SettingsHandlers): Se
           field("due-field", "期限の項目名", source.dueField, (v) => {
             source.dueField = v;
           }),
+          withIssue(
+            field("csv", "CSV の場所", source.csv, (v) => {
+              source.csv = v;
+            }),
+            `${at}.sources[${String(sourceIndex)}].csv`,
+          ),
         );
         sources.append(box);
       });
