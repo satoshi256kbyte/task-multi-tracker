@@ -90,6 +90,8 @@ E2E で偽のサーバーに向けるため、API の呼び先は環境変数で
 | `status` | `status.name` |
 | `closed` | `status.id` が 4(完了) |
 | `assignee` | `assignee.name` |
+| `tags` | `category[].name`(カテゴリー)。追加の呼び出しはしない |
+| `milestone` | `milestone[0].name`。複数あるときは、応答の最初の1つ([公式](https://developer.nulab.com/docs/backlog/api/2/get-issue-list/)の応答は、`milestone` を配列で返す) |
 | `start` | `startDate` の日付の部分 |
 | `due` | `dueDate` の日付の部分 |
 | `closedAt` | 取れない(`null`)。課題の応答に完了日の項目がない([公式](https://developer.nulab.com/docs/backlog/api/2/get-issue/))。履歴を読むための呼び出しは増やさない |
@@ -118,6 +120,8 @@ Backlog の API キーは、権限を細かく絞れない。そのため、API 
 | `status` | `状態` |
 | `closed` | `状態ID` が 4(完了) |
 | `assignee` | `担当者`(空なら `null`) |
+| `tags` | `カテゴリー名` |
+| `milestone` | `マイルストーン` |
 | `start` | `開始日`(`YYYY/MM/DD` を `YYYY-MM-DD` に) |
 | `due` | `期限日`(同じ) |
 | `closedAt` | 取れない(`null`) |
@@ -126,6 +130,8 @@ Backlog の API キーは、権限を細かく絞れない。そのため、API 
 | `refs` | `件名` と `詳細` |
 | `commentRefs` | `コメントN` のすべて |
 
+- `カテゴリー名` と `マイルストーン` に複数の値があるときの区切りは、公式で確かめられていない。実装の最初に、実物の書き出しで確かめ、この文書に足す。
+  確かめるまでは、列の値を、そのまま1つのタグ(マイルストーン)として扱う。
 - 次の行は飛ばし、飛ばした行の数に数える。
   - `キー` が `<プロジェクトキー>-<番号>` の形でない。
   - `キー` のプロジェクトキーが、設定の URL のプロジェクトキーと違う(別のプロジェクトの書き出しを読み違えないため)。
@@ -161,6 +167,8 @@ Backlog の API キーは、権限を細かく絞れない。そのため、API 
 | `status` | `state` | `pull_request.merged_at` があれば `merged`、なければ `state`。`state` が `open` で `draft` が true のときだけ `draft`(閉じた下書きは `closed`) |
 | `closed` | `state` が `closed` | `state` が `closed`(マージ済みを含む) |
 | `assignee` | `assignee.login` | `assignee.login` |
+| `tags` | `labels`(文字列か、オブジェクトの `name`) | 同じ |
+| `milestone` | `milestone.title`(なければ空) | 同じ |
 | `start` | Projects の開始日の項目。リポジトリの URL のときは空 | 空 |
 | `due` | Projects の期限の項目。リポジトリの URL のときは `milestone.due_on` の日付の部分 | 空 |
 | `closedAt` | `closed` が true のとき `closed_at` の日付の部分。ほかは `null` | 空 |
@@ -185,6 +193,7 @@ GitHub の課題そのものには、開始日と期限がない。Projects の 
 | `state` が `OPEN` で `isDraft` が true | `draft` | false |
 | `state` が `OPEN` で `isDraft` が false | `open` | false |
 
+- ラベルとマイルストーンは、`Issue` と `PullRequest` の `labels(first: 50) { nodes { name } }` と `milestone { title }` で、同じ呼び出しの中で取る。
 - 日付は `fieldValueByName(name:)` で、`startField` と `dueField` の名前で取る。
   課題の完了日は、`closed` が true のとき `Issue` の `closedAt` の日付の部分を使う。ほかは `null`。
 - Projects には差分の取り方がないため、更新でも毎回全部を取る。ページの上限は共通の決まりに従う。
@@ -218,6 +227,8 @@ GitLab は、課題とマージリクエストを別の API で返す
 | `status` | `state` | `state`(`opened`、`closed`、`locked`、`merged`)。`draft` が true で `opened` なら `draft` |
 | `closed` | `state` が `closed` | `state` が `closed` か `merged` |
 | `assignee` | `assignee.username` | `assignee.username` |
+| `tags` | `labels`(名前の文字列の配列) | 同じ |
+| `milestone` | `milestone.title`(なければ空) | 同じ |
 | `start` | 空(GitLab の課題には開始日がない) | 空 |
 | `due` | `due_date` | 空 |
 | `closedAt` | `closed` が true のとき `closed_at` の日付の部分。ほかは `null` | 空 |
