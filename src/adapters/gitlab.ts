@@ -64,6 +64,7 @@ function toTask(raw: unknown, source: ResolvedSource, stream: Stream): Task | nu
     assignee: textAt(raw, "assignee", "username"),
     start: null,
     due: text(raw["due_date"]),
+    closedAt: text(raw["closed_at"]),
     url,
     updatedAt,
   });

@@ -47,7 +47,7 @@ export async function refetchSources(
   deps: RefetchDeps,
   gate: RateLimitGate = new RateLimitGate(),
 ): Promise<RefetchResult> {
-  const next: CacheFile = { version: 4, sources: { ...cache.sources } };
+  const next: CacheFile = { version: 5, sources: { ...cache.sources } };
   const outcomes: RefetchOutcome[] = [];
   const done = new Set<string>();
   const answers: DestinationAnswers = new Map();

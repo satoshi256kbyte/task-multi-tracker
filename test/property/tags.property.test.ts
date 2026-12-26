@@ -15,6 +15,7 @@ const viewArb: fc.Arbitrary<TaskView> = fc.record({
   closed: fc.boolean(),
   start: fc.constant(null),
   due: fc.constant(null),
+  closedAt: fc.constant(null),
   updatedAt: fc.constant("2026-12-01T00:00:00Z"),
   sourceKey: fc.constant("github:github.com/o/r"),
   sourceLabel: fc.constant("o/r"),

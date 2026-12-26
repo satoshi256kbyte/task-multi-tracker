@@ -99,11 +99,18 @@ export async function startFakeApi(
 }
 
 /** GitHub の課題 API の返事の1件(アダプターが読む項目だけ) */
-export function githubIssue(repo: string, number: number, title: string) {
+export function githubIssue(
+  repo: string,
+  number: number,
+  title: string,
+  options: { closedAt?: string | null } = {},
+) {
   return {
     number,
     title,
-    state: "open",
+    state: options.closedAt === undefined ? "open" : "closed",
+    // 完了日の口。渡さなければ項目を付けない(応答に項目がない場合を作れる)
+    ...(options.closedAt === undefined ? {} : { closed_at: options.closedAt }),
     assignee: null,
     milestone: null,
     html_url: `https://github.com/${repo}/issues/${String(number)}`,
@@ -135,8 +142,9 @@ export function githubIssueWithMilestone(
   number: number,
   title: string,
   dueOn: string,
+  options: { closedAt?: string | null } = {},
 ) {
-  return { ...githubIssue(repo, number, title), milestone: { due_on: dueOn } };
+  return { ...githubIssue(repo, number, title, options), milestone: { due_on: dueOn } };
 }
 
 /** GitLab の課題 API の返事の1件 */
@@ -145,11 +153,13 @@ export function gitlabIssue(
   iid: number,
   title: string,
   dueDate: string | null = null,
+  options: { closedAt?: string | null } = {},
 ) {
   return {
     iid,
     title,
-    state: "opened",
+    state: options.closedAt === undefined ? "opened" : "closed",
+    ...(options.closedAt === undefined ? {} : { closed_at: options.closedAt }),
     assignee: null,
     due_date: dueDate,
     web_url: `https://gitlab.example/${path}/-/issues/${String(iid)}`,
@@ -183,7 +193,7 @@ export function githubProjectsItem(
   content:
     | { type: "PullRequest"; state: "OPEN" | "CLOSED" | "MERGED"; isDraft?: boolean }
     | { type: "DraftIssue" }
-    | { type: "Issue"; state: "OPEN" | "CLOSED" },
+    | { type: "Issue"; state: "OPEN" | "CLOSED"; closedAt?: string | null },
 ) {
   if (content.type === "DraftIssue") {
     return { content: { __typename: "DraftIssue", title, updatedAt: FAKE_UPDATED } };
@@ -196,6 +206,9 @@ export function githubProjectsItem(
       title,
       state: content.state,
       ...(content.type === "PullRequest" ? { isDraft: content.isDraft ?? false } : {}),
+      ...(content.type === "Issue" && content.closedAt !== undefined
+        ? { closedAt: content.closedAt }
+        : {}),
       url: `https://github.com/${repo}/${segment}/${String(number)}`,
       updatedAt: FAKE_UPDATED,
       repository: { nameWithOwner: repo },

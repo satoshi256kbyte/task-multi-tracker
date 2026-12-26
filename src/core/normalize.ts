@@ -12,6 +12,7 @@ export interface RawTask {
   assignee: string | null;
   start: string | null | undefined;
   due: string | null | undefined;
+  closedAt?: string | null | undefined;
   url: string;
   updatedAt: string;
 }
@@ -46,6 +47,8 @@ export function normalizeTask(raw: RawTask): Task | null {
     // プルリクエストとマージリクエストの開始日と期限は、いつも空(FR-007)
     start: raw.kind === "issue" ? toDate(raw.start) : null,
     due: raw.kind === "issue" ? toDate(raw.due) : null,
+    // 完了日は、完了した課題だけが持つ。再び開かれた課題は、新しい応答で closed が false になるので null(FR-006)
+    closedAt: raw.kind === "issue" && raw.closed ? toDate(raw.closedAt) : null,
     url: raw.url,
     updatedAt: raw.updatedAt,
     // 参照は、アダプターが題名と本文から作って持たせる(extractRefs)。コメントと状態は取得では読まない

@@ -32,6 +32,7 @@ function base(): Task[] {
     start: null,
     due: null,
     url: "https://example.com/x",
+    closedAt: null,
     updatedAt: "2026-12-01T00:00:00Z",
     refs: [],
     commentRefs: [],

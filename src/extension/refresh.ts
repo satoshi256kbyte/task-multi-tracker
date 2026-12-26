@@ -242,7 +242,7 @@ export async function refreshSources(
   gate: RateLimitGate = new RateLimitGate(),
   projectKey?: string,
 ): Promise<RefreshResult> {
-  const next: CacheFile = { version: 4, sources: { ...cache.sources } };
+  const next: CacheFile = { version: 5, sources: { ...cache.sources } };
   const outcomes: SourceOutcome[] = [];
   const answers: DestinationAnswers = new Map();
   for (const source of sources) {

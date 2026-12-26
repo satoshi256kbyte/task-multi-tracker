@@ -30,7 +30,7 @@ function query(root: "organization" | "user"): string {
           content {
             __typename
             ... on Issue {
-              number title body state url updatedAt
+              number title body state closedAt url updatedAt
               assignees(first: 1) { nodes { login } }
               repository { nameWithOwner }
             }
@@ -80,6 +80,7 @@ function toTask(raw: unknown, host: string): Task | null {
     assignee: Array.isArray(assignees) ? textAt(assignees[0], "login") : null,
     start: textAt(raw, "startV", "date"),
     due: textAt(raw, "dueV", "date"),
+    closedAt: text(content["closedAt"]),
     url,
     updatedAt,
   });

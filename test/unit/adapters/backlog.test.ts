@@ -58,6 +58,7 @@ describe("Backlog の呼び方(docs/外部API.md)", () => {
     useApi(() => [issue(1), issue(2, { status: { id: 4, name: "完了" }, assignee: null })]);
     const { tasks } = await fetchBacklog(source, KEY, { since: null });
     expect(tasks[0]).toEqual({
+      closedAt: null,
       id: "backlog:example.backlog.com/PROJ_A-1",
       kind: "issue",
       service: "backlog",
@@ -245,5 +246,19 @@ describe("Backlog の呼び出しの上限(FR-002、FR-005、FR-010)", () => {
     );
     const failure = await failureOf(fetchBacklog(source, KEY, { since: null }));
     expect(failure.error.kind).toBe("auth");
+  });
+});
+
+describe("Backlog の完了日(FR-006)", () => {
+  it("応答に項目がないので、完了した課題の closedAt もいつも null。追加の呼び出しはしない", async () => {
+    const { issueCalls, projectCalls } = useApi(() => [
+      issue(1, { status: { id: 4, name: "完了" }, closedDate: "2026-12-10T00:00:00Z" }),
+      issue(2),
+    ]);
+    const { tasks } = await fetchBacklog(source, KEY, { since: null });
+    expect(tasks.map((t) => t.closed)).toEqual([true, false]);
+    expect(tasks.map((t) => t.closedAt)).toEqual([null, null]);
+    expect(projectCalls).toHaveLength(1);
+    expect(issueCalls).toHaveLength(1);
   });
 });

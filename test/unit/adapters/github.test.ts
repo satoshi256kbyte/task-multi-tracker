@@ -55,6 +55,7 @@ describe("GitHub(リポジトリ)の呼び方(docs/外部API.md)", () => {
     const { tasks } = await fetchGithub(source, TOKEN, { since: null });
     expect(tasks).toHaveLength(3);
     expect(tasks[0]).toEqual({
+      closedAt: null,
       id: "github:github.com/org/repo#1",
       kind: "issue",
       service: "github",
@@ -324,5 +325,40 @@ describe("GitHub の呼び出しの上限(FR-002、FR-005、FR-010)", () => {
     const failure = await failureOf(fetchGithub(source, TOKEN, { since: null }));
     expect(failure.error.kind).toBe("auth");
     expect(failure.error.waitMinutes).toBeUndefined();
+  });
+});
+
+describe("GitHub(リポジトリ)の完了日(FR-006)", () => {
+  it("closed の課題は closed_at の日付の部分を closedAt にし、追加の呼び出しはしない", async () => {
+    let calls = 0;
+    server.use(
+      http.get(ISSUES, () => {
+        calls += 1;
+        return HttpResponse.json([
+          issue(1, { state: "closed", closed_at: "2026-12-10T23:30:00Z" }),
+          issue(2),
+          issue(3, { state: "closed" }),
+          issue(4, { state: "closed", closed_at: "2026-02-30T00:00:00Z" }),
+          issue(5, { state: "closed", closed_at: 20261210 }),
+          issue(6, { state: "open", closed_at: "2026-12-10T00:00:00Z" }),
+          issue(7, {
+            state: "closed",
+            closed_at: "2026-12-11T00:00:00Z",
+            pull_request: { merged_at: "2026-12-11T00:00:00Z" },
+          }),
+        ]);
+      }),
+    );
+    const { tasks } = await fetchGithub(source, TOKEN, { since: null });
+    expect(tasks.map((t) => t.closedAt)).toEqual([
+      "2026-12-10",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(calls).toBe(1);
   });
 });
