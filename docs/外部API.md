@@ -83,7 +83,7 @@
 
 Backlog の API キーは、権限を細かく絞れない。そのため、API キーを渡さずに使えるよう、課題の一覧を書き出した CSV も読めるようにする。
 利用者は、Backlog の課題の検索画面から、CSV(コメントあり)を書き出す([公式](https://help-center.backlog.com/%E8%AA%B2%E9%A1%8C%E3%81%AE%E4%B8%80%E8%A6%A7%E3%82%92%E5%87%BA%E5%8A%9B%E3%81%A7%E3%81%8D%E3%81%BE%E3%81%99%E3%81%8B%EF%BC%9F-6a42f89957ebebf6f60e23e8))。
-書き出しは利用者が行い、拡張機能は書き出さない。
+書き出しは利用者が行い、アプリは書き出さない。
 
 | 項目 | 中身 |
 | --- | --- |
@@ -168,7 +168,8 @@ GitHub の課題そのものには、開始日と期限がない。Projects の 
 | `state` が `OPEN` で `isDraft` が true | `draft` | false |
 | `state` が `OPEN` で `isDraft` が false | `open` | false |
 
-- 日付は `fieldValueByName(name:)` で、`startField` と `dueField` の名前で取る。課題の完了日は、`closed` が true のとき `Issue` の `closedAt` の日付の部分を使う。ほかは `null`。
+- 日付は `fieldValueByName(name:)` で、`startField` と `dueField` の名前で取る。
+  課題の完了日は、`closed` が true のとき `Issue` の `closedAt` の日付の部分を使う。ほかは `null`。
 - Projects には差分の取り方がないため、更新でも毎回全部を取る。ページの上限は共通の決まりに従う。
 - 同じ課題が、リポジトリの URL と Projects の URL の両方から来たら、1つにまとめる。日付は Projects の値を使う。
 
