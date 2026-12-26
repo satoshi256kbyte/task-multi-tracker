@@ -187,10 +187,8 @@ describe("refresh-project-tasks/refresh-from-a-backlog-csv", () => {
     await board.close();
 
     const output = await readOutput();
-    const notes = output
-      .slice(earlier.length)
-      .split("\n")
-      .filter((line) => line.includes("案件CSV失敗:"));
+    const added = output.slice(earlier.length);
+    const notes = added.split("\n").filter((line) => line.includes("案件CSV失敗:"));
     assert.equal(notes.filter((line) => line.includes("CSV を読めません")).length, 4);
     assert.equal(notes.filter((line) => line.includes("CSV の形が違います")).length, 2);
     for (const name of ["MISS", "SHAPE", "BIG", "ROWS", "ELSE", "PIPE"]) {
@@ -201,7 +199,8 @@ describe("refresh-project-tasks/refresh-from-a-backlog-csv", () => {
     }
     assert.ok(!output.includes(TMP_DIR));
     assert.ok(!output.includes(CSV_DIR));
-    assert.ok(!output.includes("CSV を読みました(0 件)"));
+    // 別の案件の 0 件の CSV(全部取り直しで読んだもの)は数えない
+    assert.ok(!added.includes("CSV を読みました(0 件)"));
     assert.equal(
       api.requests.filter((r) => /\/(MISS|SHAPE|BIG|ROWS|ELSE|PIPE)/.test(r.url)).length,
       0,
