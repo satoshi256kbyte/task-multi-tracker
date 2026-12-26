@@ -178,11 +178,11 @@ plan.md の Design Feedback のうち、`csv-parse` の追加とエラーの種�
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T034 [P] `stryker.config.*` のミューテーションの範囲に `src/core/backlog-csv.ts` が入っていることを確かめ、
+- [x] T034 [P] `stryker.config.*` のミューテーションの範囲に `src/core/backlog-csv.ts` が入っていることを確かめ、
   `pnpm test:mutation` が基準点を超えることを確かめる(plan Testing)
 - [x] T035 [P] `README.md` の「案件の設定」に、`csv` の書き方、API キーを渡さずに読めること、文字の形、ファイルの場所の決め、読めないときの動きを、
   利用者の言葉で書く(FR-019。開発者向けの内容は書かない)。`npm run lint:md` 相当の `pnpm lint:md` を通す
-- [ ] T036 [docs/品質.md](../../docs/品質.md) の品質ゲート13項目をすべて通す。`pnpm run format:check`、`pnpm run lint`、`pnpm run check:read-only`、
+- [x] T036 [docs/品質.md](../../docs/品質.md) の品質ゲート13項目をすべて通す。`pnpm run format:check`、`pnpm run lint`、`pnpm run check:read-only`、
   `pnpm run typecheck`、markdownlint-cli2、
   `pnpm run test:coverage`、
   `pnpm run test:mutation`、`pnpm run package`、
