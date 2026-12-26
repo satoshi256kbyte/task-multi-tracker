@@ -36,7 +36,14 @@ describe("switch-task-view/hide-a-service", () => {
       "Backlog 課題",
     ]);
 
+    // バーンダウンチャートでも、外したサービスの課題は総件数に数えない(FR-008)
+    await board.click("button.view-burndown");
+    const label = async (): Promise<string> =>
+      (await board.attribute("svg.burndown-chart", "aria-label")) ?? "";
+    assert.ok((await label()).includes("総件数 2 件"), await label());
+
     await board.click(".service-marks input[type=checkbox]", 1);
+    assert.ok((await label()).includes("総件数 5 件"), await label());
     await board.click("button.view-list");
     assert.deepEqual(await board.titles(), PROJECT_A_TITLES);
     await board.close();

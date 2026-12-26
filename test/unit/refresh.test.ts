@@ -48,6 +48,7 @@ function task(id: string, service: Service, over: Partial<Task> = {}): Task {
     start: null,
     due: null,
     url: "https://example.com/x",
+    closedAt: null,
     updatedAt: "2026-12-01T00:00:00Z",
     refs: [],
     commentRefs: [],
@@ -67,7 +68,7 @@ function entryOf(cache: CacheFile, key: string): SourceCache {
 
 function cacheOf(): CacheFile {
   return {
-    version: 4,
+    version: 5,
     sources: {
       [A.key]: {
         fetchedAt: OLD,
@@ -194,7 +195,7 @@ describe("refreshSources(FR-004、FR-005)", () => {
 
   it("一度も取っていない取得元は since なしで全件を取り、項目を作る", async () => {
     const { deps, calls } = depsOf(() => done([task("a1", "backlog")]));
-    const { cache } = await refreshSources([A], { version: 4, sources: {} }, deps);
+    const { cache } = await refreshSources([A], { version: 5, sources: {} }, deps);
     expect(calls[0]?.since).toBeNull();
     expect(cache.sources[A.key]).toMatchObject({ fetchedAt: NOW.toISOString(), complete: true });
   });
@@ -283,7 +284,7 @@ describe("取りきれなかった更新(FR-016、R-03)", () => {
     if (entry === undefined) throw new Error("fixture");
     const progress = { startedAt: OLD, stream: "issues" as const, next: "3", seenIds: ["b1"] };
     const withRefetch: CacheFile = {
-      version: 4,
+      version: 5,
       sources: { [B.key]: { ...entry, refetch: progress } },
     };
     const { deps } = depsOf(() => done([task("b1", "github")]));
@@ -293,7 +294,7 @@ describe("取りきれなかった更新(FR-016、R-03)", () => {
 
   it("一度も取っていない取得元が取りきれなくても、取れた分が入り、時刻は未取得のまま", async () => {
     const { deps } = depsOf(() => ({ tasks: [task("a1", "backlog")], complete: false, next: "1" }));
-    const { cache } = await refreshSources([A], { version: 4, sources: {} }, deps);
+    const { cache } = await refreshSources([A], { version: 5, sources: {} }, deps);
     expect(cache.sources[A.key]?.tasks).toHaveLength(1);
     expect(cache.sources[A.key]?.complete).toBe(false);
     const { deps: again, calls } = depsOf(() => done([]));
@@ -500,7 +501,7 @@ describe("PR/MR の状態の読み直し(FR-009、FR-012、FR-016)", () => {
   const pr = (id: string, over: Partial<Task> = {}) =>
     task(id, "github", { kind: "pull_request", review: before, ...over });
   const cacheWithPr = (): CacheFile => ({
-    version: 4,
+    version: 5,
     sources: {
       [B.key]: {
         fetchedAt: OLD,
@@ -914,7 +915,7 @@ describe("案件のキーごとの取得(FR-001、FR-002、FR-005)", () => {
         };
       },
     );
-    const empty: CacheFile = { version: 4, sources: {} };
+    const empty: CacheFile = { version: 5, sources: {} };
     const first = await refreshSources([plain], empty, deps, new RateLimitGate(), undefined);
     const second = await refreshSources([acme], first.cache, deps, new RateLimitGate(), "ACME");
     expect(keys).toEqual([undefined, "ACME"]);

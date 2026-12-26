@@ -1,5 +1,7 @@
 // 課題の画面の描画。文字は textContent で入れ、innerHTML は使わない(FR-013、docs/セキュリティ.md)。
 import { describeSourceError } from "../core/errors";
+import { computeBurndown } from "../core/burndown";
+import type { BurndownPoint, BurndownResult } from "../core/burndown";
 import { ganttEntries } from "../core/branches";
 import type { GanttEntry } from "../core/branches";
 import { ganttLayout } from "../core/gantt";
@@ -150,6 +152,158 @@ function todayText(): string {
   const now = new Date();
   const two = (n: number): string => String(n).padStart(2, "0");
   return `${String(now.getFullYear())}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+// --- バーンダウンチャート(specs/010-burndown-chart、contracts/burndown.md) ---
+
+const CHART = { width: 600, height: 300, left: 44, right: 12, top: 12, bottom: 28 } as const;
+
+const NONE_TEXT = {
+  noIssues: "課題がありません",
+  noDue: "期限のある課題がないため、期間が決まりません",
+  tooLong: "期間が3,660日を超えるため、チャートを出しません",
+} as const;
+
+function num(value: number): string {
+  return Number.isFinite(value) ? value.toFixed(2) : "0";
+}
+
+function svgEl(tag: string, attrs: Record<string, string> = {}, text?: string): SVGElement {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+/** 文は計算の結果(日付と数)だけから作る。外から来る文字は入れない(contracts/burndown.md) */
+function chartLabel(points: readonly BurndownPoint[], total: number): string {
+  const first = points[0]?.date ?? "";
+  const last = points.at(-1)?.date ?? "";
+  const todayRemaining = [...points].reverse().find((p) => p.remaining !== null)?.remaining;
+  const tail =
+    todayRemaining === undefined || todayRemaining === null
+      ? "実線はなく、理想の線だけ"
+      : `今日の残り ${String(todayRemaining)} 件`;
+  return `バーンダウンチャート。期間 ${first} から ${last}、総件数 ${String(total)} 件、${tail}`;
+}
+
+function burndownSvg(points: readonly BurndownPoint[], total: number): SVGElement {
+  const plotW = CHART.width - CHART.left - CHART.right;
+  const plotH = CHART.height - CHART.top - CHART.bottom;
+  const x = (i: number): number =>
+    points.length < 2 ? CHART.left + plotW / 2 : CHART.left + (plotW * i) / (points.length - 1);
+  const y = (value: number): number => CHART.top + plotH * (1 - value / total);
+  const svg = svgEl("svg", {
+    class: "burndown-chart",
+    viewBox: `0 0 ${String(CHART.width)} ${String(CHART.height)}`,
+    role: "img",
+    "aria-label": chartLabel(points, total),
+  });
+  const bottom = CHART.top + plotH;
+  svg.append(
+    svgEl("line", {
+      class: "burndown-axis",
+      x1: num(CHART.left),
+      y1: num(bottom),
+      x2: num(CHART.left + plotW),
+      y2: num(bottom),
+    }),
+    svgEl("line", {
+      class: "burndown-axis",
+      x1: num(CHART.left),
+      y1: num(CHART.top),
+      x2: num(CHART.left),
+      y2: num(bottom),
+    }),
+    svgEl(
+      "text",
+      {
+        class: "burndown-label",
+        x: num(CHART.left - 6),
+        y: num(CHART.top + 4),
+        "text-anchor": "end",
+      },
+      String(total),
+    ),
+    svgEl(
+      "text",
+      { class: "burndown-label", x: num(CHART.left - 6), y: num(bottom), "text-anchor": "end" },
+      "0",
+    ),
+    svgEl(
+      "text",
+      { class: "burndown-label", x: num(CHART.left), y: num(bottom + 18), "text-anchor": "start" },
+      points[0]?.date ?? "",
+    ),
+    svgEl(
+      "text",
+      {
+        class: "burndown-label",
+        x: num(CHART.left + plotW),
+        y: num(bottom + 18),
+        "text-anchor": "end",
+      },
+      points.at(-1)?.date ?? "",
+    ),
+  );
+  const joined = (values: readonly { i: number; value: number }[]): string =>
+    values.map(({ i, value }) => `${num(x(i))},${num(y(value))}`).join(" ");
+  svg.append(
+    svgEl("polyline", {
+      class: "burndown-ideal",
+      fill: "none",
+      "stroke-dasharray": "6 4",
+      points: joined(points.map((p, i) => ({ i, value: p.ideal }))),
+    }),
+  );
+  const actual = points.flatMap((p, i) =>
+    p.remaining === null ? [] : [{ i, value: p.remaining }],
+  );
+  if (actual.length > 0) {
+    svg.append(
+      svgEl("polyline", { class: "burndown-actual", fill: "none", points: joined(actual) }),
+    );
+    // 1点だけだと線にならないので、点を打つ
+    const only = actual.length === 1 ? actual[0] : undefined;
+    if (only !== undefined) {
+      svg.append(
+        svgEl("circle", {
+          class: "burndown-dot",
+          cx: num(x(only.i)),
+          cy: num(y(only.value)),
+          r: "3",
+        }),
+      );
+    }
+  }
+  return svg;
+}
+
+function legendItem(className: string, label: string): HTMLElement {
+  const item = el("li");
+  item.append(el("span", `burndown-swatch ${className}`), document.createTextNode(label));
+  return item;
+}
+
+function burndownView(result: BurndownResult): HTMLElement {
+  const box = el("section", "burndown");
+  if (result.kind === "none") {
+    box.append(el("p", "burndown-none", NONE_TEXT[result.reason]));
+    return box;
+  }
+  const legend = el("ul", "burndown-legend");
+  legend.append(legendItem("legend-actual", "実際の残り"), legendItem("legend-ideal", "理想"));
+  box.append(burndownSvg(result.points, result.total), legend);
+  if (result.assumed > 0) {
+    box.append(
+      el(
+        "p",
+        "burndown-note",
+        `完了日が取れないため、最後に更新された日に完了したとみなした課題: ${String(result.assumed)}件`,
+      ),
+    );
+  }
+  return box;
 }
 
 /** 数値だけを属性や文字に使うため、0〜100 に収める。NaN は 0 にする(FR-010) */
@@ -363,7 +517,7 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
   let current: StateMessage | null = null;
   let currentKey = "";
   let filter: ViewFilter = { services: [], sourceKey: null };
-  let mode: "list" | "gantt" = "list";
+  let mode: "list" | "gantt" | "burndown" = "gantt";
   // 保存しない。パネルを開き直すと true に戻る(FR-011)
   let showLine = true;
   // 札の絞り込みと並び。保存しない。パネルを開き直すと、絞り込みなし、期限の順に戻る(FR-021)
@@ -418,7 +572,10 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
     header.append(refresh);
 
     const children: HTMLElement[] = [header, ...problemLines(sources)];
-    if (tasks.length > 0) {
+    if (mode === "burndown") {
+      // サービスの印で見える課題だけで、手元で数え直す。通信はしない(FR-008)
+      children.push(burndownView(computeBurndown(visible, todayText())));
+    } else if (tasks.length > 0) {
       const onOpen = (id: string): void => {
         handlers.onOpenTask?.(id);
       };
@@ -472,6 +629,7 @@ export function mountBoard(root: HTMLElement, handlers: BoardHandlers = {}): Boa
     for (const [value, className, label] of [
       ["list", "view-list", "一覧"],
       ["gantt", "view-gantt", "ガント"],
+      ["burndown", "view-burndown", "バーンダウン"],
     ] as const) {
       const button = el("button", className, label);
       button.disabled = mode === value;

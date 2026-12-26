@@ -46,6 +46,8 @@ function toTask(raw: unknown, host: string): Task | null {
     assignee: textAt(raw, "assignee", "name"),
     start: text(raw["startDate"]),
     due: text(raw["dueDate"]),
+    // 課題の応答に完了日の項目がなく、履歴の呼び出しも増やさない(docs/外部API.md)
+    closedAt: null,
     url: `https://${host}/view/${key}`,
     updatedAt,
   });

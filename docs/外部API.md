@@ -75,6 +75,7 @@
 | `assignee` | `assignee.name` |
 | `start` | `startDate` の日付の部分 |
 | `due` | `dueDate` の日付の部分 |
+| `closedAt` | 取れない(`null`)。課題の応答に完了日の項目がない([公式](https://developer.nulab.com/docs/backlog/api/2/get-issue/))。履歴を読むための呼び出しは増やさない |
 | `url` | `https://{ホスト}/view/{issueKey}` |
 | `updatedAt` | `updated` |
 
@@ -102,6 +103,7 @@ Backlog の API キーは、権限を細かく絞れない。そのため、API 
 | `assignee` | `担当者`(空なら `null`) |
 | `start` | `開始日`(`YYYY/MM/DD` を `YYYY-MM-DD` に) |
 | `due` | `期限日`(同じ) |
+| `closedAt` | 取れない(`null`) |
 | `url` | `https://{ホスト}/view/{キー}` |
 | `updatedAt` | `更新日`(`YYYY/MM/DD HH:MM`)。時差の印がないので、PC の時差の時刻として読む |
 | `refs` | `件名` と `詳細` |
@@ -144,6 +146,7 @@ Backlog の API キーは、権限を細かく絞れない。そのため、API 
 | `assignee` | `assignee.login` | `assignee.login` |
 | `start` | Projects の開始日の項目。リポジトリの URL のときは空 | 空 |
 | `due` | Projects の期限の項目。リポジトリの URL のときは `milestone.due_on` の日付の部分 | 空 |
+| `closedAt` | `closed` が true のとき `closed_at` の日付の部分。ほかは `null` | 空 |
 | `url` | `html_url` | `html_url` |
 | `updatedAt` | `updated_at` | `updated_at` |
 
@@ -165,7 +168,7 @@ GitHub の課題そのものには、開始日と期限がない。Projects の 
 | `state` が `OPEN` で `isDraft` が true | `draft` | false |
 | `state` が `OPEN` で `isDraft` が false | `open` | false |
 
-- 日付は `fieldValueByName(name:)` で、`startField` と `dueField` の名前で取る。
+- 日付は `fieldValueByName(name:)` で、`startField` と `dueField` の名前で取る。課題の完了日は、`closed` が true のとき `Issue` の `closedAt` の日付の部分を使う。ほかは `null`。
 - Projects には差分の取り方がないため、更新でも毎回全部を取る。ページの上限は共通の決まりに従う。
 - 同じ課題が、リポジトリの URL と Projects の URL の両方から来たら、1つにまとめる。日付は Projects の値を使う。
 
@@ -199,6 +202,7 @@ GitLab は、課題とマージリクエストを別の API で返す
 | `assignee` | `assignee.username` | `assignee.username` |
 | `start` | 空(GitLab の課題には開始日がない) | 空 |
 | `due` | `due_date` | 空 |
+| `closedAt` | `closed` が true のとき `closed_at` の日付の部分。ほかは `null` | 空 |
 | `url` | `web_url` | `web_url` |
 | `updatedAt` | `updated_at` | `updated_at` |
 

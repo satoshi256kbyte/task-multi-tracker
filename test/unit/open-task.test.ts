@@ -32,6 +32,7 @@ function task(id: string, url: string): Task {
     start: null,
     due: null,
     url,
+    closedAt: null,
     updatedAt: "2026-12-01T00:00:00Z",
     refs: [],
     commentRefs: [],
@@ -41,7 +42,7 @@ function task(id: string, url: string): Task {
 
 function cacheOf(source: ResolvedSource, tasks: Task[]): CacheFile {
   return {
-    version: 4,
+    version: 5,
     sources: {
       [source.key]: {
         fetchedAt: "2026-12-01T00:00:00Z",

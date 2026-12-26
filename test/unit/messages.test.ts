@@ -48,13 +48,14 @@ describe("buildState の links", () => {
     start: null,
     due: null,
     url: "https://example.com/x",
+    closedAt: null,
     updatedAt: "2026-12-01T00:00:00Z",
     refs,
     commentRefs: [],
     review: null,
   });
   const cache: CacheFile = {
-    version: 4,
+    version: 5,
     sources: {
       "github:github.com/o/r": {
         fetchedAt: "2026-12-01T00:00:00Z",

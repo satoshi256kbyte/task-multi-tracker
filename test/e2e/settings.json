@@ -21,6 +21,10 @@
       "sources": []
     },
     {
+      "name": "案件BD",
+      "sources": ["http://127.0.0.1:18081/org/bd-repo"]
+    },
+    {
       "name": "案件D",
       "sources": ["http://127.0.0.1:18081/org/d-repo", "http://127.0.0.1:18082/group/d-project"]
     },

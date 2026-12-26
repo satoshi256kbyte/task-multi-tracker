@@ -120,6 +120,8 @@ export function rowToTask(row: CsvRow, source: CsvSource): Task | "skip" {
     title,
     status: row["状態"] ?? "",
     closed: Number(statusText) === CLOSED_STATUS_ID,
+    // 完了日の列はないので、API と同じく null(010 の plan)
+    closedAt: null,
     assignee: assignee === "" ? null : assignee,
     start,
     due,

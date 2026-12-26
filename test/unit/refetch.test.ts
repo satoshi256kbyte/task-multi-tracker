@@ -57,6 +57,7 @@ function task(id: string, service: Service): Task {
     start: null,
     due: null,
     url: "https://example.com/x",
+    closedAt: null,
     updatedAt: "2026-12-01T00:00:00Z",
     refs: [],
     commentRefs: [],
@@ -72,7 +73,7 @@ function entryOf(cache: CacheFile, key: string): SourceCache {
 
 function cacheOf(): CacheFile {
   return {
-    version: 4,
+    version: 5,
     sources: {
       [A.key]: {
         fetchedAt: OLD,
@@ -532,7 +533,7 @@ describe("全部取り直しでの PR/MR の状態の読み直し(FR-009、FR-01
     review: before,
   });
   const cacheWithPr = (): CacheFile => ({
-    version: 4,
+    version: 5,
     sources: {
       [B.key]: {
         fetchedAt: OLD,
@@ -745,7 +746,7 @@ describe("案件のキーごとの取り直し(FR-001、FR-005)", () => {
         { projectName: "P1", source: plain },
         { projectName: "P2", source: acme, projectKey: "ACME" },
       ],
-      { version: 4, sources: {} },
+      { version: 5, sources: {} },
       deps,
     );
     expect(keys).toEqual([undefined, "ACME"]);
@@ -765,7 +766,7 @@ describe("全部取り直しの新しい送り先の確かめ(FR-012〜FR-014)",
         return Promise.resolve(false);
       },
     };
-    const { outcomes } = await refetchSources(targets, { version: 4, sources: {} }, deps);
+    const { outcomes } = await refetchSources(targets, { version: 5, sources: {} }, deps);
     expect(asked).toEqual(["h.example|TMT_TOKEN"]);
     expect(base.calls).toEqual([]);
     expect(outcomes.map((o) => o.error?.kind)).toEqual(["declined", "declined", "declined"]);
@@ -785,7 +786,7 @@ describe("全部取り直しの新しい送り先の確かめ(FR-012〜FR-014)",
         return Promise.resolve(true);
       },
     };
-    await refetchSources(targets, { version: 4, sources: {} }, deps);
+    await refetchSources(targets, { version: 5, sources: {} }, deps);
     expect(asked).toHaveLength(1);
     expect(base.calls).toHaveLength(3);
   });

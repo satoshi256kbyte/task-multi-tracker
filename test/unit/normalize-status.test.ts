@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePullStatus } from "../../src/core/normalize";
+import { normalizePullStatus, normalizeTask, type RawTask } from "../../src/core/normalize";
 
 describe("normalizePullStatus(FR-005)", () => {
   it.each([
@@ -35,6 +35,42 @@ describe("normalizePullStatus(FR-005)", () => {
         status: "不明",
         closed: false,
       });
+    },
+  );
+});
+
+describe("normalizeTask の closedAt(FR-006)", () => {
+  const raw: RawTask = {
+    id: "github:github.com/o/r#1",
+    kind: "issue",
+    service: "github",
+    title: "t",
+    status: "closed",
+    closed: true,
+    assignee: null,
+    start: null,
+    due: null,
+    closedAt: "2026-12-10T23:30:00Z",
+    url: "https://github.com/o/r/issues/1",
+    updatedAt: "2026-12-11T00:00:00Z",
+  };
+
+  it("closed が true の課題だけ、日付の部分を取る", () => {
+    expect(normalizeTask(raw)?.closedAt).toBe("2026-12-10");
+  });
+
+  it("closed が false の課題は null", () => {
+    expect(normalizeTask({ ...raw, closed: false })?.closedAt).toBeNull();
+  });
+
+  it.each(["pull_request", "merge_request"] as const)("%s は null", (kind) => {
+    expect(normalizeTask({ ...raw, kind })?.closedAt).toBeNull();
+  });
+
+  it.each([null, undefined, "2026-02-30", "", "12345", "あした"])(
+    "有効でない値 %j は null",
+    (closedAt) => {
+      expect(normalizeTask({ ...raw, closedAt })?.closedAt).toBeNull();
     },
   );
 });

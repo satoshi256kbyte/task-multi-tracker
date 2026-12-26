@@ -74,6 +74,35 @@ export async function selectRow(...path: string[]): Promise<void> {
       return;
     }
   }
+  // 案件が多いと、展開した案件の行で目当ての行が画面の外に出る。展開した行を閉じて、探し直す
+  if (parents.length === 0) {
+    // 1つ閉じると行が描き直され、前に取った行は古くなる。閉じるたびに行を取り直す
+    for (let round = 0; round < 50; round += 1) {
+      let collapsed = false;
+      try {
+        for (const item of await section.getVisibleItems()) {
+          const folder = item as unknown as {
+            isExpanded(): Promise<boolean>;
+            collapse(): Promise<void>;
+          };
+          if (await folder.isExpanded()) {
+            await folder.collapse();
+            collapsed = true;
+            break;
+          }
+        }
+      } catch {
+        collapsed = true;
+      }
+      if (!collapsed) break;
+    }
+    for (const item of await section.getVisibleItems()) {
+      if ((await item.getText()) === wanted) {
+        await item.select();
+        return;
+      }
+    }
+  }
   throw new Error(`行が見つかりません: ${path.join(" > ")}`);
 }
 
@@ -94,8 +123,16 @@ export interface Board {
   close(): Promise<void>;
 }
 
+export interface EnterOptions {
+  /**
+   * 開いた直後の見せ方はガントチャート(docs/機能-見せ方の切り替え.md)。
+   * 一覧の表を読む E2E のため、既定では一覧を選んでから返す。開いた直後の見せ方を確かめるときは "initial"
+   */
+  view?: "list" | "initial";
+}
+
 /** 開いた課題の画面の中に入る。使い終わったら close で外へ戻る */
-export async function enterBoard(projectName: string): Promise<Board> {
+export async function enterBoard(projectName: string, options: EnterOptions = {}): Promise<Board> {
   await backToWorkbench();
   const driver = VSBrowser.instance.driver;
   await driver.wait(async () => {
@@ -107,6 +144,9 @@ export async function enterBoard(projectName: string): Promise<Board> {
   const webview = new WebView();
   await webview.switchToFrame(TIMEOUT);
   await driver.wait(until.elementLocated(By.css("h1")), TIMEOUT);
+  if ((options.view ?? "list") === "list") {
+    await driver.executeScript("document.querySelector('button.view-list')?.click();");
+  }
 
   // 一度のスクリプトでまとめて読む。要素ごとに getText を呼ぶと、案件N(約1900行)で数十秒かかる。
   // 1回で読むので、描き直しの途中で要素が消える(StaleElementReferenceError)こともない

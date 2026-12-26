@@ -78,6 +78,7 @@ function toTask(raw: unknown, source: ResolvedSource): Task | null {
     assignee: textAt(raw, "assignee", "login"),
     start: null,
     due: textAt(raw, "milestone", "due_on"),
+    closedAt: text(raw["closed_at"]),
     url,
     updatedAt,
   });

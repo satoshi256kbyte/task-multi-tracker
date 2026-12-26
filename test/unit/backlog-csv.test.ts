@@ -67,6 +67,8 @@ describe("rowToTask: 列の対応(docs/外部API.md)", () => {
       title: "件名1",
       status: "未対応",
       closed: false,
+      // 完了日の列はないので null
+      closedAt: null,
       assignee: "テスト太郎",
       start: "2026-01-05",
       due: "2026-01-20",
