@@ -1,5 +1,7 @@
 // 設定(projects と credentials)の読み取りと検査。形の正本は docs/データ構造.md。
 // 通知の文は、案件名と項目の場所(キーの名前)だけで作る。設定の値は入れない(FR-014、SC-010)。
+import * as os from "node:os";
+import * as path from "node:path";
 import { normalizeKey } from "../core/assignee";
 import type { Member } from "../core/assignee";
 import type { Service } from "../core/types";
@@ -29,6 +31,23 @@ export interface ResolvedSource {
   label: string;
   startField?: string;
   dueField?: string;
+  /** Backlog の CSV の絶対パス。通知、ログ、控え、画面に出さない(FR-012)。なければ API の取得元 */
+  csv?: string;
+}
+
+/** csv の場所を決めるための、設定の出どころと場所 */
+export interface CsvLocation {
+  /** projects の値が、ユーザーの設定か、ワークスペースの設定か */
+  origin: "user" | "workspace";
+  home: string;
+  /** ワークスペースの設定の相対パスの基準。なければ相対パスは使えない */
+  workspaceFolder?: string;
+}
+
+/** readSettings に渡す、場所の決めに要る値 */
+export interface PathEnv {
+  home: string;
+  workspaceFolder?: string;
 }
 
 export interface Project {
@@ -51,7 +70,7 @@ export interface LoadedSettings {
 }
 
 const SERVICES: readonly string[] = ["backlog", "github", "gitlab"];
-const PROJECT_KEY = /^[A-Z0-9_]{1,32}$/;
+export const PROJECT_KEY = /^[A-Z0-9_]{1,32}$/;
 const LOCAL_HOSTNAMES = new Set(["127.0.0.1", "localhost"]);
 
 /** ホストから決まるサービス。デフォルトのホストだけ */
@@ -84,7 +103,11 @@ export function mergeCredentials(
  * 設定を読む。`trusted` が偽なら、ワークスペースの値は使わない。
  * projects は、ワークスペースの値があればそれだけ、なければユーザーの値。credentials は足し合わせる。
  */
-export function readSettings(config: ConfigReader, trusted: boolean): LoadedSettings {
+export function readSettings(
+  config: ConfigReader,
+  trusted: boolean,
+  env: PathEnv = { home: os.homedir() },
+): LoadedSettings {
   const userCredentials = parseCredentials(config.inspect("credentials")?.globalValue);
   const workspaceCredentials = trusted
     ? parseCredentials(config.inspect("credentials")?.workspaceValue)
@@ -101,8 +124,15 @@ export function readSettings(config: ConfigReader, trusted: boolean): LoadedSett
   };
 
   const projectsInspected = config.inspect("projects");
-  const loaded = parseWith(pick(projectsInspected, trusted), merged);
-  const userOnly = parseWith(projectsInspected?.globalValue, userCredentials);
+  const fromWorkspace = trusted && projectsInspected?.workspaceValue !== undefined;
+  const loaded = parseWith(pick(projectsInspected, trusted), merged, {
+    ...env,
+    origin: fromWorkspace ? "workspace" : "user",
+  });
+  const userOnly = parseWith(projectsInspected?.globalValue, userCredentials, {
+    ...env,
+    origin: "user",
+  });
   return {
     ...loaded,
     userCredentials: usableRules(userCredentials),
@@ -165,7 +195,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** https:// か、127.0.0.1 と localhost の http:// だけ受け付ける。ユーザー情報は受け付けない */
-function parseAllowedUrl(raw: string): URL | null {
+export function parseAllowedUrl(raw: string): URL | null {
   let url: URL;
   try {
     url = new URL(raw);
@@ -215,7 +245,7 @@ function parseCredentials(raw: unknown): CredentialsResult {
   return result;
 }
 
-function parseCredentialRule(row: unknown): CredentialRule | null {
+export function parseCredentialRule(row: unknown): CredentialRule | null {
   if (!isRecord(row)) return null;
   const { urlPrefix, tokenEnv, service } = row;
   if (typeof urlPrefix !== "string" || !urlPrefix.endsWith("/")) return null;
@@ -251,7 +281,7 @@ export function findCredentialRule(
 
 const GENERIC_SUFFIXES = ["/-/issues", "/issues"];
 
-function cleanPath(pathname: string): string[] | null {
+export function cleanPath(pathname: string): string[] | null {
   let path = pathname.replace(/\/+$/, "");
   for (const suffix of GENERIC_SUFFIXES) {
     if (path.endsWith(suffix)) {
@@ -295,7 +325,26 @@ function shapeOf(service: Service, segments: string[]): SourceShape | null {
   }
 }
 
-function parseSource(raw: unknown, rules: readonly CredentialRule[]): ResolvedSource | null {
+/** csv の場所を絶対パスにする。使えない形なら null(FR-013)。値は通知に入れない */
+function resolveCsvPath(csv: string, location: CsvLocation): string | null {
+  if (!csv.toLowerCase().endsWith(".csv")) return null;
+  if (csv.startsWith("~/")) return path.join(location.home, csv.slice(2));
+  if (path.isAbsolute(csv)) return path.resolve(csv);
+  if (location.origin !== "workspace" || location.workspaceFolder === undefined) return null;
+  const resolved = path.resolve(location.workspaceFolder, csv);
+  const relative = path.relative(location.workspaceFolder, resolved);
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    return null;
+  }
+  return resolved;
+}
+
+/** 設定の画面からも使う。csv のない取得元では location を使わない */
+export function parseSource(
+  raw: unknown,
+  rules: readonly CredentialRule[],
+  location: CsvLocation = { origin: "user", home: os.homedir() },
+): ResolvedSource | null {
   const object = isRecord(raw) ? raw : null;
   const urlText = typeof raw === "string" ? raw : object?.["url"];
   if (typeof urlText !== "string") return null;
@@ -303,6 +352,10 @@ function parseSource(raw: unknown, rules: readonly CredentialRule[]): ResolvedSo
   const dueField = object?.["dueField"];
   if (startField !== undefined && typeof startField !== "string") return null;
   if (dueField !== undefined && typeof dueField !== "string") return null;
+  const csv = object?.["csv"];
+  if (csv !== undefined && (typeof csv !== "string" || csv === "")) return null;
+  const csvPath = csv === undefined ? undefined : resolveCsvPath(csv, location);
+  if (csvPath === null) return null;
 
   const url = parseAllowedUrl(urlText);
   if (url === null) return null;
@@ -310,8 +363,11 @@ function parseSource(raw: unknown, rules: readonly CredentialRule[]): ResolvedSo
   if (segments === null) return null;
   const cleanUrl = `${url.protocol}//${url.host}/${segments.join("/")}`;
 
-  const service =
-    findCredentialRule(cleanUrl, rules)?.service ?? defaultServiceForHostname(url.hostname);
+  // csv を書いた取得元は、Backlog の URL の形だけで Backlog と決める(FR-015)
+  const service: Service | null =
+    csv === undefined
+      ? (findCredentialRule(cleanUrl, rules)?.service ?? defaultServiceForHostname(url.hostname))
+      : "backlog";
   if (service === null) return null;
   const shape = shapeOf(service, segments);
   if (shape === null) return null;
@@ -328,6 +384,7 @@ function parseSource(raw: unknown, rules: readonly CredentialRule[]): ResolvedSo
   };
   if (startField !== undefined) source.startField = startField;
   if (dueField !== undefined) source.dueField = dueField;
+  if (csvPath !== undefined) source.csv = csvPath;
   return source;
 }
 
@@ -335,13 +392,15 @@ function parseSource(raw: unknown, rules: readonly CredentialRule[]): ResolvedSo
 export function parseSettings(
   rawProjects: unknown,
   rawCredentials: unknown,
+  location: CsvLocation = { origin: "user", home: os.homedir() },
 ): Pick<LoadedSettings, "projects" | "credentials" | "issues"> {
-  return parseWith(rawProjects, parseCredentials(rawCredentials));
+  return parseWith(rawProjects, parseCredentials(rawCredentials), location);
 }
 
 function parseWith(
   rawProjects: unknown,
   credentials: CredentialsResult,
+  location: CsvLocation,
 ): Pick<LoadedSettings, "projects" | "credentials" | "issues"> {
   const issues = [...credentials.issues];
   const projects: Project[] = [];
@@ -386,7 +445,7 @@ function parseWith(
       keys.add(key);
     }
 
-    const parsed = parseProjectSources(name, rawProject["sources"], credentials, issues);
+    const parsed = parseProjectSources(name, rawProject["sources"], credentials, location, issues);
     if (parsed === null) return;
     if (key === undefined) {
       projects.push({ name, sources: parsed });
@@ -410,6 +469,7 @@ function parseProjectSources(
   name: string,
   raw: unknown,
   credentials: CredentialsResult,
+  location: CsvLocation,
   issues: string[],
 ): ResolvedSource[] | null {
   if (raw !== undefined && !Array.isArray(raw)) {
@@ -425,7 +485,7 @@ function parseProjectSources(
   const sources = new Map<string, ResolvedSource>();
   let valid = true;
   for (const [index, item] of list.entries()) {
-    const source = parseSource(item, credentials.rules);
+    const source = parseSource(item, credentials.rules, location);
     if (source === null) {
       issues.push(`案件「${name}」の sources[${String(index)}] の形が違います`);
       valid = false;

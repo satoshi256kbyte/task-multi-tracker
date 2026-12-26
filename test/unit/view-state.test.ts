@@ -22,6 +22,7 @@ function task(id: string, service: Service, over: Partial<Task> = {}): Task {
     start: null,
     due: null,
     url: "https://example.com/x",
+    closedAt: null,
     updatedAt: "2026-12-01T00:00:00Z",
     refs: [],
     commentRefs: [],
@@ -38,7 +39,7 @@ const sources: SourceInfo[] = [
 ];
 
 const cache: CacheFile = {
-  version: 4,
+  version: 5,
   sources: {
     "backlog:b.example/PROJ_A": {
       fetchedAt: "2026-12-03T00:00:00Z",
@@ -80,6 +81,34 @@ describe("buildState", () => {
     expect(first?.sourceKey).toBe("github:github.com/org/front");
   });
 
+  it("課題に closedAt(完了日)を含める。なければ null(FR-006)", () => {
+    const withDone = buildState(
+      "案件A",
+      { kind: "project" },
+      sources,
+      {
+        version: 5,
+        sources: {
+          "github:github.com/org/front": {
+            fetchedAt: "2026-12-01T00:00:00Z",
+            complete: true,
+            tasks: [
+              task("g1", "github", { closed: true, closedAt: "2026-12-10" }),
+              task("g2", "github"),
+            ],
+            commentsSince: null,
+            refetch: null,
+          },
+        },
+      },
+      false,
+    );
+    expect(Object.fromEntries(withDone.tasks.map((t) => [t.id, t.closedAt]))).toEqual({
+      g1: "2026-12-10",
+      g2: null,
+    });
+  });
+
   it("取得元ごとの最終更新を持ち、一度も取っていなければ null", () => {
     expect(state.sources.map((s) => [s.sourceKey, s.fetchedAt, s.service])).toEqual([
       ["backlog:b.example/PROJ_A", "2026-12-03T00:00:00Z", "backlog"],
@@ -104,7 +133,7 @@ describe("buildState", () => {
 });
 
 function emptyCache(): CacheFile {
-  return { version: 4, sources: {} };
+  return { version: 5, sources: {} };
 }
 
 describe("範囲の絞り込み", () => {
@@ -202,7 +231,7 @@ describe("更新の範囲と失敗の表示(FR-004、FR-005、FR-016)", () => {
 
   it("失敗と、取りきれていない印と、一度も取っていない時刻を状態に入れる", () => {
     const partial: CacheFile = {
-      version: 4,
+      version: 5,
       sources: {
         "github:github.com/org/front": {
           fetchedAt: "",
@@ -232,7 +261,7 @@ describe("buildState: PR/MR の状態(FR-012)", () => {
   it("TaskView に review を含め、状態の取得の失敗は取得元ごとの reviewFailed に入れる", () => {
     const review = { approval: "approved", ci: "success", conflict: false } as const;
     const cache: CacheFile = {
-      version: 4,
+      version: 5,
       sources: {
         "github:github.com/org/front": {
           fetchedAt: "2026-12-01T00:00:00Z",
@@ -273,7 +302,7 @@ describe("buildState: 同じ PR が2つの取得元から来たとき(FR-004、F
     const pull = (over: Partial<Task>) =>
       task("github:github.com/org/front#9", "github", { kind: "pull_request", ...over });
     const both: CacheFile = {
-      version: 4,
+      version: 5,
       sources: {
         "github:github.com/org/front": {
           fetchedAt: "2026-12-01T00:00:00Z",
@@ -302,7 +331,7 @@ describe("buildState: 同じ PR が2つの取得元から来たとき(FR-004、F
 
 describe("buildState の担当者の名寄せ", () => {
   const named: CacheFile = {
-    version: 4,
+    version: 5,
     sources: {
       "backlog:b.example/PROJ_A": {
         fetchedAt: "2026-12-03T00:00:00Z",
@@ -394,7 +423,7 @@ describe("buildState の待つ分(FR-006)", () => {
         "案件",
         { kind: "project" },
         [source],
-        { version: 4, sources: { [source.key]: entry(complete) } },
+        { version: 5, sources: { [source.key]: entry(complete) } },
         false,
         new Map(),
         [],

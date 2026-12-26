@@ -1,4 +1,5 @@
 import * as fc from "fast-check";
+import type { BurndownInput } from "../../src/core/burndown";
 import type { PullRequestState, Task } from "../../src/core/types";
 
 const msArb = (from: string, to: string) =>
@@ -33,6 +34,7 @@ export const taskArb: fc.Arbitrary<Task> = fc.record({
   assignee: fc.option(fc.string({ maxLength: 10 }), { nil: null }),
   start: fc.option(dateArb, { nil: null }),
   due: fc.option(dateArb, { nil: null }),
+  closedAt: fc.constant(null),
   url: fc.constant("https://example.com/x"),
   updatedAt: msArb("2020-01-01T00:00:00Z", "2030-01-01T00:00:00Z").map((ms) =>
     new Date(ms).toISOString(),
@@ -46,4 +48,21 @@ export const taskArb: fc.Arbitrary<Task> = fc.record({
 export const uniqueTasksArb = fc.uniqueArray(taskArb, {
   selector: (t) => t.id,
   maxLength: 30,
+});
+
+/** 期間が数十日になる日付(バーンダウンの入力用) */
+export const nearDateArb = msArb("2026-01-01T00:00:00Z", "2026-03-31T00:00:00Z").map((ms) =>
+  new Date(ms).toISOString().slice(0, 10),
+);
+
+/** バーンダウンの入力の1件。課題かどうかも、完了日の有無も散らす */
+export const burndownInputArb: fc.Arbitrary<BurndownInput> = fc.record({
+  kind: fc.constantFrom("issue", "issue", "issue", "pull_request", "merge_request"),
+  closed: fc.boolean(),
+  start: fc.option(fc.oneof(nearDateArb, dateArb), { nil: null }),
+  due: fc.option(fc.oneof(nearDateArb, dateArb), { nil: null }),
+  closedAt: fc.option(fc.oneof(nearDateArb, dateArb), { nil: null }),
+  updatedAt: msArb("2025-12-01T00:00:00Z", "2026-05-01T00:00:00Z").map((ms) =>
+    new Date(ms).toISOString(),
+  ),
 });

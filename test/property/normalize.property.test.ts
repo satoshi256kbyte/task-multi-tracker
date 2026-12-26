@@ -46,6 +46,16 @@ test.prop([rawArb])("url が https:// で始まらなければ Task にしない
   }
 });
 
+test.prop([rawArb, fc.option(fc.string(), { nil: undefined })])(
+  "どんな文字列の closedAt でも、結果は YYYY-MM-DD か null。closed が false なら必ず null",
+  (raw, closedAt) => {
+    const task = normalizeTask({ ...raw, url: "https://example.com/x", closedAt });
+    const value = task?.closedAt;
+    expect(value === null || (value !== undefined && DATE.test(value))).toBe(true);
+    if (!raw.closed) expect(value).toBeNull();
+  },
+);
+
 describe("toDate と normalizeTask の例", () => {
   const base: RawTask = {
     id: "x",
@@ -60,7 +70,7 @@ describe("toDate と normalizeTask の例", () => {
     url: "https://example.com/1",
     updatedAt: "2026-12-01T00:00:00Z",
   };
-  const withEmpty = { refs: [], commentRefs: [], review: null };
+  const withEmpty = { refs: [], commentRefs: [], review: null, closedAt: null };
 
   it.each([
     ["2026-12-20", "2026-12-20"],

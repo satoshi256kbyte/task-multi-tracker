@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
-import { githubIssue, gitlabIssue, gitlabMergeRequest, startFakeApi } from "../../fake-api/server";
+import {
+  githubIssueWithMilestone,
+  gitlabIssue,
+  gitlabMergeRequest,
+  startFakeApi,
+} from "../../fake-api/server";
 import type { FakeApi } from "../../fake-api/server";
 import { FAKE_API_PORTS } from "../support/env";
+import { daysFromToday, readCache } from "../support/fixture";
 import { enterBoard, runRefetchAll, selectRow } from "../support/ui";
 
 const H_ISSUES = "/api/v3/repos/org/h-repo/issues";
@@ -19,8 +25,20 @@ describe("refetch-all-tasks/refetch-every-task", () => {
         return {
           status: 200,
           body: [
-            githubIssue("org/h-repo", 1, "H 新しい題名 1"),
-            githubIssue("org/h-repo", 2, "H 新しい題名 2"),
+            // 1つ目は完了した課題(完了日は昨日)。2つ目は、前の控えでは完了していたが、再び開かれている
+            githubIssueWithMilestone(
+              "org/h-repo",
+              1,
+              "H 新しい題名 1",
+              `${daysFromToday(-3)}T00:00:00Z`,
+              { closedAt: `${daysFromToday(-1)}T10:00:00Z` },
+            ),
+            githubIssueWithMilestone(
+              "org/h-repo",
+              2,
+              "H 新しい題名 2",
+              `${daysFromToday(4)}T00:00:00Z`,
+            ),
           ],
         };
       }
@@ -51,6 +69,28 @@ describe("refetch-all-tasks/refetch-every-task", () => {
       "全部取り直しの結果が画面に出ませんでした",
     );
     assert.deepEqual((await board.titles()).sort(), ["H 新しい題名 1", "H 新しい題名 2"]);
+
+    // 完了日も取り込まれ、再び開かれた課題の完了日は消える(FR-006)
+    const closedAtOf = async (): Promise<Record<string, string | null>> =>
+      Object.fromEntries(
+        Object.values((await readCache()).sources)
+          .flatMap((source) => source.tasks)
+          .filter((task) => task.id.includes("/org/h-repo#"))
+          .map((task) => [task.id, task.closedAt]),
+      );
+    await board.waitUntil(
+      async () => (await closedAtOf())["github:127.0.0.1:18081/org/h-repo#1"] !== null,
+      "控えに全部取り直しの結果が入りませんでした",
+    );
+    assert.deepEqual(await closedAtOf(), {
+      "github:127.0.0.1:18081/org/h-repo#1": daysFromToday(-1),
+      "github:127.0.0.1:18081/org/h-repo#2": null,
+    });
+    // バーンダウンの残りは、完了した1件を引いて、再び開かれた1件を数える
+    await board.click("button.view-burndown");
+    const label = (await board.attribute("svg.burndown-chart", "aria-label")) ?? "";
+    assert.ok(label.includes("総件数 2 件") && label.includes("今日の残り 1 件"), label);
+    await board.click("button.view-list");
 
     // 前回の時刻は使わず、作った順の古い順に頼み、確認は出さずに始まる
     const calls = api.requests.filter((r) => r.url.startsWith(`${H_ISSUES}?`));

@@ -12,7 +12,9 @@ export type SourceErrorKind =
   | "invalidResponse"
   | "missingToken"
   | "missingCredentials"
-  | "declined";
+  | "declined"
+  | "csvUnreadable"
+  | "csvShape";
 
 export interface SourceError {
   kind: SourceErrorKind;
@@ -57,6 +59,8 @@ const reasons: Record<SourceErrorKind, string> = {
   missingToken: "トークンの環境変数が設定されていません",
   missingCredentials: "トークンの設定(credentials)が足りません",
   declined: "トークンの送り先を確かめて、送らないとしたため、取得していません",
+  csvUnreadable: "CSV を読めません",
+  csvShape: "CSV の形が違います",
 };
 
 export function describeSourceError(error: SourceError): string {
@@ -66,6 +70,11 @@ export function describeSourceError(error: SourceError): string {
       ? `呼び出しの上限に届きました。あと ${String(error.waitMinutes)} 分ほど待ってからもう一度押してください`
       : reasons[error.kind];
   return `${error.sourceLabel}: ${reason}${env}${statusText(error.status)}`;
+}
+
+/** CSV の行を飛ばしたときの1行。取得元の名前と数だけで作る(FR-012) */
+export function describeSkippedRows(sourceLabel: string, skipped: number): string {
+  return `${sourceLabel}: CSV の ${String(skipped)} 行を飛ばしました`;
 }
 
 /** 取得の途中で投げる例外。文は種類だけで、URL も通信の例外の文も持たない */

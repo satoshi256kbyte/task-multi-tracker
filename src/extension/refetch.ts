@@ -8,6 +8,7 @@ import {
   declinedNotes,
   declinedOutcome,
   RateLimitGate,
+  readCsvSource,
   errorOf,
   failed,
   forgetSourceReviews,
@@ -15,7 +16,7 @@ import {
   withReviews,
 } from "./refresh";
 import type { ResolvedSource } from "../config/settings";
-import { createSourceError, describeSourceError } from "../core/errors";
+import { createSourceError, describeSkippedRows, describeSourceError } from "../core/errors";
 import { mergeFull, NEVER_FETCHED } from "../core/merge";
 import type { CacheFile, RefetchProgress, SourceCache } from "../core/types";
 
@@ -47,13 +48,19 @@ export async function refetchSources(
   deps: RefetchDeps,
   gate: RateLimitGate = new RateLimitGate(),
 ): Promise<RefetchResult> {
-  const next: CacheFile = { version: 4, sources: { ...cache.sources } };
+  const next: CacheFile = { version: 5, sources: { ...cache.sources } };
   const outcomes: RefetchOutcome[] = [];
   const done = new Set<string>();
   const answers: DestinationAnswers = new Map();
   for (const { projectName, source, projectKey } of targets) {
     if (done.has(source.key)) continue;
     done.add(source.key);
+    if (source.csv !== undefined) {
+      const read = await readCsvSource(source, next.sources[source.key], deps);
+      if ("entry" in read) next.sources[source.key] = read.entry;
+      outcomes.push({ ...read.outcome, projectName });
+      continue;
+    }
     const lookup = deps.lookupToken(source, projectKey);
     const missing = tokenFailure(source, lookup);
     if (missing !== null || lookup.kind !== "token") {
@@ -156,8 +163,14 @@ export function notificationsForRefetch(outcomes: readonly RefetchOutcome[]): st
   const notes = declinedNotes(outcomes);
   for (const outcome of outcomes) {
     if (outcome.declined !== undefined) continue;
-    if (outcome.result === "failed" && outcome.error !== undefined) {
-      notes.push(`${outcome.projectName}: ${describeSourceError(outcome.error)}。${AGAIN}`);
+    if (outcome.skippedRows !== undefined) {
+      notes.push(
+        `${outcome.projectName}: ${describeSkippedRows(outcome.sourceLabel, outcome.skippedRows)}`,
+      );
+    } else if (outcome.result === "failed" && outcome.error !== undefined) {
+      // CSV は取り直しても同じファイルを読むので、取り直しの案内は付けない
+      const advice = outcome.csv === true ? "" : `。${AGAIN}`;
+      notes.push(`${outcome.projectName}: ${describeSourceError(outcome.error)}${advice}`);
     } else if (outcome.result === "incomplete") {
       notes.push(`${outcome.projectName}: ${outcome.sourceLabel}: まだあります。${AGAIN}`);
     }

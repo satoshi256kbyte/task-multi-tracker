@@ -24,6 +24,7 @@ function task(id: string, service: Service, title: string, over: Partial<Task> =
     start: null,
     due: null,
     url: `https://example.com/${id}`,
+    closedAt: null,
     updatedAt: "2026-12-01T00:00:00Z",
     refs: [],
     commentRefs: [],
@@ -75,7 +76,7 @@ export const LEGACY_CACHE = {
 };
 
 export const FIXTURE_CACHE: CacheFile = {
-  version: 4,
+  version: 5,
   sources: {
     "backlog:127.0.0.1:18080/projects/PROJ_A": {
       fetchedAt: "2026-12-03T00:00:00Z",
@@ -159,7 +160,12 @@ export const FIXTURE_CACHE: CacheFile = {
     // 全部取り直しの E2E 用。案件H〜J
     "github:127.0.0.1:18081/org/h-repo": cached(OLD_FETCH, [
       task("github:127.0.0.1:18081/org/h-repo#1", "github", "H 古い題名 1"),
-      task("github:127.0.0.1:18081/org/h-repo#2", "github", "H 古い題名 2"),
+      // 完了日を持つ課題。取り直しの応答では再び開かれているので、完了日は消える
+      task("github:127.0.0.1:18081/org/h-repo#2", "github", "H 古い題名 2", {
+        closed: true,
+        status: "closed",
+        closedAt: daysFromToday(-4),
+      }),
       task("github:127.0.0.1:18081/org/h-repo#3", "github", "H 元で消えた課題"),
     ]),
     "github:127.0.0.1:18081/org/i-ok": cached(OLD_FETCH, [
@@ -240,6 +246,56 @@ export const FIXTURE_CACHE: CacheFile = {
       task("github:127.0.0.1:18081/org/m-repo#3", "github", "M 完了", {
         closed: true,
         due: daysFromToday(-6),
+      }),
+    ]),
+    // CSV の取得元の E2E 用。案件CSV は前回の課題を1つ持ち、CSV にないので更新で外れる。案件CSV2 は全部取り直しで外れる
+    "backlog:127.0.0.1:18080/projects/DEMO": cached(OLD_FETCH, [
+      task("backlog:127.0.0.1:18080/DEMO-99", "backlog", "CSV 前回の課題"),
+    ]),
+    "backlog:127.0.0.1:18080/projects/MARK": cached(OLD_FETCH, [
+      task("backlog:127.0.0.1:18080/MARK-99", "backlog", "CSV2 前回の課題"),
+    ]),
+    // US3 の E2E 用。読めない CSV の取得元は、前回の課題を持つ。更新しても、前回のまま残る
+    ...Object.fromEntries(
+      ["MISS", "SHAPE", "BIG", "ROWS", "ELSE", "PIPE", "SKIP", "DUP", "EMPTY", "TENK", "MIXC"].map(
+        (key) => [
+          `backlog:127.0.0.1:18080/projects/${key}`,
+          cached(OLD_FETCH, [
+            task(`backlog:127.0.0.1:18080/${key}-99`, "backlog", `前回の課題 ${key}`),
+          ]),
+        ],
+      ),
+    ),
+    "github:127.0.0.1:18081/org/mix-repo": cached(OLD_FETCH, [
+      task("github:127.0.0.1:18081/org/mix-repo#1", "github", "前回の課題 MIXG"),
+    ]),
+    // バーンダウンチャートの E2E 用。案件BD は課題4件(開始日つき、完了日あり、完了日なし、期間なし)と PR と MR。日付は実行日からの相対
+    "github:127.0.0.1:18081/org/bd-repo": cached(OLD_FETCH, [
+      task("github:127.0.0.1:18081/org/bd-repo#1", "github", "BD 開始と期限", {
+        start: daysFromToday(-9),
+        due: daysFromToday(10),
+      }),
+      task("github:127.0.0.1:18081/org/bd-repo#2", "github", "BD 完了日あり", {
+        closed: true,
+        status: "closed",
+        due: daysFromToday(-5),
+        closedAt: daysFromToday(-5),
+      }),
+      task("github:127.0.0.1:18081/org/bd-repo#3", "github", "BD 完了日なし", {
+        closed: true,
+        status: "closed",
+        updatedAt: `${daysFromToday(-3)}T12:00:00Z`,
+      }),
+      task("github:127.0.0.1:18081/org/bd-repo#4", "github", "BD 期間なし"),
+      task("github:127.0.0.1:18081/org/bd-repo#5", "github", "BD PR", {
+        kind: "pull_request",
+        status: "open",
+        due: null,
+      }),
+      task("github:127.0.0.1:18081/org/bd-repo#6", "github", "BD 閉じた PR", {
+        kind: "pull_request",
+        status: "merged",
+        closed: true,
       }),
     ]),
   },

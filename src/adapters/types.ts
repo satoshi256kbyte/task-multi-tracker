@@ -39,6 +39,16 @@ export interface FetchResult {
   reviews?: ReviewResult;
 }
 
+/** Backlog の CSV の取得結果。更新時刻はファイルのもの(ISO 8601)。パスは持たない(FR-012) */
+export interface CsvFetchResult extends FetchResult {
+  /** 検査で飛ばした行の数 */
+  skipped: number;
+  /** 「CSV を読みました(n 件)」の n。使った課題の数 */
+  fileCount: number;
+  /** `fetchedAt` に使う、ファイルの更新時刻 */
+  modifiedAt: string;
+}
+
 export type SourceFetcher = (
   source: ResolvedSource,
   token: string,

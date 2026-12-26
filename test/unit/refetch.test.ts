@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { CommentResult, FetchOptions, FetchResult } from "../../src/adapters/types";
+import type {
+  CommentResult,
+  CsvFetchResult,
+  FetchOptions,
+  FetchResult,
+} from "../../src/adapters/types";
 import type { TokenLookup } from "../../src/config/env";
 import type { ResolvedSource } from "../../src/config/settings";
 import { createSourceError, SourceFailure } from "../../src/core/errors";
@@ -52,6 +57,7 @@ function task(id: string, service: Service): Task {
     start: null,
     due: null,
     url: "https://example.com/x",
+    closedAt: null,
     updatedAt: "2026-12-01T00:00:00Z",
     refs: [],
     commentRefs: [],
@@ -67,7 +73,7 @@ function entryOf(cache: CacheFile, key: string): SourceCache {
 
 function cacheOf(): CacheFile {
   return {
-    version: 4,
+    version: 5,
     sources: {
       [A.key]: {
         fetchedAt: OLD,
@@ -527,7 +533,7 @@ describe("全部取り直しでの PR/MR の状態の読み直し(FR-009、FR-01
     review: before,
   });
   const cacheWithPr = (): CacheFile => ({
-    version: 4,
+    version: 5,
     sources: {
       [B.key]: {
         fetchedAt: OLD,
@@ -740,7 +746,7 @@ describe("案件のキーごとの取り直し(FR-001、FR-005)", () => {
         { projectName: "P1", source: plain },
         { projectName: "P2", source: acme, projectKey: "ACME" },
       ],
-      { version: 4, sources: {} },
+      { version: 5, sources: {} },
       deps,
     );
     expect(keys).toEqual([undefined, "ACME"]);
@@ -760,7 +766,7 @@ describe("全部取り直しの新しい送り先の確かめ(FR-012〜FR-014)",
         return Promise.resolve(false);
       },
     };
-    const { outcomes } = await refetchSources(targets, { version: 4, sources: {} }, deps);
+    const { outcomes } = await refetchSources(targets, { version: 5, sources: {} }, deps);
     expect(asked).toEqual(["h.example|TMT_TOKEN"]);
     expect(base.calls).toEqual([]);
     expect(outcomes.map((o) => o.error?.kind)).toEqual(["declined", "declined", "declined"]);
@@ -780,8 +786,57 @@ describe("全部取り直しの新しい送り先の確かめ(FR-012〜FR-014)",
         return Promise.resolve(true);
       },
     };
-    await refetchSources(targets, { version: 4, sources: {} }, deps);
+    await refetchSources(targets, { version: 5, sources: {} }, deps);
     expect(asked).toHaveLength(1);
     expect(base.calls).toHaveLength(3);
+  });
+});
+
+describe("csv の取得元の全部取り直し(refetch-all-tasks/refetch-every-task)", () => {
+  const CSV_SOURCE: ResolvedSource = { ...A, label: "DEMO", csv: "/data/exports/demo.csv" };
+  const MODIFIED = "2026-12-20T01:02:03.000Z";
+
+  function csvDeps(): { deps: RefetchDeps; fetched: FetchOptions[] } {
+    const fetched: FetchOptions[] = [];
+    const never = (what: string) => () => {
+      throw new Error(`CSV の取得元で ${what} を呼んではいけません`);
+    };
+    const result: CsvFetchResult = {
+      tasks: [task("a2", "backlog"), task("a3", "backlog")],
+      complete: true,
+      next: null,
+      skipped: 0,
+      fileCount: 2,
+      modifiedAt: MODIFIED,
+    };
+    const deps: RefetchDeps = {
+      lookupToken: never("lookupToken"),
+      needsConfirmation: never("needsConfirmation"),
+      confirmDestination: never("confirmDestination"),
+      fetchComments: never("fetchComments"),
+      now: () => NOW,
+      fetchSource: (_s, _token, options) => {
+        fetched.push(options);
+        return Promise.resolve(result);
+      },
+    };
+    return { deps, fetched };
+  }
+
+  it("トークンも確認もコメントも通らず、ファイルの中身に置き換え、CSV にない課題を外す", async () => {
+    const { deps, fetched } = csvDeps();
+    const { cache, outcomes } = await refetchSources(
+      [{ projectName: "案件1", source: CSV_SOURCE }],
+      cacheOf(),
+      deps,
+    );
+    expect(fetched).toHaveLength(1);
+    const entry = entryOf(cache, CSV_SOURCE.key);
+    expect(entry.tasks.map((t) => t.id)).toEqual(["a2", "a3"]);
+    expect(entry.fetchedAt).toBe(MODIFIED);
+    expect(entry.refetch).toBeNull();
+    expect(outcomes[0]?.result).toBe("updated");
+    expect(notificationsForRefetch(outcomes)).toEqual([]);
+    expect(usageLines(outcomes, [])).toEqual(["DEMO: CSV を読みました(2 件)"]);
   });
 });

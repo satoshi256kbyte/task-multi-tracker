@@ -1,7 +1,13 @@
 // 更新の流れ(docs/全体構成.md「更新」)。VS Code に依存しないので、ユニットテストで確かめる。
 // 取得元を1つずつ順に呼び、結果を控えに反映する。失敗の文は種類から作り、URL と例外の文は持たない。
 import { CallMeter } from "../adapters/http";
-import type { CommentResult, FetchOptions, FetchResult, ReviewResult } from "../adapters/types";
+import type {
+  CommentResult,
+  CsvFetchResult,
+  FetchOptions,
+  FetchResult,
+  ReviewResult,
+} from "../adapters/types";
 import type { TokenLookup } from "../config/env";
 import type { ResolvedSource } from "../config/settings";
 import {
@@ -13,6 +19,7 @@ import {
 } from "../core/destinations";
 import {
   createSourceError,
+  describeSkippedRows,
   describeSourceError,
   SourceFailure,
   type SourceError,
@@ -27,7 +34,7 @@ import {
 } from "../core/merge";
 import type { CommentStatus } from "../core/messages";
 import type { CacheFile, CallUsage, SourceCache, Task } from "../core/types";
-import { formatUsageLine, maskSecrets } from "../core/usage-line";
+import { formatCsvUsageLine, formatUsageLine, maskSecrets } from "../core/usage-line";
 
 export interface RefreshDeps {
   fetchSource(source: ResolvedSource, token: string, options: FetchOptions): Promise<FetchResult>;
@@ -61,6 +68,12 @@ export interface SourceOutcome {
   declined?: Destination;
   /** 呼び出しの数。失敗した取得元でも、数えた分を持つ(FR-008) */
   usage: CallUsage;
+  /** CSV の取得元で、読めた課題の数。呼び出し数の行は、これがあれば CSV の行になる(FR-016) */
+  csvCount?: number;
+  /** CSV の取得元か。読めなかったときは、呼び出し数の行を出さない(FR-016) */
+  csv?: true;
+  /** CSV で検査に通らず飛ばした行の数。あれば通知に出す(FR-009) */
+  skippedRows?: number;
 }
 
 export function emptyUsage(): CallUsage {
@@ -73,7 +86,13 @@ export function usageLines(
   secrets: readonly string[],
 ): string[] {
   const sums = new Map<string, { label: string; usage: CallUsage }>();
-  for (const { sourceKey, sourceLabel, usage } of outcomes) {
+  const csvLines = new Map<string, string>();
+  for (const { sourceKey, sourceLabel, usage, csvCount, csv } of outcomes) {
+    if (csvCount !== undefined) {
+      csvLines.set(sourceKey, formatCsvUsageLine(sourceLabel, csvCount));
+      continue;
+    }
+    if (csv === true) continue;
     const sum = sums.get(sourceKey);
     if (sum === undefined) {
       sums.set(sourceKey, { label: sourceLabel, usage: { ...usage, byKind: { ...usage.byKind } } });
@@ -85,9 +104,12 @@ export function usageLines(
     sum.usage.byKind.comments += usage.byKind.comments;
     sum.usage.remaining = usage.remaining ?? sum.usage.remaining;
   }
-  return [...sums.values()].map(({ label, usage }) =>
-    maskSecrets(formatUsageLine(label, usage), secrets),
-  );
+  return [
+    ...csvLines.values(),
+    ...[...sums.values()].map(({ label, usage }) =>
+      maskSecrets(formatUsageLine(label, usage), secrets),
+    ),
+  ];
 }
 
 /** 状態の読み取りの結果を、控えのタスクの `review` に反映する。結果がなければ(Backlog)、開いている PR/MR はない(FR-016) */
@@ -234,6 +256,41 @@ export function forgetSourceReviews(cache: CacheFile, key: string): void {
   if (entry !== undefined) cache.sources[key] = forgetReviews(entry);
 }
 
+/**
+ * csv を書いた取得元を読む。トークンの確認、送り先の確認、通信の層、コメントのまとめ読みを通らない(FR-001〜FR-003)。
+ * ファイルの中身に丸ごと置き換え、`fetchedAt` はファイルの更新時刻にする。更新と全部取り直しで同じ
+ */
+export async function readCsvSource(
+  source: ResolvedSource,
+  previous: SourceCache | undefined,
+  deps: Pick<RefreshDeps, "fetchSource">,
+): Promise<{ entry: SourceCache; outcome: SourceOutcome } | { outcome: SourceOutcome }> {
+  try {
+    const result = (await deps.fetchSource(source, "", { since: null })) as CsvFetchResult;
+    const entry: SourceCache = {
+      fetchedAt: result.modifiedAt,
+      complete: true,
+      tasks: result.tasks,
+      commentsSince: previous?.commentsSince ?? null,
+      refetch: null,
+    };
+    return {
+      entry,
+      outcome: {
+        sourceKey: source.key,
+        sourceLabel: source.label,
+        result: "updated",
+        usage: emptyUsage(),
+        csvCount: result.fileCount,
+        csv: true,
+        ...(result.skipped > 0 ? { skippedRows: result.skipped } : {}),
+      },
+    };
+  } catch (thrown) {
+    return { outcome: { ...failed(source, errorOf(source, thrown)), csv: true } };
+  }
+}
+
 /** 渡された取得元だけを、1つずつ順に更新する。元の控えは書き換えず、新しい控えを返す */
 export async function refreshSources(
   sources: readonly ResolvedSource[],
@@ -242,10 +299,16 @@ export async function refreshSources(
   gate: RateLimitGate = new RateLimitGate(),
   projectKey?: string,
 ): Promise<RefreshResult> {
-  const next: CacheFile = { version: 4, sources: { ...cache.sources } };
+  const next: CacheFile = { version: 5, sources: { ...cache.sources } };
   const outcomes: SourceOutcome[] = [];
   const answers: DestinationAnswers = new Map();
   for (const source of sources) {
+    if (source.csv !== undefined) {
+      const read = await readCsvSource(source, next.sources[source.key], deps);
+      if ("entry" in read) next.sources[source.key] = read.entry;
+      outcomes.push(read.outcome);
+      continue;
+    }
     const lookup = deps.lookupToken(source, projectKey);
     const missing = tokenFailure(source, lookup);
     if (missing !== null || lookup.kind !== "token") {
@@ -338,7 +401,11 @@ export function notificationsFor(
   const notes = declinedNotes(outcomes.map((outcome) => ({ ...outcome, projectName })));
   for (const outcome of outcomes) {
     if (outcome.declined !== undefined) continue;
-    if (outcome.result === "failed" && outcome.error !== undefined) {
+    if (outcome.skippedRows !== undefined) {
+      notes.push(
+        `${projectName}: ${describeSkippedRows(outcome.sourceLabel, outcome.skippedRows)}`,
+      );
+    } else if (outcome.result === "failed" && outcome.error !== undefined) {
       notes.push(`${projectName}: ${describeSourceError(outcome.error)}`);
     } else if (outcome.result === "incomplete") {
       const advice =

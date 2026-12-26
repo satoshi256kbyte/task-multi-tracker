@@ -1,4 +1,5 @@
 // 起動の処理。設定と控えを読んで、案件の TreeView を出す(contracts/commands.md)。通信はしない。
+import os from "node:os";
 import path from "node:path";
 import * as vscode from "vscode";
 import { readMembers, readSettings } from "../config/settings";
@@ -13,6 +14,7 @@ import type { RefreshContext, SourceErrorEntry } from "./commands";
 import { registerShowAssigneesCommand } from "./assignees-command";
 import { openTask } from "./open-task";
 import { BoardPanels } from "./panel";
+import { OPEN_SETTINGS_COMMAND, SettingsPanel } from "./settings-panel";
 import { RunLock } from "./refresh";
 import { RefreshStatus } from "./status-bar";
 import { OPEN_COMMAND, ProjectTree } from "./tree";
@@ -56,6 +58,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const status = new RefreshStatus();
   const log = vscode.window.createOutputChannel("Task Multi Tracker");
   const tree = new ProjectTree();
+  const settingsPanel = new SettingsPanel(context.extensionUri, () => {
+    loadSettings();
+  });
   const panels = new BoardPanels({
     extensionUri: context.extensionUri,
     buildState(projectName, scope) {
@@ -92,7 +97,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // inspect() の workspaceValue だけを使う。マルチルートでは .code-workspace の値で、
     // 各フォルダーの設定(workspaceFolderValue)は読まない(FR-009)。制限モードではワークスペースの値を使わない(FR-010)
     const trusted = vscode.workspace.isTrusted;
-    settings = readSettings(config, trusted);
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    settings = readSettings(config, trusted, {
+      home: os.homedir(),
+      ...(folder === undefined ? {} : { workspaceFolder: folder }),
+    });
     const loadedMembers = readMembers(config, trusted);
     members = loadedMembers.members;
     tree.setProjects(settings.projects);
@@ -137,6 +146,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     registerRefreshCommand(refreshContext),
     registerRefetchAllCommand(refreshContext),
     registerShowAssigneesCommand(() => ({ cache, members })),
+    vscode.commands.registerCommand(OPEN_SETTINGS_COMMAND, async () => {
+      await settingsPanel.open();
+    }),
     vscode.window.registerTreeDataProvider("taskMultiTracker.projects", tree),
     vscode.commands.registerCommand(OPEN_COMMAND, async (projectName: unknown, scope: unknown) => {
       // 一覧にない案件と形の違う範囲は無視する

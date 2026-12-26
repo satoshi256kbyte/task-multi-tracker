@@ -70,6 +70,11 @@
         "command": "taskMultiTracker.showAssignees",
         "title": "担当者の名寄せを見る",
         "category": "Task Multi Tracker"
+      },
+      {
+        "command": "taskMultiTracker.openSettings",
+        "title": "設定を開く",
+        "category": "Task Multi Tracker"
       }
     ],
     "menus": {
@@ -93,6 +98,10 @@
       "view/title": [
         {
           "command": "taskMultiTracker.refetchAll",
+          "when": "view == taskMultiTracker.projects"
+        },
+        {
+          "command": "taskMultiTracker.openSettings",
           "when": "view == taskMultiTracker.projects"
         }
       ]
@@ -137,6 +146,9 @@
                       ],
                       "properties": {
                         "url": {
+                          "type": "string"
+                        },
+                        "csv": {
                           "type": "string"
                         },
                         "startField": {
@@ -226,9 +238,9 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:mutation": "stryker run",
-    "test:e2e": "tsc -p test/e2e/tsconfig.json && node test/e2e/run.mjs scenarios && node test/e2e/run.mjs legacy && node test/e2e/run.mjs guards && node test/e2e/run.mjs folders && node test/e2e/run.mjs untrusted",
+    "test:e2e": "tsc -p test/e2e/tsconfig.json && node test/e2e/run.mjs scenarios && node test/e2e/run.mjs legacy && node test/e2e/run.mjs guards && node test/e2e/run.mjs folders && node test/e2e/run.mjs untrusted && node test/e2e/run.mjs settings && node test/e2e/run.mjs csv",
     "build:extension": "esbuild src/extension/activate.ts --bundle --platform=node --format=cjs --target=node22 --external:vscode --sourcemap --outfile=dist/extension.js",
-    "build:webview": "esbuild src/webview/main.ts --bundle --platform=browser --format=iife --target=es2023 --sourcemap --outfile=dist/webview.js",
+    "build:webview": "esbuild src/webview/main.ts --bundle --platform=browser --format=iife --target=es2023 --sourcemap --outfile=dist/webview.js && esbuild src/webview/settings.ts --bundle --platform=browser --format=iife --target=es2023 --sourcemap --outfile=dist/settings.js",
     "build": "pnpm run build:extension && pnpm run build:webview",
     "package": "pnpm run build && vsce package --no-dependencies --out task-multi-tracker.vsix"
   },
@@ -255,5 +267,8 @@
     "typescript-eslint": "8.77.0",
     "vitest": "5.1.2",
     "vscode-extension-tester": "8.33.0"
+  },
+  "dependencies": {
+    "csv-parse": "7.0.3"
   }
 }

@@ -13,6 +13,7 @@ function view(id: string, over: Partial<TaskView> = {}): TaskView {
     closed: false,
     start: null,
     due: null,
+    closedAt: null,
     updatedAt: "2026-12-01T00:00:00Z",
     sourceKey: "github:github.com/o/r",
     sourceLabel: "o/r",
